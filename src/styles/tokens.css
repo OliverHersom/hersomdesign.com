@@ -1,7 +1,7 @@
 /*
  * Design tokens - mirrored from Figma "Hersomdesign - 4.0".
  * Figma letter-spacing "-1" is a percentage => -0.01em.
- * Sizes are the 1440px desktop values; fluid clamps scale them down.
+ * Type sizes are fluid (see "Fluid type scale" below); Figma values at 1440px.
  */
 
 @font-face {
@@ -33,29 +33,49 @@
   --font-sans: 'Rale Grotesk Base', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
   --tracking: -0.01em;
 
-  /* Heading/H1 72 / 1.1 */
-  --text-h1: clamp(2.5rem, 1.33rem + 3.75vw, 4.5rem);
+  /*
+   * Fluid type scale
+   * ----------------
+   * Every size runs on three stretches of viewport width:
+   *   375px  → 1440px  grows from the phone size to the Figma size
+   *   1440px → 1920px  keeps growing in step with the layout (×1.33 at most)
+   *   > 1920px         stops: the max is reached
+   * Written as clamp(min, max(rem + vw, vw), max) in rem, so a reader's own
+   * default font size scales the whole scale, and browser zoom still enlarges
+   * text (unlike a root font-size computed only from vw). Body text never
+   * drops below 16px. Phone sizes are our pick (Figma has desktop only).
+   * Regenerate: scripts/fluid-type.mjs.
+   */
+
+  /* Display — "Recent Work" 140: 56px @375 → 140px @1440 → 186.7px max */
+  --text-display: clamp(3.5rem, max(1.6514rem + 7.8873vw, 9.7222vw), 11.6667rem);
+  /* Heading/H1 72 / 1.1: 40px @375 → 72px @1440 → 96px max */
+  --text-h1: clamp(2.5rem, max(1.7958rem + 3.0047vw, 5vw), 6rem);
   --leading-h1: 1.1;
-  /* Heading/H2 56 / 1.0 */
-  --text-h2: clamp(2.25rem, 1.5rem + 2.4vw, 3.5rem);
+  /* Heading/H2 56 / 1.0: 36px @375 → 56px @1440 → 74.7px max */
+  --text-h2: clamp(2.25rem, max(1.8099rem + 1.8779vw, 3.8889vw), 4.6667rem);
   --leading-h2: 1;
-  /* Heading/H3 36 / 1.02 */
-  --text-h3: clamp(1.75rem, 1.45rem + 0.9vw, 2.25rem);
+  /* Heading/H3 36 / 1.02: 28px @375 → 36px @1440 → 48px max */
+  --text-h3: clamp(1.75rem, max(1.5739rem + 0.7512vw, 2.5vw), 3rem);
   --leading-h3: 1.02;
-  /* Heading/H4 24 / 1.1, medium */
-  --text-h4: 1.5rem;
+  /* Heading/H4 24 / 1.1: 20px @375 → 24px @1440 → 32px max */
+  --text-h4: clamp(1.25rem, max(1.162rem + 0.3756vw, 1.6667vw), 2rem);
   --leading-h4: 1.1;
-  /* Paragraph/Medium 18 / 1.2 */
-  --text-p-md: 1.125rem;
+  /* Label 20 (nav links, cursor, section labels): 17px @375 → 20px @1440 → 26.7px max */
+  --text-label: clamp(1.0625rem, max(0.9965rem + 0.2817vw, 1.3889vw), 1.6667rem);
+  /* Paragraph/Medium 18 / 1.2: 16px @375 → 18px @1440 → 24px max */
+  --text-p-md: clamp(1rem, max(0.956rem + 0.1878vw, 1.25vw), 1.5rem);
   --leading-p-md: 1.2;
-  /* Paragraph/Small 16 / 1.16 */
-  --text-p-sm: 1rem;
+  /* Paragraph/Small 16 / 1.16: 16px up to 1440 → 21.3px max */
+  --text-p-sm: clamp(1rem, max(1rem, 1.1111vw), 1.3333rem);
   --leading-p-sm: 1.16;
-  /* Link/Big 18 medium, Link/Medium 16 medium */
-  --text-link-lg: 1.125rem;
-  --text-link-md: 1rem;
-  /* Nav links (20 regular in the Navigation frame) */
-  --text-nav: 1.25rem;
+  /* Micro 12 (nav count): 11px @375 → 12px @1440 → 16px max */
+  --text-xs: clamp(0.6875rem, max(0.6655rem + 0.0939vw, 0.8333vw), 1rem);
+
+  /* Aliases by role */
+  --text-link-lg: var(--text-p-md); /* Link/Big 18 medium */
+  --text-link-md: var(--text-p-sm); /* Link/Medium 16 medium */
+  --text-nav: var(--text-label);
 
   /* Layout */
   --page-margin: clamp(20px, 2.78vw, 40px); /* 40 @ 1440 */

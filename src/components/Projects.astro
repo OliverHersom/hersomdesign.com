@@ -112,7 +112,7 @@ const count = rows.flat().length;
   .work {
     --work-radius: 32px;
     --work-row-gap: clamp(72px, 10.4vw, 150px);
-    --work-title-size: clamp(3.5rem, 0.55rem + 9.2vw, 8.75rem);
+    --work-title-size: var(--text-display);
     /* heading → first project */
     --work-head-gap: clamp(140px, 16vw, 260px);
     position: relative;
@@ -298,16 +298,16 @@ const count = rows.flat().length;
   }
 
   .work_name {
-    font-size: 24px;
+    font-size: var(--text-h4);
     font-weight: 400;
     line-height: 1.12;
     letter-spacing: -0.01em;
   }
 
   .work_summary {
-    max-width: 416px;
+    max-width: 23.1em; /* 416px @ 18px */
     margin-top: 10px;
-    font-size: 18px;
+    font-size: var(--text-p-md);
     line-height: 1.12;
     letter-spacing: -0.01em;
     opacity: 0.5;
@@ -349,14 +349,6 @@ const count = rows.flat().length;
 
     .work_caption {
       padding-top: 16px;
-    }
-
-    .work_name {
-      font-size: 20px;
-    }
-
-    .work_summary {
-      font-size: 16px;
     }
   }
 </style>

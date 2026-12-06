@@ -86,7 +86,7 @@ import Button from './Button.astro';
     position: absolute;
     top: 0.125em; /* 7px @ 56px: Figma 2170 vs 2163 */
     left: 2px;
-    font-size: 20px;
+    font-size: var(--text-label);
     line-height: 1.12;
     letter-spacing: var(--tracking);
     color: var(--color-white);
@@ -128,7 +128,7 @@ import Button from './Button.astro';
 
   /* Paragraph/Medium */
   .intro_text {
-    max-width: 437px;
+    max-width: 24.3em; /* 437px @ 18px: keeps the Figma line breaks as the text scales */
     font-size: var(--text-p-md);
     line-height: var(--leading-p-md);
     letter-spacing: var(--tracking);
