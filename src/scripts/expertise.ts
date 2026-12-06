@@ -1,0 +1,266 @@
+/**
+ * Core Expertise: sector tabs with a match cut (after Annnimate "Image Tabs").
+ *
+ *  - Change: the open card frame pulls back to 90% on a soft ease-in and the
+ *    shot cuts where it moves fastest; the next frame starts at 110% and keeps
+ *    shrinking into place, so two frames read as one pull.
+ *  - The old copy leaves upward (or downward going back) on a short stagger,
+ *    the new copy rises line by line just after the cut.
+ *  - Clicking mid-change never waits: the open frame pulls on from wherever it
+ *    is, copy that is still leaving finishes before it rises again.
+ *  - Arrow keys / Home / End move through the tabs, the card arrows wrap.
+ *  - Scroll entrance: frame settles in, heading and copy rise, rows follow.
+ */
+import { gsap, ScrollTrigger, SplitText, CustomEase, prefersReducedMotion } from './motion';
+
+CustomEase.create('ex.cut', 'M0,0 C0.32,0 0.67,0 1,1'); // soft ease-in, fastest at the cut
+
+const DURATION = 0.9;
+const STAGGER = 0.06;
+const ENTER_EASE = 'hd.out';
+const STATE_EASE = 'hd.inOut';
+const EXIT_RATIO = 0.45; // exits run in under half the entrance
+const EXIT_STAGGER_RATIO = 0.5;
+const COPY_DELAY_RATIO = 0.32; // the copy rises on the cut, the frame leads
+const OUT_RATIO = 0.32; // share of the change spent pulling back
+const PULL_TO = 0.9;
+const PULL_FROM = 1.1;
+const PULL_MIN = 0.03;
+const PULL_FLOOR = 0.35; // a pull that starts part-way is never shorter than this share
+const LINE_PARK = 110; // a parked line sits a full mask below / above its slot
+const THUMB_RATIO = 0.7;
+const Z_FRONT = 2;
+
+type Anim = gsap.core.Animation;
+
+export function initExpertise(root: HTMLElement) {
+  const tablist = root.querySelector<HTMLElement>('[data-ex-tabs]');
+  const tabs = [...root.querySelectorAll<HTMLElement>('[data-ex-tab]')];
+  const panels = [...root.querySelectorAll<HTMLElement>('[data-ex-panel]')];
+  const slides = [...root.querySelectorAll<HTMLElement>('[data-ex-slide]')];
+  const prev = root.querySelector<HTMLElement>('[data-ex-prev]');
+  const next = root.querySelector<HTMLElement>('[data-ex-next]');
+  const n = Math.min(tabs.length, panels.length, slides.length);
+  if (!tablist || n < 2) return;
+
+  const reduce = prefersReducedMotion();
+  let active = Math.max(0, tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true'));
+  let front = active;
+  let swapId = 0;
+  let revealed = reduce;
+  const motion = new Set<Anim>();
+  const copy = panels.map(() => ({ enter: null as Anim | null, exit: null as Anim | null }));
+  const thumbs = tabs.map(() => ({ on: null as Anim | null, target: 0, hover: null as Anim | null }));
+
+  const track = <T extends Anim>(a: T) => (motion.add(a), a);
+  const stopMotion = () => {
+    motion.forEach((a) => a.kill());
+    motion.clear();
+  };
+  const linesOf = (k: number) => [...panels[k].querySelectorAll<HTMLElement>('.ex_line')];
+  const setPanel = (k: number, on: boolean) => gsap.set(panels[k], { visibility: on ? 'visible' : 'hidden' });
+  const timing = () => (reduce ? { d: 0, s: 0 } : { d: DURATION, s: STAGGER });
+
+  // ---- copy lines (re-split on reflow, kept in step with the current state) ----
+  panels.forEach((panel, k) => {
+    panel.querySelectorAll<HTMLElement>('[data-ex-split]').forEach((el) =>
+      SplitText.create(el, {
+        type: 'lines',
+        mask: 'lines',
+        linesClass: 'ex_line',
+        autoSplit: true,
+        onSplit: (self) => {
+          gsap.set(self.lines, { yPercent: k === active && revealed ? 0 : LINE_PARK });
+        },
+      }),
+    );
+  });
+
+  function syncTabs(j: number) {
+    tabs.forEach((t, k) => {
+      t.setAttribute('aria-selected', k === j ? 'true' : 'false');
+      t.setAttribute('tabindex', k === j ? '0' : '-1');
+    });
+  }
+
+  // only the open frame shows; the cut swaps which one that is
+  function restackTo(k: number) {
+    front = k;
+    slides.forEach((el, i) =>
+      gsap.set(el, i === k ? { zIndex: Z_FRONT, autoAlpha: 1 } : { zIndex: 0, autoAlpha: 0, scale: 1 }),
+    );
+  }
+
+  function matchCut(tl: gsap.core.Timeline, j: number, d: number) {
+    const k = front;
+    if (j === k) {
+      restackTo(k);
+      tl.add(track(gsap.to(slides[k], { scale: 1, duration: d, ease: ENTER_EASE })), 0);
+      return;
+    }
+    const s0 = Number(gsap.getProperty(slides[k], 'scale'));
+    const to = Math.min(PULL_TO, s0 - PULL_MIN);
+    const out = d * OUT_RATIO * Math.min(1, Math.max(PULL_FLOOR, (s0 - to) / (1 - PULL_TO)));
+    tl.add(track(gsap.fromTo(slides[k], { scale: s0 }, { scale: to, duration: out, ease: 'ex.cut' })), 0);
+    tl.add(track(gsap.timeline().call(() => restackTo(j), undefined, out)), 0);
+    tl.add(
+      track(gsap.fromTo(slides[j], { scale: PULL_FROM }, { scale: 1, duration: d, ease: ENTER_EASE, immediateRender: false })),
+      out,
+    );
+  }
+
+  // an exit already running finishes on its own; lines still parked stay parked
+  function copyOut(tl: gsap.core.Timeline, i: number, dir: number, d: number, s: number) {
+    const c = copy[i];
+    c.enter?.kill();
+    c.enter = null;
+    if (c.exit?.isActive()) return;
+    const shown = linesOf(i).filter((l) => Math.abs(Number(gsap.getProperty(l, 'yPercent'))) < 100);
+    if (!shown.length) {
+      setPanel(i, false);
+      return;
+    }
+    c.exit = gsap.to(shown, {
+      yPercent: -LINE_PARK * dir,
+      duration: d * EXIT_RATIO,
+      stagger: s * EXIT_STAGGER_RATIO,
+      ease: ENTER_EASE,
+      overwrite: 'auto',
+      onComplete: () => {
+        if (active !== i) setPanel(i, false);
+      },
+    });
+    tl.add(c.exit, 0);
+  }
+
+  // a panel that is still leaving rises again only once its exit has landed
+  function copyIn(tl: gsap.core.Timeline, j: number, dir: number, d: number, s: number) {
+    const c = copy[j];
+    const wait = c.exit?.isActive() ? c.exit.totalDuration() - c.exit.totalTime() : 0;
+    setPanel(j, true);
+    c.enter = gsap.fromTo(
+      linesOf(j),
+      { yPercent: LINE_PARK * dir },
+      { yPercent: 0, duration: d, stagger: s, ease: ENTER_EASE, immediateRender: false },
+    );
+    tl.add(c.enter, Math.max(wait, d * COPY_DELAY_RATIO));
+  }
+
+  function thumbsTo(tl: gsap.core.Timeline, j: number, d: number) {
+    thumbs.forEach((th, k) => {
+      const target = k === j ? 1 : 0;
+      if (th.target === target) return;
+      th.on?.kill();
+      th.target = target;
+      th.on = gsap.to(tabs[k], {
+        '--ex-on': target,
+        duration: d * THUMB_RATIO * (target ? 1 : EXIT_RATIO * 2),
+        ease: STATE_EASE,
+      });
+      tl.add(th.on, 0);
+    });
+  }
+
+  function hoverTo(k: number, value: number) {
+    const th = thumbs[k];
+    th.hover?.kill();
+    th.hover = gsap.to(tabs[k], { '--ex-h': value, duration: value ? 0.4 : 0.24, ease: STATE_EASE });
+  }
+
+  // only the latest change normalises the stack
+  function settle(id: number) {
+    if (id !== swapId) return;
+    stopMotion();
+    restackTo(active);
+    gsap.set(slides[active], { scale: 1 });
+    copy.forEach((c, k) => {
+      if (k === active || c.exit?.isActive()) return;
+      setPanel(k, false);
+      gsap.set(linesOf(k), { yPercent: LINE_PARK });
+    });
+  }
+
+  function select(j: number, dir = j > active ? 1 : -1) {
+    if (j === active || j < 0 || j >= n) return;
+    const was = active;
+    const { d, s } = timing();
+    const id = ++swapId;
+    stopMotion();
+    active = j;
+    syncTabs(j);
+    const tl = gsap.timeline({ onComplete: () => settle(id) });
+    matchCut(tl, j, d);
+    copyOut(tl, was, dir, d, s);
+    copyIn(tl, j, dir, d, s);
+    thumbsTo(tl, j, d);
+  }
+
+  // ---- events ----
+  tabs.forEach((t, k) => {
+    t.addEventListener('click', () => select(k));
+    t.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && hoverTo(k, 1));
+    t.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && hoverTo(k, 0));
+  });
+
+  tablist.addEventListener('keydown', (e) => {
+    const k = tabs.indexOf(e.target as HTMLElement);
+    if (k < 0) return;
+    let j: number | null = null;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') j = (k + 1) % n;
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') j = (k - 1 + n) % n;
+    else if (e.key === 'Home') j = 0;
+    else if (e.key === 'End') j = n - 1;
+    if (j === null) return;
+    e.preventDefault();
+    tabs[j].focus();
+    select(j);
+  });
+
+  prev?.addEventListener('click', () => select((active - 1 + n) % n, -1));
+  next?.addEventListener('click', () => select((active + 1) % n, 1));
+
+  // ---- initial state ----
+  syncTabs(active);
+  gsap.set(slides, { transformOrigin: '50% 50%' });
+  restackTo(active);
+  panels.forEach((_, k) => setPanel(k, k === active));
+  tabs.forEach((t, k) => {
+    thumbs[k].target = k === active ? 1 : 0;
+    gsap.set(t, { '--ex-on': thumbs[k].target, '--ex-h': 0 });
+  });
+
+  if (reduce) return;
+
+  // ---- scroll entrance ----
+  const headSplits = [...root.querySelectorAll<HTMLElement>('[data-ex-heading]')].map((el) =>
+    SplitText.create(el, {
+      type: 'lines',
+      mask: 'lines',
+      linesClass: 'ex_hline',
+      autoSplit: true,
+      onSplit: (self) => {
+        gsap.set(self.lines, { yPercent: revealed ? 0 : LINE_PARK });
+      },
+    }),
+  );
+  const arrows = root.querySelector<HTMLElement>('.ex_arrows');
+  gsap.set(slides[active], { autoAlpha: 0, scale: PULL_FROM });
+  gsap.set(tabs, { autoAlpha: 0, y: 24 });
+  if (arrows) gsap.set(arrows, { autoAlpha: 0 });
+
+  ScrollTrigger.create({
+    trigger: root,
+    start: 'top 62%',
+    once: true,
+    onEnter: () => {
+      revealed = true;
+      const tl = gsap.timeline({ defaults: { ease: ENTER_EASE } });
+      tl.to(slides[front], { autoAlpha: 1, duration: 0.6, ease: 'power1.out' }, 0)
+        .to(slides[front], { scale: 1, duration: 1.6 }, 0)
+        .to(headSplits.flatMap((s) => s.lines), { yPercent: 0, duration: 1.1, stagger: 0.08 }, 0.1)
+        .to(linesOf(active), { yPercent: 0, duration: 1.1, stagger: STAGGER }, 0.35)
+        .to(tabs, { autoAlpha: 1, y: 0, duration: 1, stagger: 0.08 }, 0.3);
+      if (arrows) tl.to(arrows, { autoAlpha: 1, duration: 0.8 }, 0.55);
+    },
+  });
+}

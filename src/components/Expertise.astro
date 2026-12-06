@@ -1,0 +1,476 @@
+---
+/**
+ * Core Expertise / "Core Impact Sectors" (Figma 172:294, 220:26, 220:144).
+ * A card on the left shows one sector at a time; the list on the right is its
+ * tablist. Changing sector is a match cut (after Annnimate "Image Tabs"):
+ * the card frame pulls back, cuts at full speed to the next sector's frame,
+ * which keeps shrinking into place while the new copy rises line by line.
+ * See scripts/expertise.ts.
+ */
+import { Picture, Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import ArrowLeft from '@/assets/icons/arrow-left.svg';
+import ArrowRight from '@/assets/icons/arrow-right.svg';
+import web from '@/assets/expertise/web.png';
+import webOn from '@/assets/expertise/web-thumb-on.png';
+import webOff from '@/assets/expertise/web-thumb-off.png';
+import brand from '@/assets/expertise/brand.png';
+import brandOn from '@/assets/expertise/brand-thumb-on.png';
+import brandOff from '@/assets/expertise/brand-thumb-off.png';
+import motion from '@/assets/expertise/motion.png';
+import motionOn from '@/assets/expertise/motion-thumb-on.png';
+import motionOff from '@/assets/expertise/motion-thumb-off.png';
+
+interface Sector {
+  slug: string;
+  name: string;
+  /** the card title, broken as in Figma */
+  title: [string, string];
+  meta: string;
+  text: string;
+  image: ImageMetadata;
+  thumbOn: ImageMetadata;
+  thumbOff: ImageMetadata;
+  /** render offset inside the 584px card (Figma px) */
+  x: number;
+  y: number;
+}
+
+const LOREM =
+  'Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam';
+
+const sectors: Sector[] = [
+  { slug: 'web', name: 'Web Design and Development', title: ['Web Design', 'and Development'], meta: 'Web Design', text: LOREM, image: web, thumbOn: webOn, thumbOff: webOff, x: 25, y: 71 },
+  { slug: 'brand', name: 'Brand Strategy and Identity', title: ['Brand Strategy', 'and Identity'], meta: 'Branding', text: LOREM, image: brand, thumbOn: brandOn, thumbOff: brandOff, x: 21, y: 53 },
+  { slug: 'motion', name: 'Motion and 3D Animation', title: ['Motion and', '3D Animation'], meta: 'Motion', text: LOREM, image: motion, thumbOn: motionOn, thumbOff: motionOff, x: 34, y: 60 },
+];
+---
+
+<section class="ex" id="expertise" aria-labelledby="ex-title" data-expertise data-nav-hide-start>
+  <div class="ex_cardwrap">
+    <div class="ex_card" data-ex-card>
+      <div class="ex_frames" aria-hidden="true">
+        {
+          sectors.map((s, i) => (
+            <div class:list={['ex_frame', i === 0 && 'is-first']} style={`--x:${s.x};--y:${s.y}`} data-ex-slide>
+              <Picture
+                src={s.image}
+                alt=""
+                formats={['avif', 'webp']}
+                widths={[494, 988]}
+                sizes="(max-width: 960px) 85vw, 35vw"
+                class="ex_img"
+                loading="lazy"
+              />
+            </div>
+          ))
+        }
+      </div>
+
+      <div class="ex_arrows">
+        <button class="ex_arrow" type="button" aria-label="Previous sector" aria-controls="ex-tabs" data-ex-prev>
+          <ArrowLeft aria-hidden="true" />
+        </button>
+        <button class="ex_arrow" type="button" aria-label="Next sector" aria-controls="ex-tabs" data-ex-next>
+          <ArrowRight aria-hidden="true" />
+        </button>
+      </div>
+
+      <div class="ex_panels">
+        {
+          sectors.map((s, i) => (
+            <div
+              class:list={['ex_panel', i === 0 && 'is-first']}
+              id={`ex-panel-${s.slug}`}
+              role="tabpanel"
+              aria-labelledby={`ex-tab-${s.slug}`}
+              tabindex="0"
+              data-ex-panel
+            >
+              <h3 class="ex_name" data-ex-split>
+                {s.title[0]}
+                <br />
+                {s.title[1]}
+              </h3>
+              <p class="ex_text" data-ex-split>
+                {s.text}
+              </p>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+
+  <div class="ex_head">
+    <h2 class="ex_title" id="ex-title" data-ex-heading>Core Impact Sectors</h2>
+    <p class="ex_sub" data-ex-heading>
+      We build solutions <span class="ex_dim">that thrive and secures your long-term growth.</span>
+    </p>
+  </div>
+
+  <div class="ex_tabs" id="ex-tabs" role="tablist" aria-label="Core impact sectors" aria-orientation="vertical" data-ex-tabs>
+    {
+      sectors.map((s, i) => (
+        <button
+          class="ex_tab"
+          type="button"
+          role="tab"
+          id={`ex-tab-${s.slug}`}
+          aria-selected={i === 0 ? 'true' : 'false'}
+          aria-controls={`ex-panel-${s.slug}`}
+          tabindex={i === 0 ? '0' : '-1'}
+          style={i === 0 ? '--ex-on:1' : undefined}
+          data-ex-tab
+        >
+          <span class="ex_num">{String(i + 1).padStart(2, '0')}</span>
+          <span class="ex_main">
+            <span class="ex_thumb" aria-hidden="true">
+              <Image src={s.thumbOff} alt="" width={92} height={92} class="ex_thumb-img" loading="lazy" />
+              <Image src={s.thumbOn} alt="" width={92} height={92} class="ex_thumb-img ex_thumb-on" loading="lazy" />
+            </span>
+            <span class="ex_label">{s.name}</span>
+          </span>
+          <span class="ex_meta">{s.meta}</span>
+        </button>
+      ))
+    }
+  </div>
+</section>
+
+<script>
+  import { initExpertise } from '@/scripts/expertise';
+  document.querySelectorAll<HTMLElement>('[data-expertise]').forEach(initExpertise);
+</script>
+
+<style>
+  .ex {
+    display: grid;
+    grid-template-columns: minmax(0, 584fr) minmax(0, 656fr);
+    grid-template-areas:
+      'card head'
+      'card tabs';
+    grid-template-rows: auto 1fr;
+    column-gap: clamp(48px, 8.33vw, 160px); /* 120 @ 1440 */
+    padding: clamp(120px, 16vw, 240px) var(--page-margin);
+  }
+
+  /* ---- Card ---- */
+  .ex_cardwrap {
+    grid-area: card;
+    container-type: inline-size;
+  }
+
+  /* everything inside the card is laid out in card units: 1u = 1/584 of its width */
+  .ex_card {
+    --u: calc(100cqw / 584);
+    position: relative;
+    aspect-ratio: 584 / 692;
+    isolation: isolate;
+  }
+
+  .ex_frames {
+    position: absolute;
+    inset: 0;
+    z-index: 0; /* own stack: the frames restack under the copy */
+  }
+
+  /* Each sector owns a whole frame (tint, rim and render) so the cut scales
+     the card, corners and all. Only the open one shows. */
+  .ex_frame {
+    position: absolute;
+    inset: 0;
+    border-radius: 32px;
+    background: rgb(255 255 255 / 0.02);
+    visibility: hidden;
+    will-change: transform;
+  }
+
+  .ex_frame.is-first {
+    visibility: visible;
+  }
+
+  /* lit rim: brighter at the top-left and bottom-right corners */
+  .ex_frame::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background: linear-gradient(
+      140deg,
+      rgb(255 255 255 / 0.34),
+      rgb(255 255 255 / 0.07) 22%,
+      rgb(255 255 255 / 0.05) 70%,
+      rgb(255 255 255 / 0.3)
+    );
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+
+  .ex_frame :global(.ex_img) {
+    position: absolute;
+    left: calc(var(--x) * var(--u));
+    top: calc(var(--y) * var(--u));
+    width: calc(494 * var(--u));
+    max-width: none;
+    height: auto;
+  }
+
+  .ex_arrows {
+    position: absolute;
+    top: calc(24 * var(--u));
+    right: calc(24 * var(--u));
+    z-index: 1;
+    display: flex;
+    gap: 6px;
+  }
+
+  .ex_arrow {
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid rgb(255 255 255 / 0.21);
+    border-radius: 50px;
+    background: transparent;
+    color: var(--color-white);
+    cursor: pointer;
+    transition:
+      background-color 0.4s var(--ease-out),
+      border-color 0.4s var(--ease-out),
+      color 0.4s var(--ease-out);
+  }
+
+  .ex_arrow:hover,
+  .ex_arrow:focus-visible {
+    background: var(--color-white);
+    border-color: var(--color-white);
+    color: var(--color-ink);
+  }
+
+  .ex_arrow :global(svg) {
+    width: 22px;
+    height: 22px;
+    transition: transform 0.4s var(--ease-out);
+  }
+
+  .ex_arrow[data-ex-prev]:hover :global(svg) {
+    transform: translateX(-2px);
+  }
+
+  .ex_arrow[data-ex-next]:hover :global(svg) {
+    transform: translateX(2px);
+  }
+
+  .ex_panels {
+    position: absolute;
+    left: calc(40 * var(--u));
+    bottom: calc(36 * var(--u));
+    z-index: 1;
+    display: grid;
+    width: calc(386 * var(--u));
+  }
+
+  .ex_panel {
+    grid-area: 1 / 1;
+    align-self: end;
+    visibility: hidden;
+  }
+
+  .ex_panel.is-first {
+    visibility: visible;
+  }
+
+  .ex_panel:focus-visible,
+  .ex_tab:focus-visible {
+    outline: 1px solid rgb(255 255 255 / 0.4);
+    outline-offset: 4px;
+  }
+
+  /* Heading/H3 */
+  .ex_name {
+    font-size: var(--text-h3);
+    font-weight: 400;
+    line-height: var(--leading-h3);
+    letter-spacing: var(--tracking);
+  }
+
+  /* Paragraph/Small */
+  .ex_text {
+    margin-top: 24px;
+    font-size: var(--text-p-sm);
+    line-height: var(--leading-p-sm);
+    letter-spacing: var(--tracking);
+  }
+
+  .ex_panel :global(.ex_line) {
+    will-change: transform;
+  }
+
+  /* ---- Heading ---- */
+  .ex_head {
+    grid-area: head;
+    margin-top: clamp(0px, 0.8vw, 12px);
+  }
+
+  .ex_title {
+    max-width: 7.8em; /* 481px @ 62px: "Core Impact / Sectors" */
+    font-size: calc(var(--text-h2) * 62 / 56);
+    font-weight: 400;
+    line-height: 0.95;
+    letter-spacing: var(--tracking);
+  }
+
+  /* Paragraph/Medium */
+  .ex_sub {
+    max-width: 18.7em; /* 336px @ 18px */
+    margin-top: 15px;
+    font-size: var(--text-p-md);
+    line-height: var(--leading-p-md);
+    letter-spacing: var(--tracking);
+  }
+
+  .ex_dim {
+    color: rgb(255 255 255 / 0.35);
+  }
+
+  /* ---- List / tablist ---- */
+  .ex_tabs {
+    grid-area: tabs;
+    align-self: end;
+    margin-bottom: clamp(0px, 0.8vw, 12px);
+  }
+
+  .ex_tab {
+    --ex-on: 0;
+    --ex-h: 0;
+    /* 25% white at rest, full white when open, in between on hover */
+    --ex-ink: rgb(255 255 255 / calc(0.25 + 0.75 * max(var(--ex-on), 0.45 * var(--ex-h))));
+    display: grid;
+    grid-template-columns: minmax(0, 0.25fr) minmax(0, 1fr) minmax(0, 0.5fr);
+    column-gap: 10px;
+    align-items: center;
+    width: 100%;
+    padding: 13px 0;
+    border: 0;
+    border-top: 1px solid rgb(255 255 255 / 0.1);
+    background: none;
+    color: var(--ex-ink);
+    font: inherit;
+    letter-spacing: var(--tracking);
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .ex_tab:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .ex_tab:last-child {
+    padding-bottom: 0;
+  }
+
+  .ex_tab[aria-selected='true'] {
+    cursor: default;
+  }
+
+  .ex_num,
+  .ex_meta {
+    font-size: var(--text-p-sm);
+    line-height: var(--leading-p-sm);
+  }
+
+  .ex_meta {
+    justify-self: end;
+    white-space: nowrap;
+  }
+
+  .ex_main {
+    display: flex;
+    align-items: center;
+    gap: 17px;
+    min-width: 0;
+  }
+
+  .ex_thumb {
+    position: relative;
+    flex: none;
+    width: 46px;
+    height: 46px;
+    overflow: hidden;
+    border-radius: 3.68px;
+    background: rgb(255 255 255 / 0.05);
+  }
+
+  .ex_thumb :global(.ex_thumb-img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    scale: calc(1.12 - 0.12 * max(var(--ex-on), 0.5 * var(--ex-h)));
+  }
+
+  .ex_thumb :global(.ex_thumb-on) {
+    opacity: max(var(--ex-on), 0.55 * var(--ex-h));
+  }
+
+  /* Link/Big */
+  .ex_label {
+    overflow: hidden;
+    font-size: var(--text-p-md);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* ---- Stacked: heading, card, list ---- */
+  @media (max-width: 960px) {
+    .ex {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: 'head' 'card' 'tabs';
+      grid-template-rows: none;
+      row-gap: clamp(32px, 6vw, 56px);
+    }
+
+    .ex_cardwrap {
+      max-width: 584px;
+    }
+
+    .ex_head,
+    .ex_tabs {
+      margin-block: 0;
+    }
+  }
+
+  /* narrow: the card grows to fit the copy under the render */
+  @media (max-width: 600px) {
+    .ex_card {
+      aspect-ratio: auto;
+      min-height: calc(692 * var(--u));
+      padding: calc((71 + 363 + 8) * var(--u)) 24px 28px;
+    }
+
+    .ex_panels {
+      position: relative;
+      inset: auto;
+      width: 100%;
+    }
+
+    .ex_tab {
+      grid-template-columns: 32px minmax(0, 1fr);
+    }
+
+    .ex_meta {
+      display: none;
+    }
+  }
+</style>
