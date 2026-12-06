@@ -10,10 +10,11 @@ import Button from './Button.astro';
   </div>
 
   <div class="hero_content">
-    <h1 class="hero_title" data-hero-title>
-      <span class="hero_indent" aria-hidden="true"></span>Shaping industry leading Websites.<br class="hero_br" />
-      Dedicated to you and your brand, no matter challenge or industry you're conquering.
-    </h1>
+    <div class="hero_head">
+      <h1 class="hero_title" data-hero-title>
+        <span class="hero_first">Shaping industry leading Websites. </span>Dedicated to you and your brand, no matter challenge or industry <span class="hero_keep">you're conquering.</span>
+      </h1>
+    </div>
 
     <div class="hero_actions" data-hero-actions>
       <Button href="/contact" variant="primary">Discuss your Project</Button>
@@ -102,19 +103,45 @@ import Button from './Button.astro';
   }
 
   /* Heading/H1 */
+  /* Query container sized like the headline, so "em" in the query below is
+     the headline's own (fluid) size and the break follows the type scale. */
+  .hero_head {
+    container: hero-head / inline-size;
+    font-size: var(--text-h1);
+  }
+
   .hero_title {
     max-width: 18.6em; /* 1342px @ 72px */
     font-size: var(--text-h1);
     font-weight: 400;
     line-height: var(--leading-h1);
     letter-spacing: var(--tracking);
-    text-wrap: pretty;
   }
 
-  /* First-line indent as an inline spacer: survives SplitText's line divs */
-  .hero_indent {
-    display: inline-block;
-    width: 2.35em;
+  /* no lone last word */
+  .hero_title :global(.hero_keep) {
+    white-space: nowrap;
+  }
+
+  /*
+   * Editorial layout: indented first sentence, line break after "Websites."
+   * Only when that first line fits (indent 2.35em + sentence 14.75em ≈ 17.1em);
+   * narrower, the headline simply flows from the left.
+   * Both are generated content, not elements or <br>: SplitText always turns
+   * <br> into a hard break, and an extra element can be read as its own line.
+   * Pseudo-elements are left to the browser's layout, which SplitText follows.
+   */
+  @container hero-head (min-width: 17.3em) {
+    .hero_title :global(.hero_first)::before {
+      content: '';
+      display: inline-block;
+      width: 2.35em;
+    }
+
+    .hero_title :global(.hero_first)::after {
+      content: '\A';
+      white-space: pre;
+    }
   }
 
   /* Hide until split so lines never flash unmasked */
@@ -151,14 +178,6 @@ import Button from './Button.astro';
 
     .hero_content {
       margin-top: 0;
-    }
-
-    .hero_indent {
-      display: none;
-    }
-
-    .hero_br {
-      display: none;
     }
 
     .hero_reel {
