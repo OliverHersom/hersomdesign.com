@@ -33,6 +33,22 @@ const Z_FRONT = 2;
 
 type Anim = gsap.core.Animation;
 
+/**
+ * Which looping render this browser can show with a transparent background.
+ * Every WebKit browser (Safari, and anything on iOS) draws VP9 alpha as black,
+ * so it only gets the HEVC-alpha file; everyone else gets the webm.
+ */
+function videoSource(v: HTMLVideoElement): string | null {
+  const ua = navigator.userAgent;
+  const webkit = /iPhone|iPad|iPod/.test(ua) || (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg\//.test(ua));
+  if (webkit) {
+    const hevc = v.dataset.hevc;
+    return hevc && v.canPlayType('video/mp4; codecs="hvc1"') ? hevc : null;
+  }
+  const webm = v.dataset.webm;
+  return webm && v.canPlayType('video/webm; codecs="vp09.00.10.08"') ? webm : null;
+}
+
 export function initExpertise(root: HTMLElement) {
   const tablist = root.querySelector<HTMLElement>('[data-ex-tabs]');
   const tabs = [...root.querySelectorAll<HTMLElement>('[data-ex-tab]')];
@@ -83,12 +99,45 @@ export function initExpertise(root: HTMLElement) {
     });
   }
 
+  // ---- looping renders: only the open frame's loop plays, only on screen ----
+  const videos = reduce ? [] : slides.map((s) => s.querySelector<HTMLVideoElement>('[data-ex-video]'));
+  let onScreen = false;
+
+  function syncVideos() {
+    videos.forEach((v, i) => {
+      if (!v) return;
+      if (i !== front || !onScreen) {
+        if (!v.paused) v.pause();
+        return;
+      }
+      if (!v.dataset.loaded) {
+        const src = videoSource(v);
+        v.dataset.loaded = src ? '1' : '0';
+        if (!src) return;
+        v.addEventListener('playing', () => slides[i].classList.add('is-playing'), { once: true });
+        v.src = src;
+      }
+      if (v.dataset.loaded === '1') v.play().catch(() => {});
+    });
+  }
+
+  if (videos.some(Boolean)) {
+    new IntersectionObserver(
+      ([entry]) => {
+        onScreen = entry.isIntersecting;
+        syncVideos();
+      },
+      { rootMargin: '150px 0px' },
+    ).observe(root);
+  }
+
   // only the open frame shows; the cut swaps which one that is
   function restackTo(k: number) {
     front = k;
     slides.forEach((el, i) =>
       gsap.set(el, i === k ? { zIndex: Z_FRONT, autoAlpha: 1 } : { zIndex: 0, autoAlpha: 0, scale: 1 }),
     );
+    syncVideos();
   }
 
   function matchCut(tl: gsap.core.Timeline, j: number, d: number) {
