@@ -9,6 +9,9 @@
 import { gsap, ScrollTrigger, SplitText, prefersReducedMotion } from './motion';
 import { initWorkSmear } from './work-smear';
 
+/** heading size once pinned at the end (the button's CSS position uses it too) */
+const END_SCALE = 0.45;
+
 /**
  * Hover focus (produx-style): hovering a project pushes everything else in the
  * section back: slightly smaller (shrinking towards the hovered card), half
@@ -16,7 +19,7 @@ import { initWorkSmear } from './work-smear';
  */
 function initFocus(root: HTMLElement, links: HTMLElement[], reduce: boolean) {
   const cards = links.map((l) => l.closest<HTMLElement>('.work_card') ?? l);
-  const head = root.querySelector<HTMLElement>('.work_head');
+  const head = root.querySelector<HTMLElement>('[data-work-head]');
   const others = (active: HTMLElement) => [...cards.filter((c) => c !== active), ...(head ? [head] : [])];
   const BACK = reduce
     ? { opacity: 0.35 }
@@ -35,15 +38,15 @@ function initFocus(root: HTMLElement, links: HTMLElement[], reduce: boolean) {
     const cy = a.top + a.height / 2;
     gsap.to(card, { ...FRONT, duration: 0.6, ease: 'power3.out', overwrite: 'auto' });
     others(card).forEach((el) => {
-      const r = el.getBoundingClientRect();
-      gsap.to(el, {
-        ...BACK,
-        // shrink towards the hovered card
-        transformOrigin: `${cx - r.left}px ${cy - r.top}px`,
-        duration: 0.6,
-        ease: 'power3.out',
-        overwrite: 'auto',
-      });
+      const vars: gsap.TweenVars = { ...BACK, duration: 0.6, ease: 'power3.out', overwrite: 'auto' };
+      // Cards shrink towards the hovered card. Only aim them while they are
+      // still full size: moving the origin of a scaled element makes it jump.
+      // The heading always shrinks around its own centre.
+      if (el !== head && Number(gsap.getProperty(el, 'scale')) > 0.999) {
+        const r = el.getBoundingClientRect();
+        vars.transformOrigin = `${cx - r.left}px ${cy - r.top}px`;
+      }
+      gsap.to(el, vars);
     });
   };
 
@@ -82,7 +85,29 @@ export function initProjects(root: HTMLElement) {
 
   cards.forEach((card) => initWorkSmear(card));
   initFocus(root, cards, reduce);
-  if (reduce) return;
+
+  const stage = root.querySelector<HTMLElement>('[data-work-stage]');
+  const scaler = root.querySelector<HTMLElement>('[data-work-scaler]');
+  const titleA = root.querySelector<HTMLElement>('[data-work-title-a]');
+  const titleB = root.querySelector<HTMLElement>('[data-work-title-b]');
+  const cta = root.querySelector<HTMLElement>('[data-work-cta]');
+
+  if (reduce) {
+    // no motion: swap to "Explore All" + button near the end of the list
+    if (stage && titleA && titleB && cta)
+      ScrollTrigger.create({
+        trigger: stage,
+        start: 'top top',
+        end: 'bottom bottom',
+        onUpdate: (self) => {
+          const end = self.progress > 0.7;
+          gsap.to(titleA, { autoAlpha: end ? 0 : 1, duration: 0.3, overwrite: 'auto' });
+          gsap.to([titleB, cta], { autoAlpha: end ? 1 : 0, duration: 0.3, overwrite: 'auto' });
+          titleB.setAttribute('aria-hidden', String(!end));
+        },
+      });
+    return;
+  }
 
   const radius = () => getComputedStyle(root).getPropertyValue('--work-radius').trim() || '32px';
 
@@ -91,10 +116,11 @@ export function initProjects(root: HTMLElement) {
   const count = root.querySelector<HTMLElement>('[data-work-count]');
 
   document.fonts.ready.then(() => {
-    if (title) {
+    if (title && stage) {
+      // entry: letters sharpen while the heading rises to the middle of the screen
       const split = SplitText.create(title, { type: 'chars', charsClass: 'work_char' });
       const tl = gsap.timeline({
-        scrollTrigger: { trigger: root.querySelector('.work_head'), start: 'top 92%', end: 'top 45%', scrub: 0.6 },
+        scrollTrigger: { trigger: stage, start: 'top 55%', end: 'top 5%', scrub: 0.6 },
       });
       tl.fromTo(
         split.chars,
@@ -108,6 +134,51 @@ export function initProjects(root: HTMLElement) {
           { filter: 'blur(0px)', opacity: 1, yPercent: 0, ease: 'power2.out' },
           '>-0.35',
         );
+    }
+
+    // pinned: shrinks behind the projects, turns into "Explore All", button appears
+    if (stage && scaler && titleA && titleB && cta) {
+      const bChars = SplitText.create(titleB, { type: 'chars', charsClass: 'work_char' }).chars;
+      const pinned = gsap.timeline({
+        defaults: { immediateRender: false },
+        scrollTrigger: {
+          trigger: stage,
+          start: 'top top',
+          end: 'bottom bottom',
+          scrub: 0.6,
+          onToggle: (self) => titleB.setAttribute('aria-hidden', String(self.progress < 0.8)),
+          onUpdate: (self) => titleB.setAttribute('aria-hidden', String(self.progress < 0.8)),
+        },
+      });
+      pinned
+        .fromTo(scaler, { scale: 1 }, { scale: END_SCALE, ease: 'power1.inOut', duration: 0.78 }, 0)
+        .fromTo(
+          titleA,
+          { filter: 'blur(0px)', opacity: 1, yPercent: 0 },
+          { filter: 'blur(16px)', opacity: 0, yPercent: -18, ease: 'power2.in', duration: 0.14 },
+          0.6,
+        )
+        .set(titleB, { autoAlpha: 1 }, 0.68)
+        .fromTo(
+          bChars,
+          { filter: 'blur(16px)', opacity: 0, yPercent: 18 },
+          {
+            filter: 'blur(0px)',
+            opacity: 1,
+            yPercent: 0,
+            ease: 'power2.out',
+            duration: 0.12,
+            stagger: { each: 0.012, from: 'center' },
+          },
+          0.68,
+        )
+        .fromTo(
+          cta,
+          { autoAlpha: 0, y: 24, filter: 'blur(8px)' },
+          { autoAlpha: 1, y: 0, filter: 'blur(0px)', ease: 'power2.out', duration: 0.1 },
+          0.84,
+        )
+        .to({}, { duration: 0.06 }); // short hold before the layer is released
     }
 
     // ---- captions ----

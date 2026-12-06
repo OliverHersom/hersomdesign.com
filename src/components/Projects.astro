@@ -13,6 +13,7 @@ import bitcoin from '@/assets/projects/21-bitcoin.jpg';
 import coneva from '@/assets/projects/coneva.jpg';
 import dynamis from '@/assets/projects/dynamis-group.jpg';
 import jacando from '@/assets/projects/jacando.jpg';
+import Button from './Button.astro';
 
 interface Project {
   slug: string;
@@ -42,14 +43,30 @@ const count = rows.flat().length;
 ---
 
 <section class="work" id="projects" aria-labelledby="work-title" data-work>
-  <header class="work_head">
-    <h2 class="work_title" id="work-title">
-      <span class="work_title-text" data-work-title>Recent Work</span><sup class="work_count" data-work-count
-        ><span class="sr-only">, </span>{count}<span class="sr-only"> projects</span></sup
-      >
-    </h2>
-  </header>
+  <div class="work_stage" data-work-stage>
+    <!-- Pinned in the middle of the screen behind the projects for the whole
+         list; scales down, turns into "Explore All" and reveals the button,
+         then is released below the last project. -->
+    <div class="work_sticky">
+      <header class="work_head" data-work-head>
+        <div class="work_scaler" data-work-scaler>
+          <h2 class="work_title" id="work-title">
+            <span class="work_title-a" data-work-title-a>
+              <span data-work-title>Recent Work</span><sup class="work_count" data-work-count
+                ><span class="sr-only">, </span>{count}<span class="sr-only"> projects</span></sup
+              >
+            </span>
+            <span class="work_title-b" data-work-title-b aria-hidden="true">Explore All</span>
+          </h2>
+        </div>
+        <!-- outside the scaler so it keeps its real size -->
+        <div class="work_cta" data-work-cta>
+          <Button href="/playground" variant="primary">To the Playground</Button>
+        </div>
+      </header>
+    </div>
 
+    <div class="work_list">
   {
     rows.map((row, i) => (
       <div class={`work_row work_row--${i + 1}`}>
@@ -82,6 +99,8 @@ const count = rows.flat().length;
       </div>
     ))
   }
+    </div>
+  </div>
 </section>
 
 <script>
@@ -93,24 +112,81 @@ const count = rows.flat().length;
   .work {
     --work-radius: 32px;
     --work-row-gap: clamp(72px, 10.4vw, 150px);
+    --work-title-size: clamp(3.5rem, 0.55rem + 9.2vw, 8.75rem);
+    /* heading → first project */
+    --work-head-gap: clamp(140px, 16vw, 260px);
     position: relative;
-    padding: clamp(120px, 14vw, 200px) var(--page-margin) clamp(120px, 14vw, 200px);
+    padding: clamp(40px, 6vw, 96px) var(--page-margin) 0;
   }
 
-  /* ---- title ---- */
+  /* ---- stage: the sticky heading layer and the project list overlap ---- */
+  .work_stage {
+    position: relative;
+  }
+
+  .work_sticky {
+    position: sticky;
+    top: 0;
+    z-index: 0;
+    display: grid;
+    place-items: center;
+    height: 100vh;
+    height: 100svh;
+    pointer-events: none;
+  }
+
+  .work_list {
+    position: relative;
+    z-index: 1;
+    /* start under the sticky layer: the first row sits below the heading,
+       and an empty screen after the last row lets the heading come to rest
+       below the projects before the layer is released */
+    margin-top: -100vh;
+    margin-top: -100svh;
+    padding-top: calc(50vh + var(--work-title-size) / 2 + var(--work-head-gap));
+    padding-bottom: 100vh;
+    pointer-events: none;
+  }
+
+  .work_card {
+    pointer-events: auto;
+  }
+
+  /* ---- heading ---- */
   .work_head {
-    display: flex;
-    justify-content: center;
-    margin-bottom: clamp(56px, 11.5vw, 166px);
+    position: relative;
+  }
+
+  .work_scaler {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    transform-origin: 50% 50%;
   }
 
   .work_title {
     position: relative;
-    font-size: clamp(3.5rem, 0.55rem + 9.2vw, 8.75rem);
+    display: grid;
+    font-size: var(--work-title-size);
     font-weight: 400;
     line-height: 1;
     letter-spacing: -0.01em;
     white-space: nowrap;
+  }
+
+  /* both texts share one cell, so the heading keeps its centre while swapping */
+  .work_title-a,
+  .work_title-b {
+    grid-area: 1 / 1;
+    justify-self: center;
+  }
+
+  .work_title-a {
+    position: relative;
+  }
+
+  .work_title-b {
+    visibility: hidden;
   }
 
   .work_count {
@@ -120,6 +196,18 @@ const count = rows.flat().length;
     font-size: 0.386em;
     line-height: 1;
     vertical-align: baseline;
+  }
+
+  /* hangs below the title (at its final, scaled-down size) so the title stays
+     the centre of the screen; keep in step with END_SCALE in projects.ts */
+  .work_cta {
+    --work-end-scale: 0.45;
+    position: absolute;
+    top: calc(50% + var(--work-title-size) * var(--work-end-scale) / 2 + clamp(24px, 2.6vw, 36px));
+    left: 50%;
+    translate: -50% 0;
+    visibility: hidden;
+    pointer-events: auto;
   }
 
   /* ---- rows (positions are Figma px over the 1360px content width) ---- */
