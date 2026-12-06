@@ -4,6 +4,7 @@ import SceneBackdrop from '@/components/SceneBackdrop.astro';
 import Hero from '@/components/Hero.astro';
 import Showreel from '@/components/Showreel.astro';
 import Intro from '@/components/Intro.astro';
+import Projects from '@/components/Projects.astro';
 
 const UNICORN_PROJECT = 'uEla0mJrXc6pKRJgw4Tc';
 ---
@@ -14,12 +15,13 @@ const UNICORN_PROJECT = 'uEla0mJrXc6pKRJgw4Tc';
   <Hero />
   <Showreel />
   <Intro />
+  <Projects />
 
   <!-- Placeholders until the real sections land. The scene stays visible
        behind every section; [data-liquid-logo] marks where the glass logo
        fades in (the Services section). -->
   <section class="placeholder" data-nav-hide-start>
-    <p>Projects · Core Expertise …</p>
+    <p>Core Expertise …</p>
   </section>
 
   <section id="services" class="placeholder" data-liquid-logo>
