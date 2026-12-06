@@ -1,6 +1,7 @@
 ---
 import '@/styles/global.css';
 import Navbar from '@/components/Navbar.astro';
+import Cursor from '@/components/Cursor.astro';
 
 interface Props {
   title?: string;
@@ -42,6 +43,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <main>
       <slot />
     </main>
+    <Cursor />
 
     <script>
       import { initSmoothScroll } from '@/scripts/motion';

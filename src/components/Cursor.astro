@@ -1,0 +1,71 @@
+---
+/**
+ * Hover cursor — Figma "Hover Cursor" (109:18).
+ * Appears over any element with data-cursor="Label". If the element also has
+ * data-cursor-active="Other label", that label shows while it has .is-active.
+ * Reused later for "Explore Case Study" on project cards.
+ */
+import Arrow from '@/assets/icons/cursor-arrow.svg';
+---
+
+<div class="cursor" data-cursor-el aria-hidden="true">
+  <span class="cursor_arrow"><Arrow /></span>
+  <span class="cursor_pill"><span class="cursor_label" data-cursor-label></span></span>
+</div>
+
+<script>
+  import { initCursor } from '@/scripts/cursor';
+  initCursor();
+</script>
+
+<style>
+  .cursor {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 100;
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    will-change: transform;
+  }
+
+  /* 20.5px box, arrow rotated -45deg so its tip points up-left at the hotspot */
+  .cursor_arrow {
+    position: absolute;
+    top: -3px;
+    left: -3px;
+    display: grid;
+    place-items: center;
+    width: 20.506px;
+    height: 20.506px;
+  }
+
+  .cursor_arrow :global(svg) {
+    transform: rotate(-45deg);
+  }
+
+  .cursor_pill {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 18px;
+    border: 1px solid rgb(255 255 255 / 0.33);
+    border-radius: 7px;
+    backdrop-filter: blur(4.5px);
+    -webkit-backdrop-filter: blur(4.5px);
+    transform-origin: 0 0;
+    white-space: nowrap;
+  }
+
+  .cursor_label {
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 1.04;
+    letter-spacing: var(--tracking);
+    color: var(--color-white);
+  }
+</style>

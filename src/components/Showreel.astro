@@ -1,0 +1,118 @@
+---
+/**
+ * Showreel — Figma "Showreel Player Big" (213:34) + small player in the Hero.
+ *
+ * One <video>: it lives in the big frame, and at scroll 0 a transform maps it
+ * onto the hero's [data-reel-anchor] slot (small, bottom right). Scrolling
+ * scrubs it up to full size. Muted autoplay loop; click plays it with sound.
+ */
+import { getImage } from 'astro:assets';
+import poster from '@/assets/hero/showreel-poster.png';
+
+interface Props {
+  src?: string;
+}
+
+const { src = 'https://hersom.b-cdn.net/Hersom_Showreel_2020.mp4' } = Astro.props;
+const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
+---
+
+<section id="showreel" class="reel" data-reel>
+  <div class="reel_frame" data-reel-frame data-cursor="Play Showreel" data-cursor-active="Mute">
+    <div class="reel_media" data-reel-intro>
+      <video
+        class="reel_video"
+        data-reel-video
+        src={src}
+        poster={posterImg.src}
+        muted
+        loop
+        playsinline
+        autoplay
+        preload="metadata"
+        disablepictureinpicture
+        aria-label="hersom design showreel"
+      >
+      </video>
+      <span class="reel_tint" aria-hidden="true"></span>
+    </div>
+    <button class="reel_toggle" type="button" data-reel-toggle aria-pressed="false">
+      <span class="sr-only">Play showreel with sound</span>
+    </button>
+  </div>
+</section>
+
+<script>
+  import { initShowreel } from '@/scripts/showreel';
+  document.querySelectorAll<HTMLElement>('[data-reel]').forEach(initShowreel);
+</script>
+
+<style>
+  .reel {
+    position: relative;
+    z-index: 2;
+    /* 146px gap under the 900px hero @ 1440 */
+    padding: clamp(40px, 10.1vw, 146px) var(--page-margin) 0;
+  }
+
+  .reel_frame {
+    --reel-radius: 50px;
+
+    position: relative;
+    /* full width, but never taller than the viewport so it can sit centred */
+    width: min(100%, (100svh - 47px) * 1360 / 853); /* 1360 x 853 in a 1440 x 900 viewport */
+    aspect-ratio: 1360 / 853;
+    margin-inline: auto;
+    transform-origin: 50% 50%;
+    clip-path: inset(0 0 0 0 round var(--reel-radius));
+    will-change: transform, clip-path;
+    cursor: none;
+  }
+
+  .reel_media,
+  .reel_video,
+  .reel_tint {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .reel_video {
+    object-fit: cover;
+    background: #111;
+  }
+
+  .reel_tint {
+    background: rgb(0 0 0 / 0.05);
+    pointer-events: none;
+  }
+
+  /* Full-size invisible button: keyboard + screen-reader access to sound */
+  .reel_toggle {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: none;
+  }
+
+  .reel_toggle:focus-visible {
+    outline: 2px solid var(--color-white);
+    outline-offset: -6px;
+    border-radius: var(--reel-radius);
+  }
+
+  @media (hover: none), (pointer: coarse) {
+    .reel_frame,
+    .reel_toggle {
+      cursor: pointer;
+    }
+  }
+
+  @media (max-width: 860px) {
+    .reel_frame {
+      --reel-radius: 24px;
+    }
+  }
+</style>

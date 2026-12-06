@@ -1,8 +1,8 @@
 ---
 /**
- * Fixed full-screen Unicorn scene behind the whole page.
- * Sections are solid (ink) by default and cover it; sections marked
- * [data-scene-window] are transparent and let it show through.
+ * Fixed full-screen Unicorn scene (100vw x 100vh) behind the whole page.
+ * Sections are transparent so it is always visible; scroll behaviour
+ * (hero layers fading out, Liquid Logo reveal) lives in scene-backdrop.ts.
  */
 import UnicornScene from './UnicornScene.astro';
 
@@ -26,6 +26,8 @@ const { projectId } = Astro.props;
     position: fixed;
     inset: 0;
     z-index: -1;
+    width: 100vw;
+    height: 100vh;
     pointer-events: none;
   }
 </style>

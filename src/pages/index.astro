@@ -2,6 +2,7 @@
 import Base from '@/layouts/Base.astro';
 import SceneBackdrop from '@/components/SceneBackdrop.astro';
 import Hero from '@/components/Hero.astro';
+import Showreel from '@/components/Showreel.astro';
 
 const UNICORN_PROJECT = 'uEla0mJrXc6pKRJgw4Tc';
 ---
@@ -10,20 +11,21 @@ const UNICORN_PROJECT = 'uEla0mJrXc6pKRJgw4Tc';
   <SceneBackdrop projectId={UNICORN_PROJECT} />
 
   <Hero />
+  <Showreel />
 
-  <!-- Placeholders until the real sections land. Solid sections cover the
-       backdrop; [data-scene-window] sections are transparent windows onto it,
-       and [data-liquid-logo] is where the glass logo fades in. -->
-  <section id="showreel" class="placeholder placeholder--solid" data-nav-hide-start>
-    <p>Showreel / Intro / Projects …</p>
+  <!-- Placeholders until the real sections land. The scene stays visible
+       behind every section; [data-liquid-logo] marks where the glass logo
+       fades in (the Services section). -->
+  <section class="placeholder" data-nav-hide-start>
+    <p>Intro · Projects · Core Expertise …</p>
   </section>
 
-  <section class="placeholder" data-scene-window data-liquid-logo>
-    <p>Liquid Logo section (placeholder)</p>
+  <section id="services" class="placeholder" data-liquid-logo>
+    <p>Services (placeholder) — Liquid Logo fades in here</p>
   </section>
 
-  <section class="placeholder placeholder--solid">
-    <p>…</p>
+  <section class="placeholder">
+    <p>Tech Stack · CTA · Footer …</p>
   </section>
 </Base>
 
@@ -31,14 +33,8 @@ const UNICORN_PROJECT = 'uEla0mJrXc6pKRJgw4Tc';
   .placeholder {
     display: grid;
     place-items: end center;
-    min-height: 100vh;
+    min-height: 120vh;
     padding-bottom: 10vh;
     color: var(--color-white-25);
-  }
-
-  .placeholder--solid {
-    min-height: 150vh;
-    place-items: center;
-    background: var(--color-ink);
   }
 </style>
