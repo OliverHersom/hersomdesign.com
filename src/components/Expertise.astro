@@ -36,12 +36,13 @@ interface Sector {
   x: number;
   y: number;
   /**
-   * Looping render with alpha, framed exactly like `image` (988x726).
+   * Looping render with alpha, framed like `image`: 988px wide, same top
+   * edge; `height` (default 726) can run longer where the render dips below.
    * webm (VP9 alpha) for Chromium / Firefox; hevc (.mov, HEVC alpha) for
    * Safari, which shows webm alpha as black. Without a playable source the
    * still image stays.
    */
-  video?: { webm: string; hevc?: string };
+  video?: { webm: string; hevc?: string; height?: number };
 }
 
 const LOREM =
@@ -49,8 +50,8 @@ const LOREM =
 
 const sectors: Sector[] = [
   { slug: 'web', name: 'Web Design and Development', title: ['Web Design', 'and Development'], meta: 'Web Design', text: LOREM, image: web, thumbOn: webOn, thumbOff: webOff, x: 25, y: 71, video: { webm: url('/media/expertise/web.webm') } },
-  { slug: 'brand', name: 'Brand Strategy and Identity', title: ['Brand Strategy', 'and Identity'], meta: 'Branding', text: LOREM, image: brand, thumbOn: brandOn, thumbOff: brandOff, x: 21, y: 53 },
-  { slug: 'motion', name: 'Motion and 3D Animation', title: ['Motion and', '3D Animation'], meta: 'Motion', text: LOREM, image: motion, thumbOn: motionOn, thumbOff: motionOff, x: 34, y: 60 },
+  { slug: 'brand', name: 'Brand Strategy and Identity', title: ['Brand Strategy', 'and Identity'], meta: 'Branding', text: LOREM, image: brand, thumbOn: brandOn, thumbOff: brandOff, x: 21, y: 53, video: { webm: url('/media/expertise/brand.webm') } },
+  { slug: 'motion', name: 'Motion and 3D Animation', title: ['Motion and', '3D Animation'], meta: 'Motion', text: LOREM, image: motion, thumbOn: motionOn, thumbOff: motionOff, x: 34, y: 60, video: { webm: url('/media/expertise/motion.webm'), height: 748 } },
 ];
 ---
 
@@ -74,7 +75,7 @@ const sectors: Sector[] = [
                 <video
                   class="ex_video"
                   width="988"
-                  height="726"
+                  height={s.video.height ?? 726}
                   muted
                   loop
                   playsinline
