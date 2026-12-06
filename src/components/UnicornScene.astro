@@ -38,7 +38,9 @@ const { projectId, dpi = 1.5, fps = 60, class: className } = Astro.props;
 </div>
 
 <script>
-  const RUNTIME = '/vendor/unicornStudio-2.6.1.umd.js';
+  import { url } from '@/lib/url';
+
+  const RUNTIME = url('/vendor/unicornStudio-2.6.1.umd.js');
 
   declare global {
     interface Window {

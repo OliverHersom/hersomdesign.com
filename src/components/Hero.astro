@@ -1,4 +1,5 @@
 ---
+import { url } from '@/lib/url';
 /** Home / Hero — Figma node 213:26 */
 import Button from './Button.astro';
 ---
@@ -17,8 +18,8 @@ import Button from './Button.astro';
     </div>
 
     <div class="hero_actions" data-hero-actions>
-      <Button href="/contact" variant="primary">Discuss your Project</Button>
-      <Button href="/contact#call" variant="ghost">Book a 30-Minute Call</Button>
+      <Button href={url('/contact')} variant="primary">Discuss your Project</Button>
+      <Button href={url('/contact#call')} variant="ghost">Book a 30-Minute Call</Button>
     </div>
   </div>
 

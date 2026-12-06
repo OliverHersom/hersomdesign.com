@@ -1,4 +1,5 @@
 ---
+import { url } from '@/lib/url';
 /**
  * Recent Work (Figma 213:28).
  * Scroll: the title de-blurs letter by letter, each image wipes open from its
@@ -61,7 +62,7 @@ const count = rows.flat().length;
         </div>
         <!-- outside the scaler so it keeps its real size -->
         <div class="work_cta" data-work-cta>
-          <Button href="/playground" variant="primary">To the Playground</Button>
+          <Button href={url('/playground')} variant="primary">To the Playground</Button>
         </div>
       </header>
     </div>
@@ -72,7 +73,7 @@ const count = rows.flat().length;
       <div class={`work_row work_row--${i + 1}`}>
         {row.map((p) => (
           <article class={`work_card work_card--${p.slot}`}>
-            <a class="work_link" href={`/projects/${p.slug}`} data-work-card data-cursor="Explore Case Study">
+            <a class="work_link" href={url(`/projects/${p.slug}`)} data-work-card data-cursor="Explore Case Study">
               <div class="work_media" data-work-media style={`aspect-ratio: ${p.image.width} / ${p.image.height}`}>
                 <div class="work_inner" data-work-inner>
                   <Picture

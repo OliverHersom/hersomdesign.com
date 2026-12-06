@@ -2,6 +2,9 @@
 import '@/styles/global.css';
 import Navbar from '@/components/Navbar.astro';
 import Cursor from '@/components/Cursor.astro';
+import { url } from '@/lib/url';
+import fontRegular from '@/assets/fonts/RaleGroteskBase-Regular.woff2?url';
+import fontMedium from '@/assets/fonts/RaleGroteskBase-Medium.woff2?url';
 
 interface Props {
   title?: string;
@@ -32,11 +35,11 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
 
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href={url('/favicon.svg')} type="image/svg+xml" />
 
     <!-- Fonts are self-hosted and preloaded so the hero split never reflows -->
-    <link rel="preload" href="/fonts/RaleGroteskBase-Regular.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/RaleGroteskBase-Medium.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={fontRegular} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={fontMedium} as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <Navbar />

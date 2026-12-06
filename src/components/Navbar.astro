@@ -1,4 +1,5 @@
 ---
+import { url } from '@/lib/url';
 import Logo from '@/assets/icons/logo.svg';
 
 interface Props {
@@ -26,7 +27,7 @@ const links = [
   <div class="nav_bg" data-nav-bg aria-hidden="true"></div>
 
   <nav class="nav_row" data-nav-row aria-label="Main">
-    <a class="nav_logo" data-nav-logo href="/" aria-label="hersom design — home">
+    <a class="nav_logo" data-nav-logo href={url('/')} aria-label="hersom design — home">
       <Logo aria-hidden="true" />
     </a>
 
@@ -37,7 +38,7 @@ const links = [
             <a
               class="nav_link"
               data-nav-link
-              href={l.href}
+              href={url(l.href)}
               aria-current={path.startsWith(l.href) ? 'page' : undefined}
             >
               <span class="nav_link_label">{l.label}</span>
@@ -53,8 +54,8 @@ const links = [
     </ul>
 
     <div class="nav_end" data-nav-end>
-      <a class="nav_lang" href="/de" hreflang="de" aria-label="Sprache: Deutsch">EN</a>
-      <a class="nav_cta" href="/contact">Contact</a>
+      <a class="nav_lang" href={url('/de')} hreflang="de" aria-label="Sprache: Deutsch">EN</a>
+      <a class="nav_cta" href={url('/contact')}>Contact</a>
     </div>
   </nav>
 </header>
