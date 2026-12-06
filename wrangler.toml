@@ -1,0 +1,5 @@
+# Cloudflare Pages project config (used by `npx wrangler pages deploy`
+# and picked up by Git-connected Pages builds).
+name = "hersomdesign"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-01"

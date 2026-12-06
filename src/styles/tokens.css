@@ -1,0 +1,71 @@
+/*
+ * Design tokens - mirrored from Figma "Hersomdesign - 4.0".
+ * Figma letter-spacing "-1" is a percentage => -0.01em.
+ * Sizes are the 1440px desktop values; fluid clamps scale them down.
+ */
+
+@font-face {
+  font-family: 'Rale Grotesk Base';
+  src: url('/fonts/RaleGroteskBase-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Rale Grotesk Base';
+  src: url('/fonts/RaleGroteskBase-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Color — Figma variables */
+  --color-white: #ffffff;          /* Full White */
+  --color-white-25: #ffffff40;     /* White 25 */
+  --color-white-15: rgb(255 255 255 / 0.15);
+  --color-ink: #070707;            /* hero gradient base / page bg */
+  --color-bg: var(--color-ink);
+  --color-fg: var(--color-white);
+
+  /* Type */
+  --font-sans: 'Rale Grotesk Base', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+  --tracking: -0.01em;
+
+  /* Heading/H1 72 / 1.1 */
+  --text-h1: clamp(2.5rem, 1.33rem + 3.75vw, 4.5rem);
+  --leading-h1: 1.1;
+  /* Heading/H2 56 / 1.0 */
+  --text-h2: clamp(2.25rem, 1.5rem + 2.4vw, 3.5rem);
+  --leading-h2: 1;
+  /* Heading/H3 36 / 1.02 */
+  --text-h3: clamp(1.75rem, 1.45rem + 0.9vw, 2.25rem);
+  --leading-h3: 1.02;
+  /* Heading/H4 24 / 1.1, medium */
+  --text-h4: 1.5rem;
+  --leading-h4: 1.1;
+  /* Paragraph/Medium 18 / 1.2 */
+  --text-p-md: 1.125rem;
+  --leading-p-md: 1.2;
+  /* Paragraph/Small 16 / 1.16 */
+  --text-p-sm: 1rem;
+  --leading-p-sm: 1.16;
+  /* Link/Big 18 medium, Link/Medium 16 medium */
+  --text-link-lg: 1.125rem;
+  --text-link-md: 1rem;
+  /* Nav links (20 regular in the Navigation frame) */
+  --text-nav: 1.25rem;
+
+  /* Layout */
+  --page-margin: clamp(20px, 2.78vw, 40px); /* 40 @ 1440 */
+  --nav-h: 78px;
+
+  /* Radius */
+  --radius-pill: 56px;
+  --radius-media: 32px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.3, 0.9, 0.1, 1);
+  --ease-in-out: cubic-bezier(0.7, 0, 0.16, 1);
+}

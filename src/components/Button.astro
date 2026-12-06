@@ -1,0 +1,106 @@
+---
+/**
+ * Figma component "Button" (86:77 / 86:79).
+ * primary: white 1px border + chevron icon
+ * ghost:   white/15 border, label only
+ */
+import Chevron from '@/assets/icons/chevron-small-right.svg';
+import type { HTMLAttributes } from 'astro/types';
+
+type Props = HTMLAttributes<'a'> & {
+  href: string;
+  variant?: 'primary' | 'ghost';
+};
+
+const { href, variant = 'primary', class: className, ...rest } = Astro.props;
+const hasIcon = variant === 'primary';
+---
+
+<a href={href} class:list={['btn', `btn--${variant}`, hasIcon && 'btn--icon', className]} {...rest}>
+  <span class="btn_label"><slot /></span>
+  {hasIcon && <Chevron class="btn_icon" aria-hidden="true" />}
+</a>
+
+<style>
+  .btn {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 44px;
+    padding: 0 24px;
+    border: 1px solid var(--btn-border);
+    border-radius: var(--radius-pill);
+    overflow: hidden;
+    font-size: var(--text-p-sm);
+    line-height: 1;
+    letter-spacing: var(--tracking);
+    white-space: nowrap;
+    color: var(--color-white);
+    transition:
+      color 0.45s var(--ease-out),
+      border-color 0.45s var(--ease-out);
+  }
+
+  .btn--primary {
+    --btn-border: var(--color-white);
+  }
+
+  .btn--ghost {
+    --btn-border: var(--color-white-15);
+  }
+
+  .btn--icon {
+    padding-right: 10px;
+  }
+
+  /* Fill wipes up from the bottom on hover */
+  .btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--color-white);
+    border-radius: inherit;
+    transform: translateY(101%);
+    transition: transform 0.5s var(--ease-out);
+  }
+
+  .btn:hover,
+  .btn:focus-visible {
+    color: var(--color-ink);
+    border-color: var(--color-white);
+  }
+
+  .btn:hover::before,
+  .btn:focus-visible::before {
+    transform: translateY(0);
+  }
+
+  .btn_label {
+    display: inline-block;
+  }
+
+  .btn_icon {
+    flex-shrink: 0;
+    transition: transform 0.45s var(--ease-out);
+  }
+
+  .btn_icon :global(path) {
+    stroke: currentColor;
+  }
+
+  .btn:hover .btn_icon {
+    transform: translateX(3px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .btn,
+    .btn::before,
+    .btn_icon {
+      transition-duration: 0.01ms;
+    }
+  }
+</style>

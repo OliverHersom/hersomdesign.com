@@ -1,0 +1,12 @@
+dist/
+.astro/
+node_modules/
+.wrangler/
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+*.log
+.vscode/*
+!.vscode/extensions.json

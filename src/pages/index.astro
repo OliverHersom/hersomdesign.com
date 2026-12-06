@@ -1,0 +1,23 @@
+---
+import Base from '@/layouts/Base.astro';
+import Hero from '@/components/Hero.astro';
+---
+
+<Base>
+  <Hero />
+
+  <!-- Next sections land here. The first one after the hero carries
+       data-nav-hide-start so the docked nav hides on scroll down from there. -->
+  <section id="showreel" class="placeholder" data-nav-hide-start>
+    <p>Next up: Showreel</p>
+  </section>
+</Base>
+
+<style>
+  .placeholder {
+    display: grid;
+    place-items: center;
+    min-height: 150vh;
+    color: var(--color-white-25);
+  }
+</style>
