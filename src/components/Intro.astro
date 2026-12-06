@@ -1,0 +1,165 @@
+---
+/**
+ * Home / Intro — Figma node 213:27
+ *
+ * Heading: Text Fill Wave (Annnimate) for the appearance, plus the indent
+ * move from Paragraph Indent: the first line starts flush left, slides right
+ * to open the indent, and the "Mission" label fades into the gap.
+ * Then the divider draws, the paragraph lines rise and the button follows.
+ */
+import Button from './Button.astro';
+---
+
+<section
+  class="intro"
+  data-intro
+  data-anm-text-fill-wave
+  data-anm-duration="2.5"
+  data-anm-angle="97"
+  data-anm-wave-width="8"
+  data-anm-wave-gap="10"
+  data-anm-stagger="0.35"
+  data-anm-color-from="rgba(255, 255, 255, 0.16)"
+  data-anm-color-to="#ffffff"
+  data-anm-color-accent="#c22deb, #214ff0"
+  data-anm-start="top 72%"
+  data-anm-slide-duration="0.9"
+>
+  <div class="intro_head">
+    <span class="intro_label" data-intro-label>Mission</span>
+    <h2 class="intro_title" data-anm-tfw-headline>
+      <span class="intro_indent" data-intro-indent aria-hidden="true"></span>We Shape industry leading Websites and Brands. Dedicated to you and your brand, no matter challenge or industry
+      you're conquering.
+    </h2>
+  </div>
+
+  <hr class="intro_rule" data-intro-rule />
+
+  <div class="intro_foot" data-intro-foot>
+    <p class="intro_text" data-intro-text>
+      Specializing in branding, UI/UX, and Webflow development. We blend creative strategy with technical excellence to
+      build high-impact digital experiences that bridge the gap between user needs and business goals.
+    </p>
+    <div class="intro_cta" data-intro-cta>
+      <Button href="/contact" variant="primary">Let’s Talk Design</Button>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { initIntro } from '@/scripts/intro';
+  document.querySelectorAll<HTMLElement>('[data-intro]').forEach(initIntro);
+</script>
+
+<style>
+  .intro {
+    /* 264px under the showreel @ 1440 */
+    padding: clamp(120px, 18.3vw, 264px) var(--page-margin) 0;
+  }
+
+  /* ---- Heading ---- */
+  .intro_head {
+    position: relative;
+    /* indent = where the first line starts (Figma: ~159px @ 56px) */
+    --intro-indent: 2.84em;
+    font-size: var(--text-h2);
+  }
+
+  /* Heading/H2 */
+  .intro_title {
+    max-width: 22.25em; /* 1245px @ 56px */
+    font-size: 1em;
+    font-weight: 400;
+    line-height: var(--leading-h2);
+    letter-spacing: var(--tracking);
+    color: var(--color-white);
+  }
+
+  /* First-line indent as an inline spacer (not text-indent: that would be
+     inherited by every inline-block word SplitText creates). */
+  .intro_indent {
+    display: inline-block;
+    width: var(--intro-indent);
+  }
+
+  .intro_label {
+    position: absolute;
+    top: 0.125em; /* 7px @ 56px: Figma 2170 vs 2163 */
+    left: 2px;
+    font-size: 20px;
+    line-height: 1.12;
+    letter-spacing: var(--tracking);
+    color: var(--color-white);
+    opacity: 0.3;
+    transform-origin: 0 50%;
+  }
+
+  /* Split lines (created by intro.ts). Fit the glyphs so the fill sweep is
+     measured across the letters, not the empty width next to them. */
+  .intro_title :global(.tfw_line) {
+    --tfw-fill: -16;
+    display: block;
+    width: fit-content;
+    white-space: nowrap;
+    /* paint room for descenders / overhang, cancelled in layout */
+    padding: 0 0.08em 0.18em;
+    margin: 0 0 -0.18em -0.08em;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    will-change: transform;
+  }
+
+  /* ---- Divider ---- */
+  .intro_rule {
+    margin: clamp(48px, 5.5vw, 79px) 0 clamp(40px, 4.9vw, 70px);
+    border: 0;
+    border-top: 1px solid var(--color-white-15);
+    transform-origin: 0 50%;
+  }
+
+  /* ---- Foot ---- */
+  .intro_foot {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 40px;
+  }
+
+  /* Paragraph/Medium */
+  .intro_text {
+    max-width: 437px;
+    font-size: var(--text-p-md);
+    line-height: var(--leading-p-md);
+    letter-spacing: var(--tracking);
+  }
+
+  .intro_text :global(.intro_pline) {
+    will-change: transform;
+  }
+
+  .intro_cta {
+    margin-right: 15px; /* button right edge at 1385 @ 1440 */
+  }
+
+  @media (max-width: 860px) {
+    .intro_head {
+      --intro-indent: 0em;
+      padding-top: 36px;
+    }
+
+    .intro_label {
+      top: 0;
+    }
+
+    .intro_foot {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 32px;
+    }
+
+    .intro_cta {
+      margin-right: 0;
+    }
+  }
+</style>
