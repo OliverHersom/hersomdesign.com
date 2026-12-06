@@ -1,0 +1,31 @@
+---
+/**
+ * Fixed full-screen Unicorn scene behind the whole page.
+ * Sections are solid (ink) by default and cover it; sections marked
+ * [data-scene-window] are transparent and let it show through.
+ */
+import UnicornScene from './UnicornScene.astro';
+
+interface Props {
+  projectId: string;
+}
+
+const { projectId } = Astro.props;
+---
+
+<div class="backdrop" aria-hidden="true">
+  <UnicornScene projectId={projectId} />
+</div>
+
+<script>
+  import '@/scripts/scene-backdrop';
+</script>
+
+<style>
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+</style>

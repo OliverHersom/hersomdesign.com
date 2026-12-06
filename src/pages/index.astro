@@ -1,23 +1,44 @@
 ---
 import Base from '@/layouts/Base.astro';
+import SceneBackdrop from '@/components/SceneBackdrop.astro';
 import Hero from '@/components/Hero.astro';
+
+const UNICORN_PROJECT = 'uEla0mJrXc6pKRJgw4Tc';
 ---
 
 <Base>
+  <SceneBackdrop projectId={UNICORN_PROJECT} />
+
   <Hero />
 
-  <!-- Next sections land here. The first one after the hero carries
-       data-nav-hide-start so the docked nav hides on scroll down from there. -->
-  <section id="showreel" class="placeholder" data-nav-hide-start>
-    <p>Next up: Showreel</p>
+  <!-- Placeholders until the real sections land. Solid sections cover the
+       backdrop; [data-scene-window] sections are transparent windows onto it,
+       and [data-liquid-logo] is where the glass logo fades in. -->
+  <section id="showreel" class="placeholder placeholder--solid" data-nav-hide-start>
+    <p>Showreel / Intro / Projects …</p>
+  </section>
+
+  <section class="placeholder" data-scene-window data-liquid-logo>
+    <p>Liquid Logo section (placeholder)</p>
+  </section>
+
+  <section class="placeholder placeholder--solid">
+    <p>…</p>
   </section>
 </Base>
 
 <style>
   .placeholder {
     display: grid;
-    place-items: center;
-    min-height: 150vh;
+    place-items: end center;
+    min-height: 100vh;
+    padding-bottom: 10vh;
     color: var(--color-white-25);
+  }
+
+  .placeholder--solid {
+    min-height: 150vh;
+    place-items: center;
+    background: var(--color-ink);
   }
 </style>

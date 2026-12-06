@@ -1,20 +1,17 @@
 ---
 /** Home / Hero — Figma node 213:26 */
 import { Image } from 'astro:assets';
-import UnicornScene from './UnicornScene.astro';
 import Button from './Button.astro';
-import heroPoster from '@/assets/hero/hero-bg.png';
 import showreel1 from '@/assets/hero/showreel-1.png';
 import showreel2 from '@/assets/hero/showreel-2.png';
 import showreel3 from '@/assets/hero/showreel-3.png';
 
-const UNICORN_PROJECT = 'uEla0mJrXc6pKRJgw4Tc';
 const showreelLayers = [showreel1, showreel2, showreel3];
 ---
 
-<section class="hero" data-hero>
+<!-- The Unicorn scene is the page's fixed backdrop (SceneBackdrop); the hero is a window onto it. -->
+<section class="hero" data-hero data-scene-window>
   <div class="hero_bg">
-    <UnicornScene projectId={UNICORN_PROJECT} poster={heroPoster} />
     <div class="hero_scrim" aria-hidden="true"></div>
   </div>
 

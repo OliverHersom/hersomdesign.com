@@ -1,43 +1,29 @@
 ---
 /**
- * Unicorn Studio WebGL scene with a static poster.
+ * Unicorn Studio WebGL scene.
  *
+ * The scene fades itself in via its own on-load event, so there is no poster.
  * Performance:
- *  - the poster (optimised AVIF/WebP) paints first and is the LCP candidate
- *  - the ~210 KB runtime is self-hosted and only fetched after the page is
- *    idle, so it never blocks first paint or hydration of the nav
- *  - reduced-motion and Save-Data visitors keep the poster only
+ *  - the ~210 KB runtime is self-hosted and fetched after `load` on idle,
+ *    so it never blocks first paint
+ *  - reduced-motion and Save-Data visitors skip WebGL (plain ink background)
  *  - production flag => Unicorn serves the published, CDN-cached scene
+ *
+ * Once ready it dispatches `unicorn:ready` on window with the scenes array.
  */
-import { Picture } from 'astro:assets';
-import type { ImageMetadata } from 'astro';
 
 interface Props {
   projectId: string;
-  poster: ImageMetadata;
-  posterAlt?: string;
   /** Render resolution multiplier; 1.5 is visually identical on retina and ~45% cheaper than 2. */
   dpi?: number;
   fps?: number;
   class?: string;
 }
 
-const { projectId, poster, posterAlt = '', dpi = 1.5, fps = 60, class: className } = Astro.props;
+const { projectId, dpi = 1.5, fps = 60, class: className } = Astro.props;
 ---
 
 <div class:list={['us', className]} data-unicorn-wrap>
-  <Picture
-    src={poster}
-    alt={posterAlt}
-    formats={['avif']}
-    fallbackFormat="webp"
-    widths={[768, 1280, 1920, 2560]}
-    sizes="100vw"
-    loading="eager"
-    fetchpriority="high"
-    class="us_poster"
-    layout="full-width"
-  />
   <div
     class="us_scene"
     data-us-project={projectId}
@@ -56,7 +42,7 @@ const { projectId, poster, posterAlt = '', dpi = 1.5, fps = 60, class: className
 
   declare global {
     interface Window {
-      UnicornStudio?: { isInitialized?: boolean; init: () => Promise<unknown[]> };
+      UnicornStudio?: { isInitialized?: boolean; init: () => Promise<unknown[]>; scenes?: unknown[] };
     }
   }
 
@@ -73,8 +59,7 @@ const { projectId, poster, posterAlt = '', dpi = 1.5, fps = 60, class: className
   }
 
   function boot() {
-    const wraps = document.querySelectorAll<HTMLElement>('[data-unicorn-wrap]');
-    if (!wraps.length) return;
+    if (!document.querySelector('[data-unicorn-wrap]')) return;
 
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
@@ -82,13 +67,8 @@ const { projectId, poster, posterAlt = '', dpi = 1.5, fps = 60, class: className
 
     loadRuntime()
       .then(() => window.UnicornStudio!.init())
-      .then(() => {
-        // give the first WebGL frame a beat to land before crossfading
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => wraps.forEach((w) => w.classList.add('is-live'))),
-        );
-      })
-      .catch((err) => console.warn('[unicorn] scene failed, keeping poster', err));
+      .then((scenes) => window.dispatchEvent(new CustomEvent('unicorn:ready', { detail: scenes })))
+      .catch((err) => console.warn('[unicorn] scene failed to load', err));
   }
 
   const idle = window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 200));
@@ -104,32 +84,10 @@ const { projectId, poster, posterAlt = '', dpi = 1.5, fps = 60, class: className
     background: var(--color-ink);
   }
 
-  .us_poster,
-  .us :global(.us_poster img),
   .us_scene {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-  }
-
-  .us :global(.us_poster img),
-  .us :global(img.us_poster) {
-    object-fit: cover;
-    transition: opacity 1.2s var(--ease-in-out);
-  }
-
-  .us_scene {
-    opacity: 0;
-    transition: opacity 1.2s var(--ease-in-out);
-  }
-
-  .us:global(.is-live) .us_scene {
-    opacity: 1;
-  }
-
-  .us:global(.is-live) :global(.us_poster img),
-  .us:global(.is-live) :global(img.us_poster) {
-    opacity: 0;
   }
 </style>
