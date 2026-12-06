@@ -9,11 +9,79 @@
 import { gsap, ScrollTrigger, SplitText, prefersReducedMotion } from './motion';
 import { initWorkSmear } from './work-smear';
 
+/**
+ * Hover focus (produx-style): hovering a project pushes everything else in the
+ * section back: slightly smaller (shrinking towards the hovered card), half
+ * transparent, blurred and darkened. Fine pointers and keyboard focus.
+ */
+function initFocus(root: HTMLElement, links: HTMLElement[], reduce: boolean) {
+  const cards = links.map((l) => l.closest<HTMLElement>('.work_card') ?? l);
+  const head = root.querySelector<HTMLElement>('.work_head');
+  const others = (active: HTMLElement) => [...cards.filter((c) => c !== active), ...(head ? [head] : [])];
+  const BACK = reduce
+    ? { opacity: 0.35 }
+    : { scale: 0.98, opacity: 0.5, filter: 'blur(4px) brightness(0.4)' };
+  const FRONT = reduce ? { opacity: 1 } : { scale: 1, opacity: 1, filter: 'blur(0px) brightness(1)' };
+
+  let active: HTMLElement | null = null;
+  let leaveTimer = 0;
+
+  const focus = (card: HTMLElement) => {
+    window.clearTimeout(leaveTimer);
+    if (active === card) return;
+    active = card;
+    const a = card.getBoundingClientRect();
+    const cx = a.left + a.width / 2;
+    const cy = a.top + a.height / 2;
+    gsap.to(card, { ...FRONT, duration: 0.6, ease: 'power3.out', overwrite: 'auto' });
+    others(card).forEach((el) => {
+      const r = el.getBoundingClientRect();
+      gsap.to(el, {
+        ...BACK,
+        // shrink towards the hovered card
+        transformOrigin: `${cx - r.left}px ${cy - r.top}px`,
+        duration: 0.6,
+        ease: 'power3.out',
+        overwrite: 'auto',
+      });
+    });
+  };
+
+  const release = () => {
+    active = null;
+    gsap.to([...cards, ...(head ? [head] : [])], {
+      ...FRONT,
+      duration: 0.7,
+      ease: 'power3.out',
+      overwrite: 'auto',
+      clearProps: 'filter,transform,transformOrigin',
+    });
+  };
+
+  // moving straight from one card to the next shouldn't flash everything back
+  const soonRelease = () => {
+    window.clearTimeout(leaveTimer);
+    leaveTimer = window.setTimeout(release, 80);
+  };
+
+  const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  links.forEach((link, i) => {
+    const card = cards[i];
+    if (fine) {
+      link.addEventListener('pointerenter', () => focus(card));
+      link.addEventListener('pointerleave', soonRelease);
+    }
+    link.addEventListener('focus', () => link.matches(':focus-visible') && focus(card));
+    link.addEventListener('blur', soonRelease);
+  });
+}
+
 export function initProjects(root: HTMLElement) {
   const reduce = prefersReducedMotion();
   const cards = [...root.querySelectorAll<HTMLElement>('[data-work-card]')];
 
   cards.forEach((card) => initWorkSmear(card));
+  initFocus(root, cards, reduce);
   if (reduce) return;
 
   const radius = () => getComputedStyle(root).getPropertyValue('--work-radius').trim() || '32px';

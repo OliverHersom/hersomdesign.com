@@ -1,25 +1,32 @@
 /**
  * Chromatic smear on hover (vividmotion-style), raw WebGL2, no library.
  *
- * A small float "flow map" stores pointer velocity: every frame it fades a
- * little and the pointer stamps its current velocity in a soft blob. The image
- * is then sampled along that flow several times, red, green and blue each
- * stretched a different length, so moving the pointer drags the picture into
- * RGB-fringed streaks that settle back. At rest the flow is zero and the
- * canvas draws the exact image, so swapping it in over the <img> is invisible.
+ * 1. Warp grid: a coarse float texture holds a displacement field. Each frame
+ *    it relaxes towards zero, and the moving pointer pushes the cells around
+ *    it along its velocity (strongest at the cursor, falling off ~1/distance).
+ * 2. Draw: the image is shifted once by a softened (5-tap) read of that warp,
+ *    so it bends like jelly instead of ghosting.
+ * 3. Chroma: where the warp is strong, 32 jittered samples fan out along the
+ *    direction away from the cursor; red, green and blue weight different ends
+ *    of the fan (gaussians), giving a smooth rainbow smear with no visible
+ *    steps. Per-pixel jitter (interleaved gradient noise) hides the sampling.
  *
- * Fine pointers only; skipped for reduced motion or without float render
- * targets (the plain image stays).
+ * At rest the warp is zero and the canvas draws the exact image, so swapping
+ * it in over the <img> is invisible. Fine pointers only; skipped for reduced
+ * motion or without float render targets (the plain image stays).
  */
 import { gsap, prefersReducedMotion } from './motion';
 
 const TUNE = {
-  flowWidth: 96, // flow map resolution (height follows aspect)
-  radius: 0.2, // pointer blob radius, in card heights
-  decay: 0.925, // flow kept per 60fps frame
-  push: 7, // pointer velocity → flow
-  strength: 0.095, // flow → uv displacement
-  spread: [1, 1.6, 2.2], // r, g, b smear lengths
+  grid: 64, // warp grid cells across (rows follow aspect)
+  radius: 0.15, // pointer reach, in card heights
+  relax: 0.87, // warp kept per 60fps frame
+  force: 15, // pointer velocity (uv/frame) → warp
+  falloffCap: 10, // max 1/distance boost at the cursor
+  warp: 0.02, // warp → uv displacement
+  aberration: 0.15, // width of the RGB fan, uv
+  velLerp: 0.5, // pointer velocity smoothing
+  velIdle: 0.85, // velocity kept per frame when the pointer stops
   maxDpr: 1.5,
 };
 
@@ -38,12 +45,15 @@ uniform vec2 uVel;
 uniform float uAspect;
 uniform float uDecay;
 uniform float uRadius;
+uniform float uCap;
 void main() {
   vec2 prev = texture(uPrev, vUv).xy * uDecay;
   vec2 d = vUv - uMouse;
   d.x *= uAspect;
-  float f = exp(-dot(d, d) / (uRadius * uRadius));
-  o = vec4(clamp(prev + uVel * f, -1.0, 1.0), 0.0, 1.0);
+  float dist = length(d);
+  // ~1/distance pull, capped at the cursor, eased to zero at the edge of reach
+  float f = min(uRadius / max(dist, 1e-3), uCap) * (1.0 - smoothstep(uRadius * 0.6, uRadius, dist));
+  o = vec4(prev + uVel * f, 0.0, 1.0);
 }`;
 
 const DRAW = `#version 300 es
@@ -52,19 +62,41 @@ in vec2 vUv;
 out vec4 o;
 uniform sampler2D uImage;
 uniform sampler2D uFlow;
-uniform float uStrength;
-uniform vec3 uSpread;
-const int N = 9;
+uniform vec2 uTexel;
+uniform vec2 uMouse;
+uniform float uAspect;
+uniform float uWarp;
+uniform float uAberration;
+const int N = 32;
 void main() {
-  vec2 f = texture(uFlow, vUv).xy * uStrength;
-  vec3 c = vec3(0.0);
+  // softened warp: centre + 4 neighbours
+  vec2 s = uTexel * 1.5;
+  vec2 raw = texture(uFlow, vUv).xy * 0.5
+    + (texture(uFlow, vUv + vec2(s.x, 0.0)).xy + texture(uFlow, vUv - vec2(s.x, 0.0)).xy
+     + texture(uFlow, vUv + vec2(0.0, s.y)).xy + texture(uFlow, vUv - vec2(0.0, s.y)).xy) * 0.125;
+  vec2 warp = raw * uWarp;
+  float amount = clamp(length(warp) * 8.0, 0.0, 1.0);
+
+  // fan direction: away from the cursor (aspect-true)
+  vec2 away = vUv - uMouse;
+  away.x *= uAspect;
+  away = length(away) > 1e-3 ? normalize(away) : vec2(1.0, 0.0);
+  away.x /= uAspect;
+
+  vec2 uv = vUv - warp;
+  // interleaved gradient noise: per-pixel offset so the 32 taps never band
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) / float(N);
+
+  vec3 col = vec3(0.0);
+  vec3 wsum = vec3(0.0);
   for (int i = 0; i < N; i++) {
-    float t = float(i) / float(N - 1);
-    c.r += texture(uImage, vUv - f * t * uSpread.r).r;
-    c.g += texture(uImage, vUv - f * t * uSpread.g).g;
-    c.b += texture(uImage, vUv - f * t * uSpread.b).b;
+    float t = clamp(float(i) / float(N - 1) + jitter, 0.0, 1.0);
+    vec3 c = texture(uImage, uv + away * uAberration * amount * (t - 0.5)).rgb;
+    vec3 w = exp(-pow((vec3(t) - vec3(0.0, 0.5, 1.0)) * 2.5, vec3(2.0)));
+    col += c * w;
+    wsum += w;
   }
-  o = vec4(c / float(N), 1.0);
+  o = vec4(col / wsum, 1.0);
 }`;
 
 type Target = { tex: WebGLTexture; fbo: WebGLFramebuffer };
@@ -146,7 +178,7 @@ export function initWorkSmear(card: HTMLElement) {
       canvas.width = w;
       canvas.height = h;
     }
-    const fw = TUNE.flowWidth;
+    const fw = TUNE.grid;
     const fh = Math.max(8, Math.round((fw * inner.clientHeight) / Math.max(1, inner.clientWidth)));
     if (fw !== flowW || fh !== flowH) {
       flowW = fw;
@@ -227,19 +259,26 @@ export function initWorkSmear(card: HTMLElement) {
   const tick = (_t: number, dt: number) => {
     if (!ready || dead) return;
     const k = Math.min(dt, 50) / (1000 / 60);
-    const decay = Math.pow(TUNE.decay, k);
+    const decay = Math.pow(TUNE.relax, k);
 
-    // pointer velocity this frame (normalised to 60fps), eased a touch
-    const vx = fresh ? 0 : (mouse.x - last.x) / k;
-    const vy = fresh ? 0 : (mouse.y - last.y) / k;
+    // pointer velocity (uv per 60fps frame), smoothed; coasts out when it stops
+    const dx = fresh ? 0 : (mouse.x - last.x) / k;
+    const dy = fresh ? 0 : (mouse.y - last.y) / k;
     fresh = false;
     last.x = mouse.x;
     last.y = mouse.y;
-    vel.x += (vx * TUNE.push - vel.x) * 0.6;
-    vel.y += (vy * TUNE.push - vel.y) * 0.6;
+    if (dx || dy) {
+      vel.x += (dx - vel.x) * TUNE.velLerp;
+      vel.y += (dy - vel.y) * TUNE.velLerp;
+    } else {
+      const idle = Math.pow(TUNE.velIdle, k);
+      vel.x *= idle;
+      vel.y *= idle;
+    }
     if (!hovering) vel.x = vel.y = 0;
 
-    heat = Math.max(heat * decay, Math.hypot(vel.x, vel.y));
+    // rough size of the warp still on screen, to know when it has settled
+    heat = heat * decay + Math.hypot(vel.x, vel.y);
 
     // flow pass: A → B
     gl.bindFramebuffer(gl.FRAMEBUFFER, flowB.fbo);
@@ -249,10 +288,11 @@ export function initWorkSmear(card: HTMLElement) {
     gl.bindTexture(gl.TEXTURE_2D, flowA.tex);
     gl.uniform1i(flowProg.loc('uPrev'), 0);
     gl.uniform2f(flowProg.loc('uMouse'), mouse.x, mouse.y);
-    gl.uniform2f(flowProg.loc('uVel'), vel.x, vel.y);
+    gl.uniform2f(flowProg.loc('uVel'), vel.x * TUNE.force, vel.y * TUNE.force);
     gl.uniform1f(flowProg.loc('uAspect'), canvas.width / canvas.height);
     gl.uniform1f(flowProg.loc('uDecay'), decay);
     gl.uniform1f(flowProg.loc('uRadius'), TUNE.radius);
+    gl.uniform1f(flowProg.loc('uCap'), TUNE.falloffCap);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     [flowA, flowB] = [flowB, flowA];
 
@@ -266,13 +306,16 @@ export function initWorkSmear(card: HTMLElement) {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, flowA.tex);
     gl.uniform1i(drawProg.loc('uFlow'), 1);
-    gl.uniform1f(drawProg.loc('uStrength'), TUNE.strength);
-    gl.uniform3f(drawProg.loc('uSpread'), TUNE.spread[0], TUNE.spread[1], TUNE.spread[2]);
+    gl.uniform2f(drawProg.loc('uTexel'), 1 / flowW, 1 / flowH);
+    gl.uniform2f(drawProg.loc('uMouse'), mouse.x, mouse.y);
+    gl.uniform1f(drawProg.loc('uAspect'), canvas.width / canvas.height);
+    gl.uniform1f(drawProg.loc('uWarp'), TUNE.warp);
+    gl.uniform1f(drawProg.loc('uAberration'), TUNE.aberration);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     canvas.classList.add('is-live');
 
     // settled after leaving: hand back to the <img>
-    if (!hovering && heat < 0.0004) stop();
+    if (!hovering && heat < 1.5e-4) stop();
   };
 
   function start() {
@@ -300,7 +343,7 @@ export function initWorkSmear(card: HTMLElement) {
 
   card.addEventListener('pointerenter', (e) => {
     hovering = true;
-    heat = 1;
+    heat = Math.max(heat, 1e-3);
     toUv(e);
     start();
   });
