@@ -39,7 +39,7 @@ export const GLASS = {
   maxDpr: 1.5,
 };
 
-const SMEAR = {
+export const SMEAR = {
   grid: 64, // warp grid cells across (rows follow aspect)
   radius: 0.15, // pointer reach, in card heights
   relax: 0.87, // warp kept per 60fps frame
@@ -238,6 +238,8 @@ export type GlassOptions = {
   observe?: HTMLElement;
   /** per-use overrides of GLASS (e.g. a deeper rim) */
   tune?: Partial<typeof GLASS>;
+  /** per-use overrides of the smear (read live; `grid` only at setup) */
+  smearTune?: Partial<typeof SMEAR>;
 };
 
 function compile(gl: WebGL2RenderingContext, frag: string) {
@@ -336,7 +338,7 @@ export function createGlass(opts: GlassOptions) {
     }
     hostRadius = parseFloat(getComputedStyle(host).borderTopLeftRadius) || 0;
     if (smearOn) {
-      const fw = SMEAR.grid;
+      const fw = opts.smearTune?.grid ?? SMEAR.grid;
       const fh = Math.max(8, Math.round((fw * host.clientHeight) / Math.max(1, host.clientWidth)));
       if (fw !== flowW || fh !== flowH) {
         flowW = fw;
@@ -489,7 +491,8 @@ export function createGlass(opts: GlassOptions) {
     if (dead || !hasTex) return;
 
     const k = Math.min(dt, 50) / (1000 / 60);
-    const decay = Math.pow(SMEAR.relax, k);
+    const S = { ...SMEAR, ...opts.smearTune }; // live, like `tune`
+    const decay = Math.pow(S.relax, k);
 
     if (measure(el)) dirty = true;
     if (readShape()) dirty = true;
@@ -503,10 +506,10 @@ export function createGlass(opts: GlassOptions) {
       last.x = mouse.x;
       last.y = mouse.y;
       if (dx || dy) {
-        vel.x += (dx - vel.x) * SMEAR.velLerp;
-        vel.y += (dy - vel.y) * SMEAR.velLerp;
+        vel.x += (dx - vel.x) * S.velLerp;
+        vel.y += (dy - vel.y) * S.velLerp;
       } else {
-        const idle = Math.pow(SMEAR.velIdle, k);
+        const idle = Math.pow(S.velIdle, k);
         vel.x *= idle;
         vel.y *= idle;
       }
@@ -531,11 +534,11 @@ export function createGlass(opts: GlassOptions) {
       gl.bindTexture(gl.TEXTURE_2D, flowA.tex);
       gl.uniform1i(flowProg.loc('uPrev'), 0);
       gl.uniform2f(flowProg.loc('uMouse'), mouse.x, mouse.y);
-      gl.uniform2f(flowProg.loc('uVel'), vel.x * SMEAR.force, vel.y * SMEAR.force);
+      gl.uniform2f(flowProg.loc('uVel'), vel.x * S.force, vel.y * S.force);
       gl.uniform1f(flowProg.loc('uAspect'), canvas.width / canvas.height);
       gl.uniform1f(flowProg.loc('uDecay'), decay);
-      gl.uniform1f(flowProg.loc('uRadius'), SMEAR.radius);
-      gl.uniform1f(flowProg.loc('uCap'), SMEAR.falloffCap);
+      gl.uniform1f(flowProg.loc('uRadius'), S.radius);
+      gl.uniform1f(flowProg.loc('uCap'), S.falloffCap);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       [flowA, flowB] = [flowB, flowA];
     }
@@ -558,8 +561,8 @@ export function createGlass(opts: GlassOptions) {
     gl.uniform2f(drawProg.loc('uTexel'), 1 / flowW, 1 / flowH);
     gl.uniform2f(drawProg.loc('uMouse'), mouse.x, mouse.y);
     gl.uniform1f(drawProg.loc('uAspect'), canvas.width / canvas.height);
-    gl.uniform1f(drawProg.loc('uWarp'), smearOn ? SMEAR.warp : 0);
-    gl.uniform1f(drawProg.loc('uAberration'), SMEAR.aberration);
+    gl.uniform1f(drawProg.loc('uWarp'), smearOn ? S.warp : 0);
+    gl.uniform1f(drawProg.loc('uAberration'), S.aberration);
     gl.uniform4f(drawProg.loc('uMap'), map[0], map[1], map[2], map[3]);
     gl.uniform2f(drawProg.loc('uSize'), w, h);
     gl.uniform1f(drawProg.loc('uDisperse'), P.dispersion);

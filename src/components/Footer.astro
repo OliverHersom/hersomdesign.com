@@ -6,6 +6,7 @@
  */
 import { url } from '@/lib/url';
 import Wordmark from '@/assets/icons/wordmark.svg';
+import wordmarkUrl from '@/assets/icons/wordmark.svg?url';
 import ArrowRight from '@/assets/icons/arrow-right.svg';
 
 const columns = [
@@ -39,7 +40,7 @@ const columns = [
 const year = 2027; // as in Figma
 ---
 
-<div class="footer-wrap">
+<div class="footer-wrap" data-footer-glow>
   <footer class="ft">
     <div class="ft_main">
       <div class="ft_card">
@@ -78,15 +79,17 @@ const year = 2027; // as in Figma
       <p>All rights reserved</p>
     </div>
 
-    <div class="ft_mark">
+    <!-- the wordmark smears under the pointer like the project images (scripts/footer.ts) -->
+    <div class="ft_mark" data-footer-mark={wordmarkUrl}>
       <Wordmark class="ft_wordmark" role="img" aria-label="hersom" />
     </div>
   </footer>
 </div>
 
 <script>
-  import { initBackToTop } from '@/scripts/footer';
+  import { initBackToTop, initWordmarkSmear } from '@/scripts/footer';
   initBackToTop();
+  initWordmarkSmear();
 </script>
 
 <style>
@@ -257,8 +260,22 @@ const year = 2027; // as in Figma
   /* ---- wordmark, cut off by the bottom edge ---- */
   .ft_mark {
     height: calc((100vw - 2 * var(--page-margin)) * 290 / 1360 * 0.78);
+    position: relative;
     margin-top: clamp(48px, 6vw, 96px);
     overflow: hidden;
+  }
+
+  /* the smear canvas over the wordmark; once it draws, it is the wordmark */
+  .ft_mark :global(canvas) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .ft_mark:global(.is-glass) .ft_wordmark {
+    visibility: hidden;
   }
 
   .ft_wordmark {

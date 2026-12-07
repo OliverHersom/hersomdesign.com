@@ -68,16 +68,62 @@ function heroLayerSetter(scene: UnicornScene): (p: number) => void {
 }
 
 /**
- * The gradient shapes show while the hero is up, and come back with the
- * Liquid Logo section (Figma "Services": the logo floats in the gradient).
- * Both drive one value: whichever wants more of it wins.
+ * The gradient shapes show while the hero is up, come back with the Liquid
+ * Logo section (Figma "Services": the logo floats in the gradient) and again
+ * for the footer. All drive one value: whichever wants more of it wins.
  */
-const layers = { hero: 1, section: 0 };
+const layers = { hero: 1, section: 0, footer: 0 };
 let applyLayers: () => void = () => {};
+
+/**
+ * Footer glow: the shapes are authored in the top part of the frame; for the
+ * footer each one is mirrored to the bottom (top -> 1 - top - height) and
+ * rises into place as it fades in. They are only moved while the footer is
+ * the one asking for them, so the hero and Services keep their layout.
+ */
+const FOOTER_RISE = 0.25; // of the frame: how far below its spot a shape starts
+const FOOTER_REACH = 0.18; // how high the glow reaches, of the mirrored layout (1 = full mirror)
+// Packed into the bottom band the additive shapes stack up and glow brighter
+// than in the hero, so the footer asks for less of them.
+const FOOTER_STRENGTH = 0.5;
+
+function footerShapes(scene: UnicornScene) {
+  const shapes = scene.layers
+    .filter((l) => l.layerType === 'shape')
+    .map((l) => {
+      const u = l.getPlanes()[0]?.uniforms as Record<string, { value?: number } | number> | undefined;
+      const read = (k: string) => {
+        const x = u?.[k];
+        return typeof x === 'number' ? x : (x?.value ?? NaN);
+      };
+      const top = read('top');
+      let h = read('height');
+      if (!(h > 0 && h <= 1.5)) h = 0.3; // a shape sized in px, not frame units
+      // mirrored, then pulled down so it reaches FOOTER_REACH as high
+      return { id: l.id, top, bottom: 1 - (top + h) * FOOTER_REACH };
+    })
+    .filter((s) => Number.isFinite(s.top));
+
+  let placed: 'top' | 'bottom' = 'top';
+  return (p: number, footerLeads: boolean) => {
+    if (footerLeads) {
+      placed = 'bottom';
+      shapes.forEach((s) => scene.setProp(s.id, 'top', s.bottom + (1 - p) * FOOTER_RISE));
+    } else if (placed === 'bottom') {
+      placed = 'top';
+      shapes.forEach((s) => scene.setProp(s.id, 'top', s.top));
+    }
+  };
+}
 
 function initHeroLayers(scene: UnicornScene) {
   const set = heroLayerSetter(scene);
-  applyLayers = () => set(Math.max(layers.hero, layers.section));
+  const placeShapes = footerShapes(scene);
+  applyLayers = () => {
+    const other = Math.max(layers.hero, layers.section);
+    placeShapes(layers.footer, layers.footer > other);
+    set(Math.max(other, layers.footer * FOOTER_STRENGTH));
+  };
   const hero = document.querySelector<HTMLElement>('[data-hero]');
   if (!hero) return;
   const state = layers;
@@ -147,11 +193,35 @@ function initLiquidLogo(scene: UnicornScene) {
   });
 }
 
+/* ---------- 3. Footer glow ---------- */
+
+function initFooterGlow() {
+  const footer = document.querySelector<HTMLElement>('[data-footer-glow]');
+  if (!footer) return;
+
+  const tween = gsap.to(layers, {
+    footer: 1,
+    duration: 1.8,
+    ease: 'hd.out',
+    easeReverse: true,
+    paused: true,
+    onUpdate: () => applyLayers(),
+  } as gsap.TweenVars);
+
+  ScrollTrigger.create({
+    trigger: footer,
+    start: 'top 85%',
+    onEnter: () => tween.play(),
+    onLeaveBack: () => tween.reverse(),
+  });
+}
+
 /* ---------- boot ---------- */
 
 function boot(scene: UnicornScene) {
   initHeroLayers(scene);
   initLiquidLogo(scene);
+  initFooterGlow();
 }
 
 window.addEventListener(
