@@ -32,6 +32,12 @@ const LINE_PARK = 125; // a parked line sits a full mask (line + descender room)
 const THUMB_RATIO = 0.7;
 const Z_FRONT = 2;
 
+/**
+ * The card's glass: a deep pane, the band reaches far into the card so the
+ * render bends well before it meets the edge (defaults in glass.ts GLASS).
+ */
+const EX_GLASS = { bevel: 0.16, bevelMin: 99, bevelMax: 79, depth: 1.38, dispersion: 0.84, soft: 0.61, specular: 0 };
+
 type Anim = gsap.core.Animation;
 
 /**
@@ -144,6 +150,9 @@ export function initExpertise(root: HTMLElement) {
       transparent: true,
       active: () => slide.style.visibility !== 'hidden',
       observe: root,
+      // a deep pane: the band reaches far into the card, so the render bends
+      // well before it meets the edge
+      tune: EX_GLASS,
     });
   });
 

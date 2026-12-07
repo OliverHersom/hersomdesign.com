@@ -34,6 +34,7 @@ export const GLASS = {
   depth: 0.83, // inward refraction at the very edge, of the band width
   dispersion: 1.52, // blue bends this much further than red (relative)
   specular: 0.17, // rim highlight strength
+  soft: 0, // 0: circular bevel (bends at the lip), 1: bends evenly across the whole band
   maxDpr: 1.5,
 };
 
@@ -95,6 +96,7 @@ uniform float uDepth;   // inward shift at the edge, css px
 uniform float uDisperse;
 uniform float uSpec;
 uniform float uClear;   // 1: nothing outside the media (transparent renders)
+uniform float uSoft;    // bevel profile, see GLASS.soft
 const int N = 32;
 const int G = 12;
 
@@ -123,13 +125,18 @@ void main() {
   vec2 c = vec2(vUv.x, 1.0 - vUv.y) * uSize - uShape.xy;
   vec2 hs = uShape.zw;
   float d = sdRound(c, hs, uRadius);
+  // The bevel is measured on a pane rounded at least as wide as the band:
+  // a tight corner would crease the inner contours along the diagonals.
+  float rb = min(max(uRadius, uBevel), min(hs.x, hs.y));
+  float db = sdRound(c, hs, rb);
   vec2 e = vec2(0.75, 0.0);
-  vec2 n = vec2(sdRound(c + e.xy, hs, uRadius) - sdRound(c - e.xy, hs, uRadius),
-                sdRound(c + e.yx, hs, uRadius) - sdRound(c - e.yx, hs, uRadius));
+  vec2 n = vec2(sdRound(c + e.xy, hs, rb) - sdRound(c - e.xy, hs, rb),
+                sdRound(c + e.yx, hs, rb) - sdRound(c - e.yx, hs, rb));
   n = length(n) > 1e-5 ? normalize(n) : vec2(0.0); // outward
-  float rim = 1.0 - clamp(-d / uBevel, 0.0, 1.0);   // 1 at the edge → 0 on the flat
+  float rim = 1.0 - clamp(-db / uBevel, 0.0, 1.0);  // 1 at the edge → 0 on the flat
   // circular bevel profile: gentle at first, steep at the lip
-  float bend = 1.0 - sqrt(max(1.0 - rim * rim, 0.0));
+  // (soft: eases towards an even ramp, so the bend reaches deep into the pane)
+  float bend = mix(1.0 - sqrt(max(1.0 - rim * rim, 0.0)), rim * rim * (3.0 - 2.0 * rim), uSoft);
   vec2 shiftPx = -n * uDepth * bend;                // look inwards
   vec2 shift = vec2(shiftPx.x / uSize.x, -shiftPx.y / uSize.y);
 
@@ -224,6 +231,8 @@ export type GlassOptions = {
   smear?: HTMLElement;
   /** runs only while this is near the viewport (default: host) */
   observe?: HTMLElement;
+  /** per-use overrides of GLASS (e.g. a deeper rim) */
+  tune?: Partial<typeof GLASS>;
 };
 
 function compile(gl: WebGL2RenderingContext, frag: string) {
@@ -254,6 +263,8 @@ const isVideo = (m: Media): m is HTMLVideoElement => m instanceof HTMLVideoEleme
 export function createGlass(opts: GlassOptions) {
   if (prefersReducedMotion()) return;
   const { host } = opts;
+  // read again on every draw, so a live `tune` object can be adjusted
+  let P = { ...GLASS, ...opts.tune };
   const smearOn = !!opts.smear && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
   let dead = false;
@@ -308,7 +319,7 @@ export function createGlass(opts: GlassOptions) {
   };
 
   const size = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, GLASS.maxDpr);
+    const dpr = Math.min(window.devicePixelRatio || 1, P.maxDpr);
     const w = Math.max(1, Math.round(host.clientWidth * dpr));
     const h = Math.max(1, Math.round(host.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) {
@@ -516,6 +527,7 @@ export function createGlass(opts: GlassOptions) {
     }
 
     // draw pass
+    P = { ...GLASS, ...opts.tune };
     const w = host.clientWidth;
     const h = host.clientHeight;
     const [it, ir, ib, il, radius, scale] = shapeNow;
@@ -523,7 +535,7 @@ export function createGlass(opts: GlassOptions) {
     const ph = Math.max(1, h - it - ib);
     // the band is sized on screen, then taken back into the host's own px
     const onScreen = Math.min(pw, ph) * scale;
-    const bevelScreen = Math.min(GLASS.bevelMax, Math.max(GLASS.bevelMin, onScreen * GLASS.bevel), onScreen * 0.45);
+    const bevelScreen = Math.min(P.bevelMax, Math.max(P.bevelMin, onScreen * P.bevel), onScreen * 0.5);
     const bevel = Math.max(1, bevelScreen / scale);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -546,9 +558,10 @@ export function createGlass(opts: GlassOptions) {
     gl.uniform4f(drawProg.loc('uShape'), il + pw / 2, it + ph / 2, pw / 2, ph / 2);
     gl.uniform1f(drawProg.loc('uRadius'), Math.min(radius, pw / 2, ph / 2));
     gl.uniform1f(drawProg.loc('uBevel'), bevel);
-    gl.uniform1f(drawProg.loc('uDepth'), bevel * GLASS.depth);
-    gl.uniform1f(drawProg.loc('uDisperse'), GLASS.dispersion);
-    gl.uniform1f(drawProg.loc('uSpec'), GLASS.specular);
+    gl.uniform1f(drawProg.loc('uDepth'), bevel * P.depth);
+    gl.uniform1f(drawProg.loc('uDisperse'), P.dispersion);
+    gl.uniform1f(drawProg.loc('uSpec'), P.specular);
+    gl.uniform1f(drawProg.loc('uSoft'), P.soft);
     gl.uniform1f(drawProg.loc('uClear'), opts.transparent ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (!canvas.classList.contains('is-live')) {
@@ -575,7 +588,10 @@ export function createGlass(opts: GlassOptions) {
     { rootMargin: '150px 0px' },
   ).observe(opts.observe ?? host);
 
-  if (!smearOn) return;
+  /** draw again on the next frame (e.g. after `tune` changed) */
+  const handle = { redraw: () => void (dirty = true) };
+
+  if (!smearOn) return handle;
   const target = opts.smear!;
   target.addEventListener('pointerenter', (e) => {
     hovering = true;
@@ -588,4 +604,5 @@ export function createGlass(opts: GlassOptions) {
   });
   // content scrolls under a still pointer: re-map it, so scrolling drags the smear too
   window.addEventListener('scroll', () => hovering && toUv(), { passive: true });
+  return handle;
 }
