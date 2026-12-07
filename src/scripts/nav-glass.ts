@@ -13,13 +13,13 @@
  * reduced motion) the frosted pill stays as it was.
  */
 export const NAV_GLASS = {
-  bevel: 0.36, // rim band, of the pill height (clamped below)
-  bevelMin: 16, // px
-  bevelMax: 28, // px
-  depth: 1, // inward pull at the very edge, of the band width
-  dispersion: 0.35, // red bends (1 - d) as far as green, blue (1 + d)
-  soft: 0.15, // 0: circular bevel, 1: even ramp
-  blur: 5, // px: a light frosting on what is behind, before it is bent
+  bevel: 0.205, // rim band, of the pill height (clamped below)
+  bevelMin: 25, // px
+  bevelMax: 27, // px
+  depth: 0.6, // inward pull at the very edge, of the band width
+  dispersion: 0.78, // red bends (1 - d) as far as green, blue (1 + d)
+  soft: 0.43, // 0: circular bevel, 1: even ramp
+  blur: 2.6, // px: a light frosting on what is behind, before it is bent
 };
 
 export function supportsNavGlass() {

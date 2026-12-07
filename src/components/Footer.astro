@@ -3,11 +3,6 @@
  * Footer — laid out after flowty.co: a contact card, plain link columns and a
  * back-to-top button on one row, a thin bar, then the wordmark set huge and
  * cut off by the bottom edge.
- *
- * Reveal: Osmo "Footer Parallax Effect". While the footer's top travels from
- * the bottom of the screen to the top, its content slides up from 25% lower
- * (it seems to come out from under the section above) and a dark veil lifts
- * from 50% to nothing (scripts/footer.ts).
  */
 import { url } from '@/lib/url';
 import Wordmark from '@/assets/icons/wordmark.svg';
@@ -44,8 +39,8 @@ const columns = [
 const year = 2027; // as in Figma
 ---
 
-<div data-footer-parallax class="footer-wrap">
-  <footer data-footer-parallax-inner class="ft">
+<div class="footer-wrap">
+  <footer class="ft">
     <div class="ft_main">
       <div class="ft_card">
         <p class="ft_card-label">Get in touch</p>
@@ -87,12 +82,10 @@ const year = 2027; // as in Figma
       <Wordmark class="ft_wordmark" role="img" aria-label="hersom" />
     </div>
   </footer>
-  <div data-footer-parallax-dark class="footer-wrap__dark" aria-hidden="true"></div>
 </div>
 
 <script>
-  import { initFooterParallax, initBackToTop } from '@/scripts/footer';
-  initFooterParallax();
+  import { initBackToTop } from '@/scripts/footer';
   initBackToTop();
 </script>
 
@@ -100,14 +93,6 @@ const year = 2027; // as in Figma
   .footer-wrap {
     position: relative;
     overflow: hidden;
-  }
-
-  .footer-wrap__dark {
-    position: absolute;
-    inset: 0;
-    background-color: var(--color-ink);
-    opacity: 0;
-    pointer-events: none;
   }
 
   .ft {

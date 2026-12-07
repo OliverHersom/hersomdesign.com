@@ -95,14 +95,16 @@ const links = [
 
 <script>
   import { initFloatingNavbar } from '@/scripts/floating-navbar';
-  document.querySelectorAll<HTMLElement>('[data-floating-nav]').forEach(initFloatingNavbar);
-</script>
+  document.querySelectorAll<HTMLElement>('[data-floating-nav]').forEach(initFloatingNavbar);</script>
 
 <style>
   .nav {
     --nav-top: 14px;
     --nav-pill-h: 74px;
     --nav-tint: 0.62;
+    --nav-rim: 0.46; /* light on the top-left lip */
+    --nav-rim-back: 0.12; /* its faint return bottom-right */
+    --nav-shadow: 0;
 
     position: fixed;
     inset: 0 0 auto;
@@ -126,16 +128,12 @@ const links = [
     border-radius: 999px;
     /* light on the lip: top-left bright, a faint return bottom-right */
     box-shadow:
-      inset 1px 1px 0 rgb(255 255 255 / 0.22),
-      inset -1px -1px 0 rgb(255 255 255 / 0.07),
-      0 10px 30px rgb(0 0 0 / 0.22);
+      inset 1px 1px 0 rgb(255 255 255 / var(--nav-rim)),
+      inset -1px -1px 0 rgb(255 255 255 / var(--nav-rim-back)),
+      0 10px 30px rgb(0 0 0 / var(--nav-shadow));
     backdrop-filter: blur(16px) saturate(1.4);
     -webkit-backdrop-filter: blur(16px) saturate(1.4);
     pointer-events: none;
-  }
-
-  .nav_glass--cta {
-    opacity: 0;
   }
 
   .nav:global(.has-liquid) .nav_glass--main {
