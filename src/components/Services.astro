@@ -1,0 +1,155 @@
+---
+/**
+ * Services — Figma "Services" (213:30) + heading "Services We Excel In" (213:31).
+ *
+ * The backdrop is the live Unicorn scene: as this section arrives its gradient
+ * comes back and the glass logo fades in on the centre of the screen
+ * (scene-backdrop.ts, [data-liquid-logo]). The text keeps clear of it:
+ *  - side (landscape, ≥ 900px): heading left of the logo, list right of it,
+ *    both placed from the screen's centre in vh (the logo scales with the
+ *    viewport height); rows crossing the centre bow out around the logo.
+ *  - part (portrait / phones): heading, then the list, which parts
+ *    vertically around the logo as it scrolls past.
+ * Rows brighten towards the centre (scripts/services.ts, services-arc.ts).
+ * The markup carries the Figma still (arc around the middle row) for no-JS.
+ */
+import { stillAt } from '@/scripts/services-arc';
+
+const services = [
+  'Digital Flagships',
+  'Interactive Experiences',
+  'Creative Direction',
+  'Creative Development',
+  'Spatial Web & 3D',
+  'Design Systems & Architecture',
+  'Kinetic Brand Identities',
+  'Scroll-Driven Storytelling',
+  'Real-Time 3D & Shaders',
+  'Motion Systems & Choreo',
+  'Digital Product Strategy',
+  'Bespoke Web Experiences',
+  'Experimental Interfaces',
+  'Interactive Art Direction',
+  'WebGL & Creative Coding',
+  'High-Craft Frontend',
+  'Visual & Motion Language',
+  'Immersive Brand Worlds',
+  'Product Prototyping',
+  'Cross-Platform UI/UX',
+  'Visual Excellence',
+];
+const mid = (services.length - 1) / 2;
+---
+
+<section id="services" class="sv" aria-labelledby="sv-title" data-services data-liquid-logo>
+  <div class="sv_head">
+    <h2 class="sv_title" id="sv-title" data-sv-title>Services We Excel In</h2>
+  </div>
+
+  <div class="sv_side">
+    <ul class="sv_list" data-sv-list>
+      {
+        services.map((s, i) => {
+          const { x, light } = stillAt(i - mid);
+          return (
+            <li class="sv_item" style={`--sv-x:${x.toFixed(3)}em;--sv-l:${light.toFixed(3)}`} data-sv-item>
+              {s}
+            </li>
+          );
+        })
+      }
+    </ul>
+  </div>
+</section>
+
+<script>
+  import { initServices } from '@/scripts/services';
+  document.querySelectorAll<HTMLElement>('[data-services]').forEach(initServices);
+</script>
+
+<style>
+  /* ---- part (default): heading, then the list; the list parts around the logo ---- */
+  .sv {
+    --sv-mode: part;
+    display: grid;
+    row-gap: clamp(32px, 6vw, 56px);
+    padding: clamp(80px, 9vw, 160px) var(--page-margin);
+    /* rows pushed out may run into the margin, never past the page */
+    overflow-x: clip;
+  }
+
+  .sv_head,
+  .sv_side {
+    min-width: 0;
+    container-type: inline-size;
+  }
+
+  /* Heading/H2; in Figma it sits 56px (1em) in from the column */
+  .sv_title {
+    max-width: 5.9em; /* 325px @ 56px: "Services We / Excel In" */
+    font-size: var(--text-h2);
+    font-weight: 400;
+    line-height: var(--leading-h2);
+    letter-spacing: var(--tracking);
+  }
+
+  .sv_title :global(.sv_char) {
+    will-change: filter, opacity;
+  }
+
+  /* Heading/H3 size at most, 1.22 leading (Figma list); never wider than its
+     column: the longest row ("Design Systems & Architecture") is ~13.4em */
+  .sv_list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: min(var(--text-h3), 100cqw / 13.6);
+    line-height: 1.22;
+    letter-spacing: var(--tracking);
+    white-space: nowrap;
+  }
+
+  /* part: the halves move apart by the gap (ARC.gap, 0.15vh) each way */
+  .sv_side {
+    padding-block: 15vh;
+  }
+
+  /* --sv-x / --sv-y: offset, --sv-l: 0 (10% white) → 1 (white), --sv-o: fade */
+  .sv_item {
+    --sv-x: 0px;
+    --sv-y: 0px;
+    --sv-l: 0;
+    --sv-o: 1;
+    color: rgb(255 255 255 / calc((0.1 + 0.9 * var(--sv-l)) * var(--sv-o)));
+    translate: var(--sv-x) var(--sv-y);
+    will-change: translate;
+  }
+
+  /* ---- side: heading | logo | list, placed from the screen's centre ----
+     The logo is ~0.3vh wide on the centre: the list starts 14.3vh right of
+     it (just inside the logo's edge, as in Figma), the heading column ends
+     17vh left of it. Grid % is of the content box (inside the page margin),
+     so 50% of it ends on the screen's centre. */
+  @media (min-aspect-ratio: 1/1) and (min-width: 900px) {
+    .sv {
+      --sv-mode: side;
+      grid-template-columns: calc(50% - 17vh) 31.3vh minmax(0, 1fr);
+      align-items: center;
+    }
+
+    .sv_head {
+      grid-column: 1;
+    }
+
+    .sv_side {
+      grid-column: 3;
+      padding-block: 0;
+    }
+
+    /* 1em inset + ~5.9em of title must fit the column */
+    .sv_title {
+      margin-left: 1em;
+      font-size: min(var(--text-h2), 100cqw / 7.1);
+    }
+  }
+</style>

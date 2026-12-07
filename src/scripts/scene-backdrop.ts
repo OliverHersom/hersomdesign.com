@@ -67,16 +67,25 @@ function heroLayerSetter(scene: UnicornScene): (p: number) => void {
   };
 }
 
+/**
+ * The gradient shapes show while the hero is up, and come back with the
+ * Liquid Logo section (Figma "Services": the logo floats in the gradient).
+ * Both drive one value: whichever wants more of it wins.
+ */
+const layers = { hero: 1, section: 0 };
+let applyLayers: () => void = () => {};
+
 function initHeroLayers(scene: UnicornScene) {
+  const set = heroLayerSetter(scene);
+  applyLayers = () => set(Math.max(layers.hero, layers.section));
   const hero = document.querySelector<HTMLElement>('[data-hero]');
   if (!hero) return;
-  const set = heroLayerSetter(scene);
-  const state = { p: 1 };
+  const state = layers;
 
   gsap.to(state, {
-    p: 0,
+    hero: 0,
     ease: 'none',
-    onUpdate: () => set(state.p),
+    onUpdate: applyLayers,
     scrollTrigger: {
       trigger: hero,
       start: 'top top',
@@ -119,7 +128,11 @@ function initLiquidLogo(scene: UnicornScene) {
     easeReverse: true,
     paused: true,
     onStart: () => setLogoVisible(scene, true),
-    onUpdate: () => applyLogo(scene, state.p),
+    onUpdate: () => {
+      applyLogo(scene, state.p);
+      layers.section = state.p;
+      applyLayers();
+    },
     onReverseComplete: () => setLogoVisible(scene, false),
   } as gsap.TweenVars);
 
@@ -137,8 +150,8 @@ function initLiquidLogo(scene: UnicornScene) {
 /* ---------- boot ---------- */
 
 function boot(scene: UnicornScene) {
-  initLiquidLogo(scene);
   initHeroLayers(scene);
+  initLiquidLogo(scene);
 }
 
 window.addEventListener(

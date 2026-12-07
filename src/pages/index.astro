@@ -6,6 +6,7 @@ import Showreel from '@/components/Showreel.astro';
 import Intro from '@/components/Intro.astro';
 import Projects from '@/components/Projects.astro';
 import Expertise from '@/components/Expertise.astro';
+import Services from '@/components/Services.astro';
 
 const UNICORN_PROJECT = 'uEla0mJrXc6pKRJgw4Tc';
 ---
@@ -18,15 +19,11 @@ const UNICORN_PROJECT = 'uEla0mJrXc6pKRJgw4Tc';
   <Intro />
   <Projects />
 
-  <!-- Placeholders until the real sections land. The scene stays visible
-       behind every section; [data-liquid-logo] marks where the glass logo
-       fades in (the Services section). -->
   <Expertise />
+  <!-- the scene's gradient + glass logo come back behind Services -->
+  <Services />
 
-  <section id="services" class="placeholder" data-liquid-logo>
-    <p>Services (placeholder) — Liquid Logo fades in here</p>
-  </section>
-
+  <!-- Placeholder until the real sections land -->
   <section class="placeholder">
     <p>Tech Stack · CTA · Footer …</p>
   </section>
