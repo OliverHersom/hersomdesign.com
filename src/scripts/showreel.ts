@@ -10,6 +10,7 @@
  * so ScrollTrigger refreshes never measure the animated state.
  */
 import { gsap, ScrollTrigger, getLenis, prefersReducedMotion } from './motion';
+import { createGlass } from './glass';
 
 type Geo = {
   dx: number;
@@ -96,6 +97,28 @@ export function initShowreel(root: HTMLElement) {
       },
     );
   }
+
+  /* ---------- liquid glass ---------- */
+
+  // The rim follows the visible pane: the scroll tween's clip-path inset and
+  // radius, and the frame's scale so the band reads the same size on screen.
+  const media = video.parentElement as HTMLElement;
+  createGlass({
+    host: media,
+    mount: (canvas) => video.after(canvas),
+    source: () => video,
+    observe: frame,
+    shape: () => {
+      const m = frame.style.clipPath.match(/inset\(([^)]*)\)/);
+      const nums = m ? (m[1].match(/-?[\d.]+/g) ?? []).map(Number) : [];
+      const radius = nums.length >= 5 ? nums[4] : geo?.radiusTo ?? (parseFloat(getComputedStyle(frame).getPropertyValue('--reel-radius')) || 50);
+      return {
+        inset: nums.length >= 4 ? [nums[0], nums[1], nums[2], nums[3]] : [0, 0, 0, 0],
+        radius,
+        scale: Number(gsap.getProperty(frame, 'scale')) || 1,
+      };
+    },
+  });
 
   /* ---------- playback ---------- */
 

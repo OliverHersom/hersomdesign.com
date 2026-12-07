@@ -4,10 +4,31 @@
  * - each image wipes open from its bottom-left corner (scrubbed clip-path)
  *   while the image inside drifts at 1.15 scale (parallax)
  * - caption lines rise out of a mask once the image is mostly open
- * Hover smear lives in work-smear.ts.
+ * Liquid glass + hover smear: glass.ts.
  */
 import { gsap, ScrollTrigger, SplitText, prefersReducedMotion } from './motion';
-import { initWorkSmear } from './work-smear';
+import { createGlass } from './glass';
+
+/** mouse follow: how far the image drifts towards the cursor, px */
+const FOLLOW_X = 14;
+const FOLLOW_Y = 6; // little vertical room: the parallax already uses most of the overscan
+
+/** liquid glass + hover smear over the project image (see glass.ts) */
+function initWorkGlass(card: HTMLElement) {
+  const media = card.querySelector<HTMLElement>('[data-work-media]');
+  const inner = card.querySelector<HTMLElement>('[data-work-inner]');
+  const img = card.querySelector<HTMLImageElement>('img');
+  if (!media || !inner || !img) return;
+  createGlass({
+    host: media,
+    // above the image, below the shade overlay
+    mount: (canvas) => inner.after(canvas),
+    source: () => img,
+    box: () => inner,
+    smear: card,
+    observe: card,
+  });
+}
 
 /** heading size once pinned at the end (the button's CSS position uses it too) */
 const END_SCALE = 0.45;
@@ -25,6 +46,8 @@ function initFocus(root: HTMLElement, links: HTMLElement[], reduce: boolean) {
     ? { opacity: 0.35 }
     : { scale: 0.98, opacity: 0.5, filter: 'blur(4px) brightness(0.4)' };
   const FRONT = reduce ? { opacity: 1 } : { scale: 1, opacity: 1, filter: 'blur(0px) brightness(1)' };
+  // the hovered card steps forward a touch, around its own centre
+  const LIFT = reduce ? FRONT : { ...FRONT, scale: 1.02, transformOrigin: '50% 50%' };
 
   let active: HTMLElement | null = null;
   let leaveTimer = 0;
@@ -36,7 +59,11 @@ function initFocus(root: HTMLElement, links: HTMLElement[], reduce: boolean) {
     const a = card.getBoundingClientRect();
     const cx = a.left + a.width / 2;
     const cy = a.top + a.height / 2;
-    gsap.to(card, { ...FRONT, duration: 0.6, ease: 'power3.out', overwrite: 'auto' });
+    // A card coming back from the shrunk state keeps its aimed origin until it
+    // is full size again (re-aiming a scaled element makes it jump).
+    const lift: gsap.TweenVars = { ...LIFT, duration: 0.6, ease: 'power3.out', overwrite: 'auto' };
+    if (Math.abs(Number(gsap.getProperty(card, 'scale')) - 1) > 0.001) delete lift.transformOrigin;
+    gsap.to(card, lift);
     others(card).forEach((el) => {
       const vars: gsap.TweenVars = { ...BACK, duration: 0.6, ease: 'power3.out', overwrite: 'auto' };
       // Cards shrink towards the hovered card. Only aim them while they are
@@ -83,9 +110,8 @@ export function initProjects(root: HTMLElement) {
   const reduce = prefersReducedMotion();
   const cards = [...root.querySelectorAll<HTMLElement>('[data-work-card]')];
 
-  cards.forEach((card) => initWorkSmear(card));
+  cards.forEach((card) => initWorkGlass(card));
   initFocus(root, cards, reduce);
-
   const stage = root.querySelector<HTMLElement>('[data-work-stage]');
   const scaler = root.querySelector<HTMLElement>('[data-work-scaler]');
   const titleA = root.querySelector<HTMLElement>('[data-work-title-a]');
@@ -211,6 +237,7 @@ export function initProjects(root: HTMLElement) {
   });
 
   // ---- image wipe + parallax ----
+  const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   cards.forEach((card) => {
     const media = card.querySelector<HTMLElement>('[data-work-media]');
     const inner = card.querySelector<HTMLElement>('[data-work-inner]');
@@ -236,5 +263,25 @@ export function initProjects(root: HTMLElement) {
         scrollTrigger: { trigger: media, start: 'top bottom', end: 'bottom top', scrub: true },
       },
     );
+
+    // mouse follow: the image drifts a little towards the cursor inside its
+    // frame (x/y compose with the parallax's yPercent; the glass rim stays put)
+    if (fine) {
+      const toX = gsap.quickTo(inner, 'x', { duration: 0.9, ease: 'power3.out' });
+      const toY = gsap.quickTo(inner, 'y', { duration: 0.9, ease: 'power3.out' });
+      media.addEventListener(
+        'pointermove',
+        (e) => {
+          const r = media.getBoundingClientRect();
+          toX(((e.clientX - r.left) / r.width - 0.5) * 2 * FOLLOW_X);
+          toY(((e.clientY - r.top) / r.height - 0.5) * 2 * FOLLOW_Y);
+        },
+        { passive: true },
+      );
+      media.addEventListener('pointerleave', () => {
+        toX(0);
+        toY(0);
+      });
+    }
   });
 }

@@ -164,7 +164,7 @@ import Button from './Button.astro';
   .hero_reel {
     position: absolute;
     right: var(--page-margin);
-    bottom: var(--page-margin);
+    bottom: var(--page-gutter);
     width: 294px;
     aspect-ratio: 294 / 221;
     border-radius: var(--radius-media);
@@ -174,7 +174,7 @@ import Button from './Button.astro';
   @media (max-width: 860px) {
     .hero {
       align-content: end;
-      padding-bottom: calc(var(--page-margin) + 190px);
+      padding-bottom: calc(var(--page-gutter) + 190px);
     }
 
     .hero_content {

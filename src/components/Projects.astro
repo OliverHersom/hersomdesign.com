@@ -5,7 +5,7 @@ import { url } from '@/lib/url';
  * Scroll: the title de-blurs letter by letter, each image wipes open from its
  * bottom-left corner with a parallax image inside, captions rise line by line.
  * Hover: the image smears chromatically along the pointer (WebGL, see
- * scripts/work-smear.ts) and the cursor reads "Explore Case Study".
+ * scripts/glass.ts) and the cursor reads "Explore Case Study".
  */
 import { Picture } from 'astro:assets';
 import type { ImageMetadata } from 'astro';
@@ -266,7 +266,7 @@ const count = rows.flat().length;
 
   .work_inner :global(picture),
   .work_inner :global(img),
-  .work_inner :global(canvas) {
+  .work_media :global(canvas) {
     position: absolute;
     inset: 0;
     display: block;
@@ -278,12 +278,13 @@ const count = rows.flat().length;
     object-fit: cover;
   }
 
-  .work_inner :global(canvas) {
+  /* the glass/smear canvas covers the frame; the <img> stays under it as the fallback */
+  .work_media :global(canvas) {
     opacity: 0;
     pointer-events: none;
   }
 
-  .work_inner :global(canvas.is-live) {
+  .work_media :global(canvas.is-live) {
     opacity: 1;
   }
 
@@ -312,6 +313,40 @@ const count = rows.flat().length;
     line-height: 1.12;
     letter-spacing: -0.01em;
     opacity: 0.5;
+  }
+
+  /* Hover: the caption indents a few px, the summary trailing the title.
+     `translate` (not transform) so it never touches the line-rise tweens. */
+  .work_name,
+  .work_summary {
+    transition: translate 0.5s var(--ease-out);
+  }
+
+  .work_summary {
+    transition-delay: 0s;
+  }
+
+  @media (hover: hover) {
+    .work_link:hover .work_name,
+    .work_link:hover .work_summary {
+      translate: 18px 0;
+    }
+
+    .work_link:hover .work_summary {
+      transition-delay: 0.05s;
+    }
+  }
+
+  .work_link:focus-visible .work_name,
+  .work_link:focus-visible .work_summary {
+    translate: 18px 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .work_name,
+    .work_summary {
+      transition-duration: 0.01ms;
+    }
   }
 
   .work_link:focus-visible {

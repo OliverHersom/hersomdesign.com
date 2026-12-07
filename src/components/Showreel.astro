@@ -25,6 +25,7 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
         data-reel-video
         src={src}
         poster={posterImg.src}
+        crossorigin="anonymous"
         muted
         loop
         playsinline
@@ -71,7 +72,8 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
 
   .reel_media,
   .reel_video,
-  .reel_tint {
+  .reel_tint,
+  .reel_media :global(canvas) {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -81,6 +83,17 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
   .reel_video {
     object-fit: cover;
     background: #111;
+  }
+
+  /* liquid glass over the video (scripts/glass.ts); the video stays under it */
+  .reel_media :global(canvas) {
+    display: block;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .reel_media :global(canvas.is-live) {
+    opacity: 1;
   }
 
   .reel_tint {

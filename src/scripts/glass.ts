@@ -1,0 +1,591 @@
+/**
+ * Liquid glass, drawn in raw WebGL2 (no library), for any image or video.
+ *
+ * Glass (after liquidGL's bevel / aberration): the media sits under a pane
+ * whose edge is bevelled. Inside a band along the rounded rim the picture is
+ * refracted inwards, stronger towards the edge, and dispersed: blue bends
+ * further than red, so a rainbow fringe runs round the rim while the flat
+ * centre stays clean. A soft specular catches the top-left edge.
+ *
+ * Used by: project images (+ hover smear), the showreel (video, rim follows
+ * its scroll-driven clip-path) and the Core Impact Sectors card (transparent
+ * renders, still or looping video).
+ *
+ * Optional smear (vividmotion-style, fine pointers only):
+ * 1. Warp grid: a coarse float texture holds a displacement field. Each frame
+ *    it relaxes towards zero, and the moving pointer pushes the cells around
+ *    it along its velocity (strongest at the cursor, falling off ~1/distance).
+ * 2. The picture is shifted once by a softened (5-tap) read of that warp.
+ * 3. Where the warp is strong, 32 jittered samples fan out away from the
+ *    cursor; red, green and blue weight different ends of the fan.
+ *
+ * The canvas covers a fixed host box, so the rim stays put while the media
+ * moves under it (parallax, mouse follow): the media's live rect is mapped
+ * into the shader. A frame is only drawn when something changed (a new video
+ * frame, scroll, hover, resize). Skipped for reduced motion; without WebGL2
+ * the plain media stays as it is.
+ */
+import { gsap, prefersReducedMotion } from './motion';
+
+export const GLASS = {
+  bevel: 0.125, // rim band width, of the shorter side on screen (clamped below)
+  bevelMin: 42, // px on screen
+  bevelMax: 44, // px on screen
+  depth: 0.83, // inward refraction at the very edge, of the band width
+  dispersion: 1.52, // blue bends this much further than red (relative)
+  specular: 0.17, // rim highlight strength
+  maxDpr: 1.5,
+};
+
+const SMEAR = {
+  grid: 64, // warp grid cells across (rows follow aspect)
+  radius: 0.15, // pointer reach, in card heights
+  relax: 0.87, // warp kept per 60fps frame
+  force: 15, // pointer velocity (uv/frame) → warp
+  falloffCap: 10, // max 1/distance boost at the cursor
+  warp: 0.021, // warp → uv displacement
+  aberration: 0.15, // width of the RGB fan, uv
+  velLerp: 0.5, // pointer velocity smoothing
+  velIdle: 0.85, // velocity kept per frame when the pointer stops
+};
+
+const VERT = `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+const FLOW = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D uPrev;
+uniform vec2 uMouse;
+uniform vec2 uVel;
+uniform float uAspect;
+uniform float uDecay;
+uniform float uRadius;
+uniform float uCap;
+void main() {
+  vec2 prev = texture(uPrev, vUv).xy * uDecay;
+  vec2 d = vUv - uMouse;
+  d.x *= uAspect;
+  float dist = length(d);
+  // ~1/distance pull, capped at the cursor, eased to zero at the edge of reach
+  float f = min(uRadius / max(dist, 1e-3), uCap) * (1.0 - smoothstep(uRadius * 0.6, uRadius, dist));
+  o = vec4(prev + uVel * f, 0.0, 1.0);
+}`;
+
+const DRAW = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D uImage;   // premultiplied
+uniform sampler2D uFlow;
+uniform vec2 uTexel;
+uniform vec2 uMouse;
+uniform float uAspect;
+uniform float uWarp;
+uniform float uAberration;
+uniform vec4 uMap;      // media content box in host uv: left, top, width, height (y down)
+uniform vec2 uSize;     // host size, css px
+uniform vec4 uShape;    // glass pane: centre x, y and half size, css px (y down)
+uniform float uRadius;  // corner radius, css px
+uniform float uBevel;   // rim band, css px
+uniform float uDepth;   // inward shift at the edge, css px
+uniform float uDisperse;
+uniform float uSpec;
+uniform float uClear;   // 1: nothing outside the media (transparent renders)
+const int N = 32;
+const int G = 12;
+
+// host uv (y up) → media texture uv (uploaded flipped, so y up too)
+vec2 toImg(vec2 uv) {
+  return vec2((uv.x - uMap.x) / uMap.z, 1.0 - ((1.0 - uv.y) - uMap.y) / uMap.w);
+}
+
+vec4 samp(vec2 uv) {
+  vec2 t = toImg(uv);
+  vec4 c = texture(uImage, t);
+  if (uClear > 0.5) {
+    vec2 inb = step(vec2(0.0), t) * step(t, vec2(1.0));
+    c *= inb.x * inb.y;
+  }
+  return c;
+}
+
+float sdRound(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+void main() {
+  // ---- glass geometry (css px, y down) ----
+  vec2 c = vec2(vUv.x, 1.0 - vUv.y) * uSize - uShape.xy;
+  vec2 hs = uShape.zw;
+  float d = sdRound(c, hs, uRadius);
+  vec2 e = vec2(0.75, 0.0);
+  vec2 n = vec2(sdRound(c + e.xy, hs, uRadius) - sdRound(c - e.xy, hs, uRadius),
+                sdRound(c + e.yx, hs, uRadius) - sdRound(c - e.yx, hs, uRadius));
+  n = length(n) > 1e-5 ? normalize(n) : vec2(0.0); // outward
+  float rim = 1.0 - clamp(-d / uBevel, 0.0, 1.0);   // 1 at the edge → 0 on the flat
+  // circular bevel profile: gentle at first, steep at the lip
+  float bend = 1.0 - sqrt(max(1.0 - rim * rim, 0.0));
+  vec2 shiftPx = -n * uDepth * bend;                // look inwards
+  vec2 shift = vec2(shiftPx.x / uSize.x, -shiftPx.y / uSize.y);
+
+  // ---- smear warp ----
+  vec2 s = uTexel * 1.5;
+  vec2 raw = texture(uFlow, vUv).xy * 0.5
+    + (texture(uFlow, vUv + vec2(s.x, 0.0)).xy + texture(uFlow, vUv - vec2(s.x, 0.0)).xy
+     + texture(uFlow, vUv + vec2(0.0, s.y)).xy + texture(uFlow, vUv - vec2(0.0, s.y)).xy) * 0.125;
+  vec2 warp = raw * uWarp;
+  float amount = clamp(length(warp) * 8.0, 0.0, 1.0);
+  vec2 uv = vUv - warp;
+
+  // interleaved gradient noise: per-pixel jitter so the taps never band
+  float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+
+  // ---- glass: dispersed refraction along the rim ----
+  vec4 glass;
+  if (bend < 1e-4) {
+    glass = samp(uv);
+  } else {
+    vec4 acc = vec4(0.0);
+    vec3 wsum = vec3(0.0);
+    for (int i = 0; i < G; i++) {
+      float t = clamp((float(i) + ign) / float(G), 0.0, 1.0);
+      // red end bends least, blue end most
+      float k = 1.0 + uDisperse * (t - 0.5) * 2.0;
+      vec4 cs = samp(uv + shift * k);
+      vec3 w = exp(-pow((vec3(t) - vec3(0.0, 0.5, 1.0)) * 2.2, vec3(2.0)));
+      acc += vec4(cs.rgb * w, cs.a * w.g);
+      wsum += w;
+    }
+    glass = vec4(acc.rgb / wsum, acc.a / wsum.g);
+  }
+
+  // ---- smear on top, while the pointer stirs it ----
+  vec4 col = glass;
+  if (amount > 1e-3) {
+    vec2 away = vUv - uMouse;
+    away.x *= uAspect;
+    away = length(away) > 1e-3 ? normalize(away) : vec2(1.0, 0.0);
+    away.x /= uAspect;
+    float jitter = ign / float(N);
+    vec4 acc = vec4(0.0);
+    vec3 wsum = vec3(0.0);
+    for (int i = 0; i < N; i++) {
+      float t = clamp(float(i) / float(N - 1) + jitter, 0.0, 1.0);
+      vec4 cs = samp(uv + shift + away * uAberration * amount * (t - 0.5));
+      vec3 w = exp(-pow((vec3(t) - vec3(0.0, 0.5, 1.0)) * 2.5, vec3(2.0)));
+      acc += vec4(cs.rgb * w, cs.a * w.g);
+      wsum += w;
+    }
+    col = mix(glass, vec4(acc.rgb / wsum, acc.a / wsum.g), amount);
+  }
+  col.rgb = min(col.rgb, vec3(col.a)); // stay premultiplied
+
+  // ---- light on the lip: brightest where the edge faces the top-left ----
+  vec2 L = normalize(vec2(-0.6, -1.0));
+  float facing = max(dot(n, L), 0.0);
+  float lip = pow(rim, 5.0);
+  vec3 spec = vec3(uSpec * lip * (0.35 + 0.65 * facing * facing));
+  // a faint cooler sheen on the far side
+  spec += uSpec * 0.35 * lip * pow(max(dot(n, -L), 0.0), 2.0) * vec3(0.75, 0.85, 1.0);
+  col.rgb += spec;
+  col.a = min(1.0, col.a + max(spec.r, max(spec.g, spec.b)));
+
+  // anti-aliased pane edge
+  o = col * clamp(0.5 - d, 0.0, 1.0);
+}`;
+
+type Media = HTMLImageElement | HTMLVideoElement;
+type Target = { tex: WebGLTexture; fbo: WebGLFramebuffer };
+
+/** the visible pane inside the host, in host css px (before the host's own scale) */
+export type GlassShape = { inset: [number, number, number, number]; radius: number; scale: number };
+
+export type GlassOptions = {
+  /** the canvas covers this box */
+  host: HTMLElement;
+  /** put the canvas into the page (absolute, inset 0, pointer-events none) */
+  mount: (canvas: HTMLCanvasElement) => void;
+  /** the image or video to draw now (may change, e.g. still → loop) */
+  source: () => Media | null;
+  /** the box the media fills with its object-fit (default: the media itself) */
+  box?: (media: Media) => HTMLElement;
+  /** default: the whole host with its own border radius */
+  shape?: () => GlassShape;
+  /** media with alpha that doesn't fill the host: transparent around it */
+  transparent?: boolean;
+  /** skip drawing while this says no (e.g. a hidden slide) */
+  active?: () => boolean;
+  /** element that receives the hover smear (fine pointers only) */
+  smear?: HTMLElement;
+  /** runs only while this is near the viewport (default: host) */
+  observe?: HTMLElement;
+};
+
+function compile(gl: WebGL2RenderingContext, frag: string) {
+  const prog = gl.createProgram()!;
+  for (const [type, src] of [
+    [gl.VERTEX_SHADER, VERT],
+    [gl.FRAGMENT_SHADER, frag],
+  ] as const) {
+    const sh = gl.createShader(type)!;
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) ?? 'shader');
+    gl.attachShader(prog, sh);
+  }
+  gl.bindAttribLocation(prog, 0, 'aPos');
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? 'link');
+  const cache = new Map<string, WebGLUniformLocation | null>();
+  const loc = (n: string) => {
+    if (!cache.has(n)) cache.set(n, gl.getUniformLocation(prog, n));
+    return cache.get(n)!;
+  };
+  return { prog, loc };
+}
+
+const isVideo = (m: Media): m is HTMLVideoElement => m instanceof HTMLVideoElement;
+
+export function createGlass(opts: GlassOptions) {
+  if (prefersReducedMotion()) return;
+  const { host } = opts;
+  const smearOn = !!opts.smear && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  let dead = false;
+  let visible = false;
+  let setup: (() => void) | null = null;
+
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
+
+  let gl: WebGL2RenderingContext;
+  let flowProg: ReturnType<typeof compile>;
+  let drawProg: ReturnType<typeof compile>;
+  let image: WebGLTexture;
+  let flowA: Target, flowB: Target;
+  let flowW = 1, flowH = 1;
+  let dirty = true; // something changed since the last drawn frame
+  let flowClear = true; // the warp field is all zero
+  let hostRadius = 0;
+
+  // what is on the texture now
+  let texEl: Media | null = null;
+  let texKey = '';
+  let texTime = -1;
+  let hasTex = false;
+
+  const makeTarget = (w: number, h: number, float: boolean): Target => {
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    if (float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(w * h * 4));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fbo = gl.createFramebuffer()!;
+    if (float) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    return { tex, fbo };
+  };
+
+  const clearFlow = () => {
+    gl.clearColor(0, 0, 0, 1);
+    for (const t of [flowA, flowB]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    flowClear = true;
+  };
+
+  const size = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, GLASS.maxDpr);
+    const w = Math.max(1, Math.round(host.clientWidth * dpr));
+    const h = Math.max(1, Math.round(host.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    hostRadius = parseFloat(getComputedStyle(host).borderTopLeftRadius) || 0;
+    if (smearOn) {
+      const fw = SMEAR.grid;
+      const fh = Math.max(8, Math.round((fw * host.clientHeight) / Math.max(1, host.clientWidth)));
+      if (fw !== flowW || fh !== flowH) {
+        flowW = fw;
+        flowH = fh;
+        if (flowA) [flowA, flowB].forEach((t) => (gl.deleteTexture(t.tex), gl.deleteFramebuffer(t.fbo)));
+        flowA = makeTarget(fw, fh, true);
+        flowB = makeTarget(fw, fh, true);
+      }
+    }
+    dirty = true;
+  };
+
+  const kill = () => {
+    dead = true;
+    gsap.ticker.remove(tick);
+    canvas.classList.remove('is-live');
+    host.classList.remove('is-glass');
+  };
+
+  setup = () => {
+    setup = null;
+    const ctx = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
+    if (!ctx || (smearOn && !ctx.getExtension('EXT_color_buffer_float'))) return void (dead = true);
+    gl = ctx;
+    try {
+      drawProg = compile(gl, DRAW);
+      if (smearOn) flowProg = compile(gl, FLOW);
+    } catch {
+      return void (dead = true);
+    }
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    image = gl.createTexture()!;
+    // without the smear the warp field is one still, zero texel
+    if (!smearOn) flowA = flowB = makeTarget(1, 1, false);
+
+    size();
+    new ResizeObserver(() => size()).observe(host);
+    opts.mount(canvas);
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      kill();
+    });
+  };
+
+  /** put the current frame of `el` on the texture; false if there is nothing (new) to show */
+  const upload = (el: Media) => {
+    if (isVideo(el)) {
+      if (el.readyState < 2 || (el === texEl && el.currentTime === texTime)) return false;
+    } else {
+      const key = el.currentSrc || el.src;
+      if (!el.complete || !el.naturalWidth || (el === texEl && key === texKey)) return false;
+      texKey = key;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, image);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    try {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+    } catch {
+      kill(); // cross-origin media without CORS: leave the plain element
+      return false;
+    } finally {
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    }
+    if (isVideo(el)) {
+      texTime = el.currentTime;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    } else {
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    }
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    texEl = el;
+    hasTex = true;
+    return true;
+  };
+
+  // ---- interaction ----
+  const mouse = { x: 0.5, y: 0.5 };
+  const last = { x: 0.5, y: 0.5 };
+  const vel = { x: 0, y: 0 };
+  let hovering = false;
+  let heat = 0;
+  let fresh = true;
+  const map = [0, 0, 1, 1];
+  const shapeNow = [0, 0, 0, 0, 0, 1];
+
+  const client = { x: 0, y: 0 };
+  const toUv = (e?: PointerEvent) => {
+    if (e) {
+      client.x = e.clientX;
+      client.y = e.clientY;
+    }
+    const r = host.getBoundingClientRect();
+    mouse.x = (client.x - r.left) / r.width;
+    mouse.y = 1 - (client.y - r.top) / r.height;
+  };
+
+  // where the media's content box sits inside the host, in host uv
+  const measure = (el: Media) => {
+    const h = host.getBoundingClientRect();
+    if (!h.width || !h.height) return false;
+    const b = (opts.box?.(el) ?? el).getBoundingClientRect();
+    let { left, top, width, height } = b;
+    const nw = isVideo(el) ? el.videoWidth : el.naturalWidth;
+    const nh = isVideo(el) ? el.videoHeight : el.naturalHeight;
+    if (nw && nh && width && height) {
+      // object-fit: cover (a box with the media's own aspect is unchanged)
+      const s = Math.max(width / nw, height / nh);
+      left += (width - nw * s) / 2;
+      top += (height - nh * s) / 2;
+      width = nw * s;
+      height = nh * s;
+    }
+    const next = [(left - h.left) / h.width, (top - h.top) / h.height, width / h.width, height / h.height];
+    const moved = next.some((v, k) => Math.abs(v - map[k]) > 1e-5);
+    if (moved) next.forEach((v, k) => (map[k] = v));
+    return moved;
+  };
+
+  const readShape = () => {
+    const s = opts.shape?.() ?? { inset: [0, 0, 0, 0] as GlassShape['inset'], radius: hostRadius, scale: 1 };
+    const next = [...s.inset, s.radius, s.scale || 1];
+    const changed = next.some((v, k) => Math.abs(v - shapeNow[k]) > 1e-3);
+    if (changed) next.forEach((v, k) => (shapeNow[k] = v));
+    return changed;
+  };
+
+  const tick = (_t: number, dt: number) => {
+    if (dead) return;
+    if (opts.active && !opts.active()) return;
+    const el = opts.source();
+    if (!el) return;
+    if (upload(el)) dirty = true;
+    if (dead || !hasTex) return;
+
+    const k = Math.min(dt, 50) / (1000 / 60);
+    const decay = Math.pow(SMEAR.relax, k);
+
+    if (measure(el)) dirty = true;
+    if (readShape()) dirty = true;
+
+    let stirring = false;
+    if (smearOn) {
+      // pointer velocity (uv per 60fps frame), smoothed; coasts out when it stops
+      const dx = fresh ? 0 : (mouse.x - last.x) / k;
+      const dy = fresh ? 0 : (mouse.y - last.y) / k;
+      fresh = false;
+      last.x = mouse.x;
+      last.y = mouse.y;
+      if (dx || dy) {
+        vel.x += (dx - vel.x) * SMEAR.velLerp;
+        vel.y += (dy - vel.y) * SMEAR.velLerp;
+      } else {
+        const idle = Math.pow(SMEAR.velIdle, k);
+        vel.x *= idle;
+        vel.y *= idle;
+      }
+      if (!hovering) vel.x = vel.y = 0;
+      heat = heat * decay + Math.hypot(vel.x, vel.y);
+
+      stirring = hovering || heat >= 1.5e-4;
+      if (!stirring && !flowClear) {
+        clearFlow(); // settled: the next frame is the still glass image
+        dirty = true;
+      }
+    }
+    if (!stirring && !dirty) return; // nothing changed, keep the last frame
+
+    // flow pass: A → B
+    if (stirring) {
+      flowClear = false;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, flowB.fbo);
+      gl.viewport(0, 0, flowW, flowH);
+      gl.useProgram(flowProg.prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, flowA.tex);
+      gl.uniform1i(flowProg.loc('uPrev'), 0);
+      gl.uniform2f(flowProg.loc('uMouse'), mouse.x, mouse.y);
+      gl.uniform2f(flowProg.loc('uVel'), vel.x * SMEAR.force, vel.y * SMEAR.force);
+      gl.uniform1f(flowProg.loc('uAspect'), canvas.width / canvas.height);
+      gl.uniform1f(flowProg.loc('uDecay'), decay);
+      gl.uniform1f(flowProg.loc('uRadius'), SMEAR.radius);
+      gl.uniform1f(flowProg.loc('uCap'), SMEAR.falloffCap);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      [flowA, flowB] = [flowB, flowA];
+    }
+
+    // draw pass
+    const w = host.clientWidth;
+    const h = host.clientHeight;
+    const [it, ir, ib, il, radius, scale] = shapeNow;
+    const pw = Math.max(1, w - il - ir);
+    const ph = Math.max(1, h - it - ib);
+    // the band is sized on screen, then taken back into the host's own px
+    const onScreen = Math.min(pw, ph) * scale;
+    const bevelScreen = Math.min(GLASS.bevelMax, Math.max(GLASS.bevelMin, onScreen * GLASS.bevel), onScreen * 0.45);
+    const bevel = Math.max(1, bevelScreen / scale);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(drawProg.prog);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, image);
+    gl.uniform1i(drawProg.loc('uImage'), 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, flowA.tex);
+    gl.uniform1i(drawProg.loc('uFlow'), 1);
+    gl.uniform2f(drawProg.loc('uTexel'), 1 / flowW, 1 / flowH);
+    gl.uniform2f(drawProg.loc('uMouse'), mouse.x, mouse.y);
+    gl.uniform1f(drawProg.loc('uAspect'), canvas.width / canvas.height);
+    gl.uniform1f(drawProg.loc('uWarp'), smearOn ? SMEAR.warp : 0);
+    gl.uniform1f(drawProg.loc('uAberration'), SMEAR.aberration);
+    gl.uniform4f(drawProg.loc('uMap'), map[0], map[1], map[2], map[3]);
+    gl.uniform2f(drawProg.loc('uSize'), w, h);
+    gl.uniform4f(drawProg.loc('uShape'), il + pw / 2, it + ph / 2, pw / 2, ph / 2);
+    gl.uniform1f(drawProg.loc('uRadius'), Math.min(radius, pw / 2, ph / 2));
+    gl.uniform1f(drawProg.loc('uBevel'), bevel);
+    gl.uniform1f(drawProg.loc('uDepth'), bevel * GLASS.depth);
+    gl.uniform1f(drawProg.loc('uDisperse'), GLASS.dispersion);
+    gl.uniform1f(drawProg.loc('uSpec'), GLASS.specular);
+    gl.uniform1f(drawProg.loc('uClear'), opts.transparent ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!canvas.classList.contains('is-live')) {
+      canvas.classList.add('is-live');
+      host.classList.add('is-glass');
+    }
+    dirty = false;
+  };
+
+  // run only while near the viewport
+  new IntersectionObserver(
+    ([entry]) => {
+      visible = entry.isIntersecting;
+      if (visible) {
+        setup?.();
+        if (dead) return;
+        fresh = true;
+        dirty = true;
+        gsap.ticker.add(tick);
+      } else {
+        gsap.ticker.remove(tick);
+      }
+    },
+    { rootMargin: '150px 0px' },
+  ).observe(opts.observe ?? host);
+
+  if (!smearOn) return;
+  const target = opts.smear!;
+  target.addEventListener('pointerenter', (e) => {
+    hovering = true;
+    heat = Math.max(heat, 1e-3);
+    toUv(e);
+  });
+  target.addEventListener('pointermove', (e) => toUv(e), { passive: true });
+  target.addEventListener('pointerleave', () => {
+    hovering = false;
+  });
+  // content scrolls under a still pointer: re-map it, so scrolling drags the smear too
+  window.addEventListener('scroll', () => hovering && toUv(), { passive: true });
+}

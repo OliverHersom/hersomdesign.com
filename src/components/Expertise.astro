@@ -20,6 +20,7 @@ import brandOff from '@/assets/expertise/brand-thumb-off.png';
 import motion from '@/assets/expertise/motion.png';
 import motionOn from '@/assets/expertise/motion-thumb-on.png';
 import motionOff from '@/assets/expertise/motion-thumb-off.png';
+import thumbGlow from '@/assets/expertise/thumb-glow.png';
 import { url } from '@/lib/url';
 
 interface Sector {
@@ -150,8 +151,12 @@ const sectors: Sector[] = [
           <span class="ex_num">{String(i + 1).padStart(2, '0')}</span>
           <span class="ex_main">
             <span class="ex_thumb" aria-hidden="true">
-              <Image src={s.thumbOff} alt="" width={92} height={92} class="ex_thumb-img" loading="lazy" />
-              <Image src={s.thumbOn} alt="" width={92} height={92} class="ex_thumb-img ex_thumb-on" loading="lazy" />
+              <Image src={s.thumbOff} alt="" width={116} height={116} class="ex_thumb-img" loading="lazy" />
+              {/* active: the Figma gradient image at 85% behind the colour render */}
+              <span class="ex_thumb-on">
+                <Image src={thumbGlow} alt="" width={116} height={116} class="ex_thumb-img ex_thumb-glow" loading="lazy" />
+                <Image src={s.thumbOn} alt="" width={116} height={116} class="ex_thumb-img" loading="lazy" />
+              </span>
             </span>
             <span class="ex_label">{s.name}</span>
           </span>
@@ -259,6 +264,28 @@ const sectors: Sector[] = [
     opacity: 0;
   }
 
+  /* liquid glass (scripts/glass.ts): once its canvas draws, it shows the
+     render, so the still and the loop underneath only feed it */
+  .ex_frame :global(canvas) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .ex_frame :global(canvas.is-live) {
+    opacity: 1;
+  }
+
+  .ex_frame:global(.is-glass) :global(.ex_img),
+  .ex_frame:global(.is-glass) .ex_video {
+    opacity: 0;
+    transition: none;
+  }
+
   .ex_arrows {
     position: absolute;
     top: calc(24 * var(--u));
@@ -351,6 +378,15 @@ const sectors: Sector[] = [
     will-change: transform;
   }
 
+  /* SplitText's line masks clip at the line box; at these tight line heights
+     that cuts descenders (the g in "Design"). Give each mask paint room below,
+     cancelled in layout so nothing moves. */
+  .ex :global(.ex_line-mask),
+  .ex :global(.ex_hline-mask) {
+    padding-bottom: 0.16em;
+    margin-bottom: -0.16em;
+  }
+
   /* ---- Heading ---- */
   .ex_head {
     grid-area: head;
@@ -395,7 +431,7 @@ const sectors: Sector[] = [
     column-gap: 10px;
     align-items: center;
     width: 100%;
-    padding: 13px 0;
+    padding: clamp(18px, 1.67vw, 30px) 0; /* 24 @ 1440 */
     border: 0;
     border-top: 1px solid rgb(255 255 255 / 0.1);
     background: none;
@@ -441,10 +477,10 @@ const sectors: Sector[] = [
   .ex_thumb {
     position: relative;
     flex: none;
-    width: 46px;
-    height: 46px;
+    width: 58px; /* Figma 46 + 25% */
+    height: 58px;
     overflow: hidden;
-    border-radius: 3.68px;
+    border-radius: 4.6px;
     background: rgb(255 255 255 / 0.05);
   }
 
@@ -457,8 +493,14 @@ const sectors: Sector[] = [
     scale: calc(1.12 - 0.12 * max(var(--ex-on), 0.5 * var(--ex-h)));
   }
 
-  .ex_thumb :global(.ex_thumb-on) {
+  .ex_thumb-on {
+    position: absolute;
+    inset: 0;
     opacity: max(var(--ex-on), 0.55 * var(--ex-h));
+  }
+
+  .ex_thumb :global(.ex_thumb-glow) {
+    opacity: 0.85;
   }
 
   /* Link/Big */

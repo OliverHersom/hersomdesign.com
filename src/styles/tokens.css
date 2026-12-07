@@ -78,7 +78,15 @@
   --text-nav: var(--text-label);
 
   /* Layout */
-  --page-margin: clamp(20px, 2.78vw, 40px); /* 40 @ 1440 */
+  /* Content column: at most 120rem (1920px at the default 16px). In rem, so
+     it widens with the type when someone raises their browser font size. */
+  --page-max: 120rem;
+  --page-gutter: clamp(20px, 2.78vw, 40px); /* 40 @ 1440 */
+  /* Horizontal inset of a full-width section: the gutter, plus whatever the
+     viewport has past --page-max, so content stays in a centred 120rem column
+     while backgrounds run full-bleed. The % is the containing block's width:
+     use it for horizontal padding / left / right only, --page-gutter elsewhere. */
+  --page-margin: max(var(--page-gutter), (100% - var(--page-max)) / 2 + var(--page-gutter));
   --nav-h: 78px;
 
   /* Radius */

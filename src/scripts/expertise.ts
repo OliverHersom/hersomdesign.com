@@ -12,6 +12,7 @@
  *  - Scroll entrance: frame settles in, heading and copy rise, rows follow.
  */
 import { gsap, ScrollTrigger, SplitText, CustomEase, prefersReducedMotion } from './motion';
+import { createGlass } from './glass';
 
 CustomEase.create('ex.cut', 'M0,0 C0.32,0 0.67,0 1,1'); // soft ease-in, fastest at the cut
 
@@ -27,7 +28,7 @@ const PULL_TO = 0.9;
 const PULL_FROM = 1.1;
 const PULL_MIN = 0.03;
 const PULL_FLOOR = 0.35; // a pull that starts part-way is never shorter than this share
-const LINE_PARK = 110; // a parked line sits a full mask below / above its slot
+const LINE_PARK = 125; // a parked line sits a full mask (line + descender room) below / above its slot
 const THUMB_RATIO = 0.7;
 const Z_FRONT = 2;
 
@@ -130,6 +131,21 @@ export function initExpertise(root: HTMLElement) {
       { rootMargin: '150px 0px' },
     ).observe(root);
   }
+
+  // ---- liquid glass over each frame: the render (still, then its loop) is
+  // drawn through a bevelled pane; transparent around it, so the card shows ----
+  slides.forEach((slide, i) => {
+    const img = slide.querySelector<HTMLImageElement>('img');
+    if (!img) return;
+    createGlass({
+      host: slide,
+      mount: (canvas) => slide.append(canvas),
+      source: () => (videos[i] && slide.classList.contains('is-playing') ? videos[i] : img),
+      transparent: true,
+      active: () => slide.style.visibility !== 'hidden',
+      observe: root,
+    });
+  });
 
   // only the open frame shows; the cut swaps which one that is
   function restackTo(k: number) {
