@@ -9,7 +9,8 @@
  *
  * Used by: project images (+ hover smear), the showreel (video, rim follows
  * its scroll-driven clip-path) and the Core Impact Sectors card (transparent
- * renders, still or looping video).
+ * renders, still or looping video) and the Tech Stack wall (one canvas, a
+ * pane per tile, over a 2D canvas the shuffling marks are painted into).
  *
  * Optional smear (vividmotion-style, fine pointers only):
  * 1. Warp grid: a coarse float texture holds a displacement field. Each frame
@@ -206,7 +207,7 @@ void main() {
   o = col * clamp(0.5 - d, 0.0, 1.0);
 }`;
 
-type Media = HTMLImageElement | HTMLVideoElement;
+type Media = HTMLImageElement | HTMLVideoElement | HTMLCanvasElement;
 type Target = { tex: WebGLTexture; fbo: WebGLFramebuffer };
 
 /** the visible pane inside the host, in host css px (before the host's own scale) */
@@ -223,6 +224,10 @@ export type GlassOptions = {
   box?: (media: Media) => HTMLElement;
   /** default: the whole host with its own border radius */
   shape?: () => GlassShape;
+  /** several panes on one canvas (e.g. a grid of tiles), instead of `shape` */
+  panes?: () => GlassShape[];
+  /** a canvas source is uploaded again whenever this changes */
+  version?: () => number;
   /** media with alpha that doesn't fill the host: transparent around it */
   transparent?: boolean;
   /** skip drawing while this says no (e.g. a hidden slide) */
@@ -259,6 +264,9 @@ function compile(gl: WebGL2RenderingContext, frag: string) {
 }
 
 const isVideo = (m: Media): m is HTMLVideoElement => m instanceof HTMLVideoElement;
+const isCanvas = (m: Media): m is HTMLCanvasElement => m instanceof HTMLCanvasElement;
+const naturalSize = (m: Media) =>
+  isVideo(m) ? [m.videoWidth, m.videoHeight] : isCanvas(m) ? [m.width, m.height] : [m.naturalWidth, m.naturalHeight];
 
 export function createGlass(opts: GlassOptions) {
   if (prefersReducedMotion()) return;
@@ -383,6 +391,10 @@ export function createGlass(opts: GlassOptions) {
   const upload = (el: Media) => {
     if (isVideo(el)) {
       if (el.readyState < 2 || (el === texEl && el.currentTime === texTime)) return false;
+    } else if (isCanvas(el)) {
+      const v = opts.version?.() ?? 0;
+      if (!el.width || !el.height || (el === texEl && v === texTime)) return false;
+      texTime = v;
     } else {
       const key = el.currentSrc || el.src;
       if (!el.complete || !el.naturalWidth || (el === texEl && key === texKey)) return false;
@@ -400,8 +412,8 @@ export function createGlass(opts: GlassOptions) {
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     }
-    if (isVideo(el)) {
-      texTime = el.currentTime;
+    if (isVideo(el) || isCanvas(el)) {
+      if (isVideo(el)) texTime = el.currentTime;
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     } else {
       gl.generateMipmap(gl.TEXTURE_2D);
@@ -423,7 +435,8 @@ export function createGlass(opts: GlassOptions) {
   let heat = 0;
   let fresh = true;
   const map = [0, 0, 1, 1];
-  const shapeNow = [0, 0, 0, 0, 0, 1];
+  // per pane: inset top, right, bottom, left, radius, scale
+  let shapeNow: number[] = [];
 
   const client = { x: 0, y: 0 };
   const toUv = (e?: PointerEvent) => {
@@ -442,8 +455,7 @@ export function createGlass(opts: GlassOptions) {
     if (!h.width || !h.height) return false;
     const b = (opts.box?.(el) ?? el).getBoundingClientRect();
     let { left, top, width, height } = b;
-    const nw = isVideo(el) ? el.videoWidth : el.naturalWidth;
-    const nh = isVideo(el) ? el.videoHeight : el.naturalHeight;
+    const [nw, nh] = naturalSize(el);
     if (nw && nh && width && height) {
       // object-fit: cover (a box with the media's own aspect is unchanged)
       const s = Math.max(width / nw, height / nh);
@@ -459,10 +471,12 @@ export function createGlass(opts: GlassOptions) {
   };
 
   const readShape = () => {
-    const s = opts.shape?.() ?? { inset: [0, 0, 0, 0] as GlassShape['inset'], radius: hostRadius, scale: 1 };
-    const next = [...s.inset, s.radius, s.scale || 1];
-    const changed = next.some((v, k) => Math.abs(v - shapeNow[k]) > 1e-3);
-    if (changed) next.forEach((v, k) => (shapeNow[k] = v));
+    const list = opts.panes?.() ?? [
+      opts.shape?.() ?? { inset: [0, 0, 0, 0] as GlassShape['inset'], radius: hostRadius, scale: 1 },
+    ];
+    const next = list.flatMap((s) => [...s.inset, s.radius, s.scale || 1]);
+    const changed = next.length !== shapeNow.length || next.some((v, k) => Math.abs(v - shapeNow[k]) > 1e-3);
+    if (changed) shapeNow = next;
     return changed;
   };
 
@@ -530,13 +544,6 @@ export function createGlass(opts: GlassOptions) {
     P = { ...GLASS, ...opts.tune };
     const w = host.clientWidth;
     const h = host.clientHeight;
-    const [it, ir, ib, il, radius, scale] = shapeNow;
-    const pw = Math.max(1, w - il - ir);
-    const ph = Math.max(1, h - it - ib);
-    // the band is sized on screen, then taken back into the host's own px
-    const onScreen = Math.min(pw, ph) * scale;
-    const bevelScreen = Math.min(P.bevelMax, Math.max(P.bevelMin, onScreen * P.bevel), onScreen * 0.5);
-    const bevel = Math.max(1, bevelScreen / scale);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
@@ -555,15 +562,32 @@ export function createGlass(opts: GlassOptions) {
     gl.uniform1f(drawProg.loc('uAberration'), SMEAR.aberration);
     gl.uniform4f(drawProg.loc('uMap'), map[0], map[1], map[2], map[3]);
     gl.uniform2f(drawProg.loc('uSize'), w, h);
-    gl.uniform4f(drawProg.loc('uShape'), il + pw / 2, it + ph / 2, pw / 2, ph / 2);
-    gl.uniform1f(drawProg.loc('uRadius'), Math.min(radius, pw / 2, ph / 2));
-    gl.uniform1f(drawProg.loc('uBevel'), bevel);
-    gl.uniform1f(drawProg.loc('uDepth'), bevel * P.depth);
     gl.uniform1f(drawProg.loc('uDisperse'), P.dispersion);
     gl.uniform1f(drawProg.loc('uSpec'), P.specular);
     gl.uniform1f(drawProg.loc('uSoft'), P.soft);
     gl.uniform1f(drawProg.loc('uClear'), opts.transparent ? 1 : 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // each pane draws only inside its own box (+ a px for the anti-aliased edge)
+    const sx = canvas.width / w;
+    const sy = canvas.height / h;
+    gl.enable(gl.SCISSOR_TEST);
+    for (let p = 0; p < shapeNow.length; p += 6) {
+      const [it, ir, ib, il, radius, scale] = shapeNow.slice(p, p + 6);
+      const pw = Math.max(1, w - il - ir);
+      const ph = Math.max(1, h - it - ib);
+      // the band is sized on screen, then taken back into the host's own px
+      const onScreen = Math.min(pw, ph) * scale;
+      const bevelScreen = Math.min(P.bevelMax, Math.max(P.bevelMin, onScreen * P.bevel), onScreen * 0.5);
+      const bevel = Math.max(1, bevelScreen / scale);
+      const x0 = Math.floor((il - 2) * sx);
+      const y0 = Math.floor((h - it - ph - 2) * sy);
+      gl.scissor(x0, y0, Math.ceil((pw + 4) * sx), Math.ceil((ph + 4) * sy));
+      gl.uniform4f(drawProg.loc('uShape'), il + pw / 2, it + ph / 2, pw / 2, ph / 2);
+      gl.uniform1f(drawProg.loc('uRadius'), Math.min(radius, pw / 2, ph / 2));
+      gl.uniform1f(drawProg.loc('uBevel'), bevel);
+      gl.uniform1f(drawProg.loc('uDepth'), bevel * P.depth);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.disable(gl.SCISSOR_TEST);
     if (!canvas.classList.contains('is-live')) {
       canvas.classList.add('is-live');
       host.classList.add('is-glass');

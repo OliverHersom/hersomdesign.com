@@ -1,0 +1,324 @@
+---
+/**
+ * Footer — laid out after flowty.co: a contact card, plain link columns and a
+ * back-to-top button on one row, a thin bar, then the wordmark set huge and
+ * cut off by the bottom edge.
+ *
+ * Reveal: Osmo "Footer Parallax Effect". While the footer's top travels from
+ * the bottom of the screen to the top, its content slides up from 25% lower
+ * (it seems to come out from under the section above) and a dark veil lifts
+ * from 50% to nothing (scripts/footer.ts).
+ */
+import { url } from '@/lib/url';
+import Wordmark from '@/assets/icons/wordmark.svg';
+import ArrowRight from '@/assets/icons/arrow-right.svg';
+
+const columns = [
+  {
+    label: 'Sitemap',
+    links: [
+      { label: 'Home', href: url('/') },
+      { label: 'About', href: url('/about') },
+      { label: 'Webdesign', href: url('/web-design') },
+      { label: 'Contact', href: url('/contact') },
+    ],
+  },
+  {
+    label: 'Legal',
+    links: [
+      { label: 'Privacy', href: url('/privacy') },
+      { label: 'Imprint', href: url('/imprint') },
+    ],
+  },
+  {
+    label: 'Socials',
+    external: true,
+    links: [
+      { label: 'Dribbble', href: 'https://dribbble.com/hersom' },
+      { label: 'Instagram', href: 'https://www.instagram.com/hersomdesign/' },
+      { label: 'LinkedIn', href: 'https://www.linkedin.com/company/104356613' },
+    ],
+  },
+];
+
+const year = 2027; // as in Figma
+---
+
+<div data-footer-parallax class="footer-wrap">
+  <footer data-footer-parallax-inner class="ft">
+    <div class="ft_main">
+      <div class="ft_card">
+        <p class="ft_card-label">Get in touch</p>
+        <a class="ft_mail ft_line" href="mailto:oliver@hersomdesign.com">oliver@hersomdesign.com</a>
+        <a class="ft_phone ft_line" href="tel:+4917729300893">+49 177 29 30 893</a>
+      </div>
+
+      {
+        columns.map((col, i) => (
+          <nav class={`ft_col ft_col--${i + 1}`} aria-label={col.label}>
+            <ul class="ft_links">
+              {col.links.map((l) => (
+                <li>
+                  <a
+                    class="ft_link ft_line"
+                    href={l.href}
+                    {...(col.external ? { target: '_blank', rel: 'noopener' } : {})}
+                  >
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))
+      }
+
+      <button class="ft_top" type="button" data-footer-top aria-label="Back to top">
+        <ArrowRight class="ft_top-icon" aria-hidden="true" />
+      </button>
+    </div>
+
+    <div class="ft_bar">
+      <p>© {year} hersom design</p>
+      <p>All rights reserved</p>
+    </div>
+
+    <div class="ft_mark">
+      <Wordmark class="ft_wordmark" role="img" aria-label="hersom" />
+    </div>
+  </footer>
+  <div data-footer-parallax-dark class="footer-wrap__dark" aria-hidden="true"></div>
+</div>
+
+<script>
+  import { initFooterParallax, initBackToTop } from '@/scripts/footer';
+  initFooterParallax();
+  initBackToTop();
+</script>
+
+<style>
+  .footer-wrap {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .footer-wrap__dark {
+    position: absolute;
+    inset: 0;
+    background-color: var(--color-ink);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .ft {
+    position: relative;
+    display: flow-root;
+    padding: clamp(80px, 9vw, 140px) var(--page-margin) 0;
+  }
+
+  /* ---- main row: card | three link columns | back to top ---- */
+  .ft_main {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: var(--grid-gap, 20px);
+    align-items: start;
+  }
+
+  /* same glass-dark tile as the tech stack */
+  .ft_card {
+    grid-column: 1 / span 4;
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    padding: clamp(22px, 2.2vw, 32px);
+    border: 1px solid rgb(255 255 255 / 0.1);
+    border-radius: 28px;
+    background: rgb(0 0 0 / 0.35);
+  }
+
+  .ft_card-label {
+    margin-bottom: clamp(18px, 2vw, 30px);
+    font-size: var(--text-p-sm);
+    line-height: 1.3;
+    opacity: 0.4;
+  }
+
+  .ft_mail {
+    font-size: var(--text-h4);
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: var(--tracking);
+    overflow-wrap: anywhere;
+  }
+
+  .ft_phone {
+    font-size: var(--text-p-md);
+    line-height: 1.3;
+    opacity: 0.6;
+    transition: opacity 0.3s var(--ease-out);
+  }
+
+  .ft_phone:hover,
+  .ft_phone:focus-visible {
+    opacity: 1;
+  }
+
+  .ft_col--1 { grid-column: 6 / span 2; }
+  .ft_col--2 { grid-column: 8 / span 2; }
+  .ft_col--3 { grid-column: 10 / span 2; }
+
+  .ft_links {
+    display: grid;
+    justify-items: start;
+    gap: 0.75em;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-link-lg);
+    line-height: 1.2;
+  }
+
+  .ft_link {
+    opacity: 0.85;
+    transition: opacity 0.3s var(--ease-out);
+  }
+
+  .ft_link:hover,
+  .ft_link:focus-visible {
+    opacity: 1;
+  }
+
+  /* square back-to-top, right edge */
+  .ft_top {
+    grid-column: 12;
+    justify-self: end;
+    display: grid;
+    place-items: center;
+    width: 58px;
+    height: 58px;
+    padding: 0;
+    border: 1px solid rgb(255 255 255 / 0.1);
+    border-radius: 22px;
+    background: rgb(255 255 255 / 0.06);
+    color: inherit;
+    cursor: pointer;
+    overflow: hidden;
+    transition: background-color 0.4s var(--ease-out);
+  }
+
+  .ft_top:hover,
+  .ft_top:focus-visible {
+    background: rgb(255 255 255 / 0.14);
+  }
+
+  .ft_top-icon {
+    width: 20px;
+    height: 20px;
+    transform: rotate(-90deg);
+    transition: transform 0.6s cubic-bezier(0.625, 0.05, 0, 1);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ft_top:hover .ft_top-icon {
+      transform: rotate(-90deg) translateX(3px);
+    }
+  }
+
+  /* Osmo underline: draws in from the left, leaves to the right */
+  .ft_line {
+    position: relative;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .ft_line::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: -0.0625em;
+    width: 100%;
+    height: 1px;
+    background-color: currentColor;
+    transform: scaleX(0) rotate(0.001deg);
+    transform-origin: right;
+    transition: transform 0.735s cubic-bezier(0.625, 0.05, 0, 1);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ft_line:hover::before {
+      transform: scaleX(1) rotate(0.001deg);
+      transform-origin: left;
+    }
+  }
+
+  .ft_line:focus-visible::before {
+    transform: scaleX(1);
+  }
+
+  /* ---- bar: hairline fading in from the left, small print ---- */
+  .ft_bar {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    margin-top: clamp(100px, 11vw, 180px);
+    padding-top: 22px;
+    border-top: 1px solid transparent;
+    border-image: linear-gradient(90deg, transparent, var(--color-white-15) 12%) 1;
+    font-size: var(--text-xs);
+    line-height: 1.3;
+    opacity: 0.5;
+  }
+
+  /* ---- wordmark, cut off by the bottom edge ---- */
+  .ft_mark {
+    height: calc((100vw - 2 * var(--page-margin)) * 290 / 1360 * 0.78);
+    margin-top: clamp(48px, 6vw, 96px);
+    overflow: hidden;
+  }
+
+  .ft_wordmark {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1360 / 290;
+  }
+
+  @media (max-width: 960px) {
+    .ft_card {
+      grid-column: 1 / -1;
+      margin-bottom: 48px;
+    }
+
+    .ft_col--1 { grid-column: 1 / span 4; }
+    .ft_col--2 { grid-column: 5 / span 3; }
+    .ft_col--3 { grid-column: 8 / span 4; }
+    .ft_top { grid-column: 12; }
+  }
+
+  @media (max-width: 560px) {
+    .ft_main {
+      row-gap: 32px;
+    }
+
+    .ft_card {
+      margin-bottom: 0;
+    }
+
+    .ft_col--1 { grid-column: 1 / span 6; }
+    .ft_col--2 { grid-column: 7 / span 6; }
+    .ft_col--3 { grid-column: 1 / span 6; }
+    .ft_top { grid-column: 7 / span 6; align-self: end; }
+
+    .ft_bar {
+      flex-direction: column;
+      gap: 6px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ft_line::before,
+    .ft_top-icon {
+      transition: none;
+    }
+  }
+</style>

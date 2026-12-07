@@ -7,10 +7,13 @@ import Intro from '@/components/Intro.astro';
 import Projects from '@/components/Projects.astro';
 import Expertise from '@/components/Expertise.astro';
 import Services from '@/components/Services.astro';
+import TechStack from '@/components/TechStack.astro';
+import Cta from '@/components/Cta.astro';
 
 const UNICORN_PROJECT = 'uEla0mJrXc6pKRJgw4Tc';
 ---
 
+<!-- the footer comes from the layout (Base.astro) -->
 <Base>
   <SceneBackdrop projectId={UNICORN_PROJECT} />
 
@@ -22,19 +25,6 @@ const UNICORN_PROJECT = 'uEla0mJrXc6pKRJgw4Tc';
   <Expertise />
   <!-- the scene's gradient + glass logo come back behind Services -->
   <Services />
-
-  <!-- Placeholder until the real sections land -->
-  <section class="placeholder">
-    <p>Tech Stack · CTA · Footer …</p>
-  </section>
+  <TechStack />
+  <Cta />
 </Base>
-
-<style>
-  .placeholder {
-    display: grid;
-    place-items: end center;
-    min-height: 120vh;
-    padding-bottom: 10vh;
-    color: var(--color-white-25);
-  }
-</style>

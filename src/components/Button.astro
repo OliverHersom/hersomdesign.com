@@ -3,20 +3,28 @@
  * Figma component "Button" (86:77 / 86:79).
  * primary: white 1px border + chevron icon
  * ghost:   white/15 border, label only
+ * glint:   "Button Glint" (88:17): gradient fill, soft inner light, chevron
  */
 import Chevron from '@/assets/icons/chevron-small-right.svg';
+import glintFill from '@/assets/cta/button-glint.png';
 import type { HTMLAttributes } from 'astro/types';
 
 type Props = HTMLAttributes<'a'> & {
   href: string;
-  variant?: 'primary' | 'ghost';
+  variant?: 'primary' | 'ghost' | 'glint';
 };
 
-const { href, variant = 'primary', class: className, ...rest } = Astro.props;
-const hasIcon = variant === 'primary';
+const { href, variant = 'primary', class: className, style, ...rest } = Astro.props;
+const hasIcon = variant !== 'ghost';
+const glint = variant === 'glint' ? `--btn-glint:url(${glintFill.src});` : '';
 ---
 
-<a href={href} class:list={['btn', `btn--${variant}`, hasIcon && 'btn--icon', className]} {...rest}>
+<a
+  href={href}
+  class:list={['btn', `btn--${variant}`, hasIcon && 'btn--icon', className]}
+  style={glint + (style ?? '')}
+  {...rest}
+>
   <span class="btn_label"><slot /></span>
   {hasIcon && <Chevron class="btn_icon" aria-hidden="true" />}
 </a>
@@ -50,6 +58,12 @@ const hasIcon = variant === 'primary';
 
   .btn--ghost {
     --btn-border: var(--color-white-15);
+  }
+
+  .btn--glint {
+    --btn-border: rgb(255 255 255 / 0.14);
+    background: var(--btn-glint) center / cover no-repeat;
+    box-shadow: inset 0 -6px 8.8px rgb(255 255 255 / 0.45);
   }
 
   .btn--icon {

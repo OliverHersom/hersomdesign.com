@@ -1,0 +1,192 @@
+---
+/**
+ * CTA — Figma 213:33. A full screen with the card burst behind it: Dribbble
+ * shots fly in from the edges, roll over a ring and sink into its centre
+ * (scripts/burst.js, the "Hero animation with outward image spawn" scene).
+ * Figma's own background is a still of that scene; it stays as the poster
+ * until the scene runs, and for good without WebGL.
+ */
+import { Picture } from 'astro:assets';
+import { url } from '@/lib/url';
+import still from '@/assets/cta/burst-still.png';
+import Button from './Button.astro';
+
+// dribbble.com/hersom, cover stills at 800 × 600 (public/media/burst)
+const shots = [
+  '01-3d-showreel',
+  '02-21bitcoin-feature-explainer-render-buy-b',
+  '03-voltara-renewable-energy-brand-website',
+  '04-augmented-hero-vr-sales-marketing',
+  '05-hersom-design-website-redesign-relaunch',
+  '06-gold-cards-3d-animation',
+  '07-hersom-service-cards',
+  '08-jacando-hr-saas-web-design-design',
+  '09-jacando-saas-web-design',
+  '10-jacando-saas-brand-design',
+  '11-bento-baby-hersom-services-bento-grid',
+  '12-future-hmi-vehicle-charging',
+  '13-future-hmi-dashboard-startup',
+  '14-enigma-ai-server-optimization-landingpag',
+  '15-crystal-glass-gameboy',
+  '16-dynamis-group-reinventing-financial-insu',
+  '17-hersom-homepage',
+  '18-crystal-glass-3d-rocket',
+  '19-hersom-glass-3d-logo',
+  '20-snug-yourself',
+  '21-hersomdesign-2-0-website-interaction',
+  '22-snug-yourself-stress-relieve-app',
+  '23-snug-yourself-to-do-list-adjustment',
+  '24-snug-yourself-recognizing-stress-sources',
+  '25-crypto-wallet-onboarding',
+  '26-bitcoin-wallet-app',
+  '27-2020-recap-ui-ux-showcase',
+  '28-water-balancer-app',
+  '29-nike-app-3d-checkout',
+  '30-water-balancer-interaction',
+  '31-water-balancer-webstory',
+  '32-lonely-astronaut-coffee-e-commerce',
+  '33-coming-soon-website',
+  '34-neumorphism-to-do-list',
+  '35-echo-agency-interaction',
+  '36-echo-agency-loading-transition',
+  '37-travel-diary-app-web-overview-transition',
+  '38-lightweight-scroll-interaction',
+  '39-lightweight-hero-interaction',
+  '40-tavel-diary-app-milestone-detail',
+  '41-travel-diary-app',
+  '42-astronaut-landingpage',
+  '43-oceans-website-loading-transition',
+  '44-architects-website-interaction-transitio',
+  '45-emporers-mountain-website-parallax-inter',
+  '46-bubbles-warp-transition',
+  '47-aio-artificial-intelligence-ai',
+  '48-flash-flood-split-site',
+].map((s) => url(`/media/burst/${s}.webp`));
+---
+
+<section class="cta" id="contact-cta" aria-labelledby="cta-title" data-cta data-cta-shots={JSON.stringify(shots)}>
+  <div class="cta_bg" aria-hidden="true">
+    <Picture
+      src={still}
+      alt=""
+      formats={['avif', 'webp']}
+      widths={[960, 1600, 2400]}
+      sizes="100vw"
+      class="cta_still"
+      loading="lazy"
+      decoding="async"
+    />
+    <div class="cta_scene" data-cta-scene></div>
+  </div>
+
+  <div class="cta_content">
+    <h2 class="cta_title" id="cta-title" data-cta-reveal>
+      <span class="cta_line">Have a project in mind?</span>
+      <span class="cta_line cta_line--dim">Let’s see it through</span>
+    </h2>
+    <div class="cta_actions" data-cta-reveal>
+      <Button href={url('/contact')} variant="glint">Start your Project</Button>
+      <Button href={url('/contact#call')} variant="ghost">Book a 30-Minute Call</Button>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { initCta } from '@/scripts/cta';
+  document.querySelectorAll<HTMLElement>('[data-cta]').forEach(initCta);
+</script>
+
+<style>
+  .cta {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    min-height: 100svh;
+    padding: 128px var(--page-margin);
+    overflow: hidden;
+  }
+
+  /* ---- background: transparent; the page shows through around the cards ----
+     Figma's shading: the fade from the top is a mask, its 40% black is on the
+     cards only (burst dim 0.6, the poster's brightness). */
+  .cta_bg {
+    position: absolute;
+    inset: 0;
+    /* Figma fade at the top; a soft one at the bottom so the cards don't cut off at the footer */
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 32.654%, #000 82%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 32.654%, #000 82%, transparent 100%);
+  }
+
+  /* poster (Figma's still): until the scene runs, and for good without WebGL */
+  .cta_bg :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: brightness(0.6);
+    transition: opacity 0.8s var(--ease-out);
+  }
+
+  .cta_bg:has(:global(.is-live)) :global(img) {
+    opacity: 0;
+  }
+
+  .cta_scene {
+    position: absolute;
+    inset: 0;
+  }
+
+  .cta_scene :global(canvas) {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.8s var(--ease-out);
+  }
+
+  .cta_scene:global(.is-live) :global(canvas) {
+    opacity: 1;
+  }
+
+  /* ---- content ---- */
+  .cta_content {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 32px;
+    text-align: center;
+  }
+
+  /* Heading/H1 */
+  .cta_title {
+    display: grid;
+    font-size: var(--text-h1);
+    font-weight: 400;
+    line-height: var(--leading-h1);
+    letter-spacing: var(--tracking);
+  }
+
+  .cta_line:first-child {
+    margin-bottom: -0.14em; /* -10px @ 72px */
+  }
+
+  .cta_line--dim {
+    opacity: 0.3;
+  }
+
+  /* two equal buttons, 416px together */
+  .cta_actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    width: min(416px, 100%);
+  }
+
+  @media (max-width: 480px) {
+    .cta_actions {
+      grid-template-columns: 1fr;
+      width: min(280px, 100%);
+    }
+  }
+</style>

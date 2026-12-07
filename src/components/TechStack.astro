@@ -1,0 +1,216 @@
+---
+/**
+ * Tech Stack — Figma 213:32.
+ *
+ * A wall of 2 × 4 tiles (4 × 2 on phones) holding the tools we use. Every
+ * couple of seconds one tile turns over (after Annnimate's Logo Shuffle): the
+ * old mark drifts up and blurs away, the next arrives sharp from below. The
+ * wall never shows a mark twice, and the least shown marks come first.
+ *
+ * The tiles are panes of the same liquid glass as the project images: one
+ * WebGL canvas over the wall refracts the marks along each tile's rim, so a
+ * mark bends as it passes the edge (scripts/stack.ts, scripts/glass.ts).
+ * Without WebGL / with reduced motion the plain marks stay (and stay put).
+ */
+import webflow from '@/assets/stack/webflow.svg?url';
+import figma from '@/assets/stack/figma.svg?url';
+import claude from '@/assets/stack/claude.svg?url';
+import steam from '@/assets/stack/steam.svg?url';
+import ae from '@/assets/stack/ae.svg?url';
+import ps from '@/assets/stack/ps.svg?url';
+import sketch from '@/assets/stack/sketch.svg?url';
+import gpt from '@/assets/stack/gpt.svg?url';
+import miro from '@/assets/stack/miro.svg?url';
+import slack from '@/assets/stack/slack.svg?url';
+import cc from '@/assets/stack/cc.png';
+import cinema from '@/assets/stack/cinema.png';
+import redshift from '@/assets/stack/redshift.png';
+import midjourney from '@/assets/stack/midjourney.png';
+
+/** w / h: size at 1440 in px. The app icons sit padded in an 81px box (mark ~52px), so they show at 84px for a ~54px mark. */
+type StackLogo = { name: string; src: string; w: number; h: number };
+
+const icon = (name: string, src: string): StackLogo => ({ name, src, w: 84, h: 84 });
+
+// Figma's four first, then the rest of the toolkit from the live site
+const logos: StackLogo[] = [
+  { name: 'Webflow', src: webflow, w: 183, h: 30.669 },
+  { name: 'Figma', src: figma, w: 35.64, h: 54 },
+  { name: 'Claude', src: claude, w: 180.048, h: 38 },
+  { name: 'Steam', src: steam, w: 54, h: 54 },
+  icon('Adobe Photoshop', ps),
+  icon('Cinema 4D', cinema.src),
+  icon('Slack', slack),
+  icon('ChatGPT', gpt),
+  icon('Adobe After Effects', ae),
+  icon('Adobe Creative Cloud', cc.src),
+  icon('Redshift', redshift.src),
+  icon('Sketch', sketch),
+  icon('Miro', miro),
+  icon('Midjourney', midjourney.src),
+];
+
+const CELLS = 8;
+---
+
+<section
+  class="ts"
+  id="tech-stack"
+  aria-labelledby="ts-title"
+  data-stack
+  data-anm-logo-shuffle-direction="up"
+  data-anm-logo-shuffle-duration="1.3"
+  data-anm-logo-shuffle-blur="9"
+  data-anm-logo-shuffle-interval="1.6"
+  data-stack-pool={JSON.stringify(logos)}
+>
+  <div class="ts_head" data-stack-head>
+    <p class="ts_label">Tech-Stack</p>
+    <h2 class="ts_title" id="ts-title">
+      By carefully curating our tech stack, we deliver sustainable digital products built to endure.
+    </h2>
+  </div>
+
+  <hr class="ts_rule" data-stack-rule />
+
+  <!-- the marks change on their own; the full list is below for screen readers -->
+  <div class="ts_wall" data-stack-wall aria-hidden="true">
+    {
+      logos.slice(0, CELLS).map((l, i) => (
+        <div class="ts_tile" data-stack-tile>
+          <span class="ts_mark" data-stack-mark data-id={i} style={`--w:${l.w}`}>
+            <img src={l.src} alt="" width={l.w} height={l.h} decoding="async" />
+          </span>
+        </div>
+      ))
+    }
+  </div>
+
+  <ul class="sr-only" aria-label="Tools we work with">
+    {logos.map((l) => <li>{l.name}</li>)}
+  </ul>
+
+  <p class="ts_text" data-stack-text>
+    Specializing in branding, UI/UX, and Webflow development. We blend creative strategy with technical excellence to
+    build high-impact digital experiences that bridge the gap between user needs and business goals.
+  </p>
+</section>
+
+<script>
+  import { initStack } from '@/scripts/stack';
+  document.querySelectorAll<HTMLElement>('[data-stack]').forEach(initStack);
+</script>
+
+<style>
+  .ts {
+    --ts-gap-x: clamp(12px, 1.25vw, 18px);
+    --ts-gap-y: clamp(10px, 0.97vw, 14px);
+    padding: clamp(64px, 8.3vw, 120px) var(--page-margin);
+  }
+
+  /* ---- head ---- */
+  .ts_label {
+    font-size: var(--text-h4);
+    line-height: 1.12;
+    letter-spacing: var(--tracking);
+    opacity: 0.3;
+  }
+
+  /* Heading/H3, 824px @ 36px */
+  .ts_title {
+    max-width: 22.9em;
+    margin-top: clamp(8px, 0.9vw, 13px);
+    font-size: var(--text-h3);
+    font-weight: 400;
+    line-height: var(--leading-h3);
+    letter-spacing: var(--tracking);
+  }
+
+  .ts_rule {
+    margin: clamp(40px, 5.3vw, 76px) 0 clamp(32px, 3.8vw, 55px);
+    border: 0;
+    border-top: 1px solid rgb(255 255 255 / 0.3);
+    transform-origin: 0 50%;
+  }
+
+  /* ---- the wall ---- */
+  .ts_wall {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--ts-gap-y) var(--ts-gap-x);
+  }
+
+  /* 325 × 114 @ 1440 */
+  .ts_tile {
+    position: relative;
+    height: clamp(96px, 7.92vw, 114px);
+    border: 1px solid rgb(255 255 255 / 0.1);
+    border-radius: 28px;
+    background: rgb(0 0 0 / 0.35);
+    overflow: hidden;
+    container-type: size;
+  }
+
+  /* one mark fills its tile, centred; stack.ts adds the next one beside it */
+  .ts_wall :global(.ts_mark) {
+    --b: 0;
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    filter: blur(calc(var(--b) * 1px));
+    will-change: transform, filter, opacity;
+  }
+
+  /* Figma size at 1440; shrinks with the tile's height, never wider than
+     ~56% of it (the wordmarks' share in Figma) */
+  .ts_wall :global(.ts_mark img) {
+    display: block;
+    width: min(var(--w) * 1px, var(--w) * 100cqb / 112, 56cqi);
+    height: auto;
+  }
+
+  /* the glass canvas draws the marks itself */
+  .ts_wall :global(canvas) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  .ts_wall :global(canvas.is-live) {
+    opacity: 1;
+  }
+
+  .ts_wall:global(.is-glass) :global(.ts_mark) {
+    visibility: hidden;
+  }
+
+  /* ---- paragraph, from the third column (Paragraph/Medium) ---- */
+  .ts_text {
+    max-width: 24.3em; /* 437px @ 18px */
+    margin: clamp(28px, 3vw, 43px) 0 0 calc(50% + var(--ts-gap-x) / 2);
+    font-size: var(--text-p-md);
+    line-height: var(--leading-p-md);
+    letter-spacing: var(--tracking);
+  }
+
+  @media (max-width: 860px) {
+    .ts_text {
+      margin-left: 0;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .ts_wall {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ts_tile {
+      border-radius: 22px;
+    }
+  }
+</style>

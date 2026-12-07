@@ -12,8 +12,11 @@
  *  - optional: past [data-nav-hide-start] the bar hides on scroll down
  */
 import { gsap, ScrollTrigger } from './motion';
+import { placeNavGlass, supportsNavGlass } from './nav-glass';
 
 type Geo = {
+  pillW: number;
+  pillH: number;
   dx: number[];
   dy: number;
   clipX: number;
@@ -26,8 +29,8 @@ type Geo = {
 const HYSTERESIS = 24;
 const CONTENT_LAG = 0.04;
 const LIFT_SCALE = 0.82;
-const PILL_PAD_X = 22;
-const PILL_PAD_Y = 16;
+const PILL_PAD_X = 32;
+const PILL_PAD_Y = 22;
 const RM_FADE = 0.2;
 const RESIZE_DEBOUNCE = 150;
 
@@ -38,7 +41,10 @@ export function initFloatingNavbar(header: HTMLElement) {
   const end = header.querySelector<HTMLElement>('[data-nav-end]');
   const links = Array.from(header.querySelectorAll<HTMLElement>('[data-nav-link]'));
   const hideStart = document.querySelector<HTMLElement>('[data-nav-hide-start]');
+  const lens = header.querySelector<HTMLElement>('[data-nav-glass]');
+  const lensFilter = header.querySelector<SVGFilterElement>('[data-nav-glass-filter]');
   if (!bg || !nav || !logo || !end) return null;
+  const liquidOk = !!lens && !!lensFilter && supportsNavGlass();
 
   const items = [logo, ...links, end];
 
@@ -80,6 +86,8 @@ export function initFloatingNavbar(header: HTMLElement) {
     const shift = pillX + PILL_PAD_X - rowLeft;
 
     return {
+      pillW,
+      pillH,
       dx: items.map((el, i) => (isShown(el) ? docked[i].left + shift - rest[i] : 0)),
       dy: offset + pillH / 2 - barH / 2,
       clipX: pillX,
@@ -96,15 +104,26 @@ export function initFloatingNavbar(header: HTMLElement) {
   });
 
   function build() {
+    const liquid = liquidOk && !reducedMotion;
+    header.classList.toggle('has-liquid', liquid);
+    if (liquid) placeNavGlass(lens!, lensFilter!, geo.clipX, geo.clipTop, geo.pillW, geo.pillH);
+
     tl = gsap.timeline({ paused: true, defaults: { ease, force3D: true, immediateRender: false, easeReverse: true } as gsap.TweenVars });
     tl.fromTo(
       bg,
       { '--nav-ct': '0px', '--nav-cx': '0px', '--nav-cb': `${geo.restBottom}px`, '--nav-cr': '0px' },
       { '--nav-ct': `${geo.clipTop}px`, '--nav-cx': `${geo.clipX}px`, '--nav-cb': `${geo.clipBottom}px`, '--nav-cr': `${geo.radius}px`, duration },
       0,
-    )
-      .fromTo(bg, glass(0), { ...glass(1), duration }, 0)
-      .fromTo(logo, { x: 0 }, { x: geo.dx[0], duration }, CONTENT_LAG);
+    );
+    if (liquid) {
+      // the frosted bar closes in, then hands over to the lens once it is a pill
+      tl.fromTo(bg, glass(0), { ...glass(1), duration: duration * 0.5 }, 0)
+        .to(bg, { ...glass(0), duration: duration * 0.5 }, duration * 0.55)
+        .fromTo(lens!, { opacity: 0 }, { opacity: 1, duration: duration * 0.6 }, duration * 0.4);
+    } else {
+      tl.fromTo(bg, glass(0), { ...glass(1), duration }, 0);
+    }
+    tl.fromTo(logo, { x: 0 }, { x: geo.dx[0], duration }, CONTENT_LAG);
     if (links.length) {
       tl.fromTo(links, { x: 0 }, { x: (i: number) => geo.dx[1 + i], duration }, CONTENT_LAG);
     }
@@ -207,8 +226,8 @@ export function initFloatingNavbar(header: HTMLElement) {
       hideTrigger?.kill();
       tl?.kill();
       rmFade?.kill();
-      gsap.set([bg, nav, ...items], { clearProps: 'all' });
-      header.classList.remove('is-docked', 'is-hidden');
+      gsap.set([bg, nav, ...items, ...(lens ? [lens] : [])], { clearProps: 'all' });
+      header.classList.remove('is-docked', 'is-hidden', 'has-liquid');
     },
   };
 }

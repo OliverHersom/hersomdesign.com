@@ -2,6 +2,7 @@
 import '@/styles/global.css';
 import Navbar from '@/components/Navbar.astro';
 import Cursor from '@/components/Cursor.astro';
+import Footer from '@/components/Footer.astro';
 import { url } from '@/lib/url';
 import fontRegular from '@/assets/fonts/RaleGroteskBase-Regular.woff2?url';
 import fontMedium from '@/assets/fonts/RaleGroteskBase-Medium.woff2?url';
@@ -46,6 +47,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <main>
       <slot />
     </main>
+    <Footer />
     <Cursor />
 
     <script>

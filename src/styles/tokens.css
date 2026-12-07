@@ -75,7 +75,7 @@
   /* Aliases by role */
   --text-link-lg: var(--text-p-md); /* Link/Big 18 medium */
   --text-link-md: var(--text-p-sm); /* Link/Medium 16 medium */
-  --text-nav: var(--text-label);
+  --text-nav: var(--text-p-sm); /* 16 @ 1440 */
 
   /* Layout */
   /* Content column: at most 120rem (1920px at the default 16px). In rem, so
