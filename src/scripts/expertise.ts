@@ -41,19 +41,19 @@ const EX_GLASS = { bevel: 0.16, bevelMin: 99, bevelMax: 79, depth: 1.38, dispers
 type Anim = gsap.core.Animation;
 
 /**
- * Which looping render this browser can show with a transparent background.
+ * Which looping render this browser should play.
  * Every WebKit browser (Safari, and anything on iOS) draws VP9 alpha as black,
- * so it only gets the HEVC-alpha file; everyone else gets the webm.
+ * so it gets the HEVC-alpha file if there is one, else the H.264 mp4 (no
+ * alpha: rendered onto #0C0C0C). Everyone else gets the transparent webm, or
+ * the mp4 if they can't play VP9.
  */
 function videoSource(v: HTMLVideoElement): string | null {
   const ua = navigator.userAgent;
   const webkit = /iPhone|iPad|iPod/.test(ua) || (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg\//.test(ua));
-  if (webkit) {
-    const hevc = v.dataset.hevc;
-    return hevc && v.canPlayType('video/mp4; codecs="hvc1"') ? hevc : null;
-  }
-  const webm = v.dataset.webm;
-  return webm && v.canPlayType('video/webm; codecs="vp09.00.10.08"') ? webm : null;
+  const { webm, hevc, mp4 } = v.dataset;
+  const mp4Ok = mp4 && v.canPlayType('video/mp4; codecs="avc1.640028"') ? mp4 : null;
+  if (webkit) return hevc && v.canPlayType('video/mp4; codecs="hvc1"') ? hevc : mp4Ok;
+  return webm && v.canPlayType('video/webm; codecs="vp09.00.10.08"') ? webm : mp4Ok;
 }
 
 export function initExpertise(root: HTMLElement) {
