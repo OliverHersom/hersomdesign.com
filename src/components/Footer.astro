@@ -1,11 +1,21 @@
 ---
 /**
- * Footer — laid out after flowty.co: contact details and plain link columns
- * on one row, a thin bar, then the wordmark set huge and cut off by the
- * bottom edge (its letters rise in and smear: scripts/footer.ts).
+ * Footer — one full screen, laid out after trionn.com:
+ *   the CTA headline (it travels here from the CTA section on scroll) · two CTA links
+ *   a hairline across the full width
+ *   small print · contact · sitemap · legal · socials
+ *   the wordmark, huge, across the bottom (its letters rise in and smear)
+ * Motion and the clock: scripts/footer.ts.
  */
 import { url } from '@/lib/url';
+import { CTA_LINES } from '@/lib/cta';
 import Wordmark from '@/assets/icons/wordmark-letters.svg';
+import Chevron from '@/assets/icons/chevron-small-right.svg';
+
+const ctas = [
+  { label: 'Start your Project', href: url('/contact') },
+  { label: 'Book a 30-Minute Call', href: url('/contact#call') },
+];
 
 const columns = [
   {
@@ -40,16 +50,51 @@ const year = 2027; // as in Figma
 
 <div class="footer-wrap" data-footer-glow>
   <footer class="ft">
-    <div class="ft_main">
-      <div class="ft_card">
-        <p class="ft_card-label">Get in touch</p>
-        <a class="ft_mail ft_line" href="mailto:oliver@hersomdesign.com">oliver@hersomdesign.com</a>
-        <a class="ft_phone ft_line" href="tel:+4917729300893">+49 177 29 30 893</a>
+    <div class="ft_hero">
+      <h2 class="ft_title" data-footer-title>
+        {
+          CTA_LINES.map((l, i) => (
+            <span class:list={['ft_title-line', i > 0 && 'ft_title-line--dim']} data-footer-line>
+              <span class="ft_title-text">{l}</span>
+            </span>
+          ))
+        }
+      </h2>
+
+      <ul class="ft_ctas">
+        {
+          ctas.map((c) => (
+            <li>
+              <a class="ft_cta ft_line" href={c.href}>
+                <span>{c.label}</span>
+                <Chevron class="ft_cta-icon" aria-hidden="true" />
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+
+    <hr class="ft_rule" />
+
+    <div class="ft_info">
+      <div class="ft_copy">
+        <p>© {year} hersom design</p>
+        <p>All rights reserved</p>
+      </div>
+
+      <div class="ft_group ft_group--contact">
+        <p class="ft_label">Contact</p>
+        <ul class="ft_links">
+          <li><a class="ft_link ft_line" href="mailto:oliver@hersomdesign.com">oliver@hersomdesign.com</a></li>
+          <li><a class="ft_link ft_line" href="tel:+4917729300893">+49 177 29 30 893</a></li>
+        </ul>
       </div>
 
       {
         columns.map((col, i) => (
-          <nav class={`ft_col ft_col--${i + 1}`} aria-label={col.label}>
+          <nav class={`ft_group ft_group--${i + 1}`} aria-label={col.label}>
+            <p class="ft_label">{col.label}</p>
             <ul class="ft_links">
               {col.links.map((l) => (
                 <li>
@@ -68,11 +113,6 @@ const year = 2027; // as in Figma
       }
     </div>
 
-    <div class="ft_bar">
-      <p>© {year} hersom design</p>
-      <p>All rights reserved</p>
-    </div>
-
     <!-- letters rise in from the centre out, and smear under the pointer (scripts/footer.ts) -->
     <div class="ft_mark" data-footer-mark>
       <Wordmark class="ft_wordmark" role="img" aria-label="hersom" />
@@ -81,77 +121,157 @@ const year = 2027; // as in Figma
 </div>
 
 <script>
-  import { initWordmark } from '@/scripts/footer';
-  initWordmark();
+  import { initFooter } from '@/scripts/footer';
+  initFooter();
 </script>
 
 <style>
+  /* clip sideways only: the headline is drawn up in the CTA section above
+     before it travels down into place */
   .footer-wrap {
     position: relative;
-    overflow: hidden;
+    z-index: 1;
+    overflow-x: clip;
   }
 
   .ft {
     position: relative;
-    display: flow-root;
-    padding: clamp(80px, 9vw, 140px) var(--page-margin) 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100svh;
+    padding: calc(var(--nav-h) + clamp(24px, 3vw, 48px)) var(--page-margin) 0;
   }
 
-  /* ---- main row: contact | three link columns ---- */
-  .ft_main {
+  .ft_hero,
+  .ft_info {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
     column-gap: var(--grid-gap, 20px);
-    align-items: start;
   }
 
-  .ft_card {
-    grid-column: 1 / span 4;
+  /* ---- headline · CTA links ---- */
+  .ft_hero {
+    align-items: center;
+  }
+
+  /* same type as the CTA's, so it only has to move, never resize */
+  .ft_title {
+    grid-column: 1 / 9;
     display: grid;
     justify-items: start;
-    gap: 6px;
+    margin: 0;
+    font-size: var(--text-h1);
+    font-weight: 400;
+    line-height: var(--leading-h1);
+    letter-spacing: var(--tracking);
   }
 
-  .ft_card-label {
-    margin-bottom: clamp(18px, 2vw, 30px);
+  .ft_title-line {
+    position: relative;
+    z-index: 2;
+    display: block;
+    width: fit-content;
+  }
+
+  .ft_title-line:first-child {
+    margin-bottom: -0.14em; /* as in the CTA */
+  }
+
+  .ft_title-text {
+    display: block;
+  }
+
+  .ft_title-line--dim .ft_title-text {
+    opacity: 0.3;
+  }
+
+  .ft_ctas {
+    grid-column: 9 / 13;
+    display: grid;
+    gap: clamp(14px, 1.4vw, 20px);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* hairline under each link; the Osmo line draws over it on hover */
+  .ft_cta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 0.6em;
+    border-bottom: 1px solid var(--color-white-15);
+    font-size: var(--text-p-md);
+    line-height: 1.2;
+  }
+
+  .ft_cta.ft_line::before {
+    bottom: -1px;
+  }
+
+  .ft_cta-icon {
+    flex-shrink: 0;
+    width: 1.33em;
+    height: 1.33em;
+    transition: transform 0.45s var(--ease-out);
+  }
+
+  .ft_cta-icon :global(path) {
+    stroke: currentColor;
+  }
+
+  .ft_cta:hover .ft_cta-icon,
+  .ft_cta:focus-visible .ft_cta-icon {
+    transform: translateX(4px);
+  }
+
+  /* ---- slim line across the whole screen ---- */
+  .ft_rule {
+    height: 0;
+    margin: clamp(40px, 5vw, 72px) calc(-1 * var(--page-margin)) 0;
+    border: 0;
+    border-top: 1px solid var(--color-white-15);
+  }
+
+  /* ---- small print · contact · sitemap · legal · socials ---- */
+  .ft_info {
+    align-items: start;
+    row-gap: 32px;
+    margin-top: clamp(28px, 3vw, 44px);
     font-size: var(--text-p-sm);
     line-height: 1.3;
+  }
+
+  .ft_copy {
+    grid-column: 1 / 7;
+    display: grid;
+    gap: 4px;
     opacity: 0.4;
   }
 
-  .ft_mail {
-    font-size: var(--text-h4);
-    font-weight: 500;
-    line-height: 1.15;
-    letter-spacing: var(--tracking);
-    overflow-wrap: anywhere;
+  .ft_copy p {
+    margin: 0;
   }
 
-  .ft_phone {
-    font-size: var(--text-p-md);
-    line-height: 1.3;
-    opacity: 0.6;
-    transition: opacity 0.3s var(--ease-out);
-  }
+  .ft_group--contact { grid-column: 7 / 10; }
+  .ft_group--1 { grid-column: 10 / 11; }
+  .ft_group--2 { grid-column: 11 / 12; }
+  .ft_group--3 { grid-column: 12 / 13; }
 
-  .ft_phone:hover,
-  .ft_phone:focus-visible {
-    opacity: 1;
+  .ft_label {
+    margin: 0 0 14px;
+    opacity: 0.4;
   }
-
-  .ft_col--1 { grid-column: 6 / span 2; }
-  .ft_col--2 { grid-column: 8 / span 2; }
-  .ft_col--3 { grid-column: 10 / span 2; }
 
   .ft_links {
     display: grid;
     justify-items: start;
-    gap: 0.75em;
+    gap: 8px;
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: var(--text-link-lg);
-    line-height: 1.2;
   }
 
   .ft_link {
@@ -195,31 +315,17 @@ const year = 2027; // as in Figma
     transform: scaleX(1);
   }
 
-  /* ---- bar: hairline fading in from the left, small print ---- */
-  .ft_bar {
-    display: flex;
-    justify-content: space-between;
-    gap: 24px;
-    margin-top: clamp(100px, 11vw, 180px);
-    padding-top: 22px;
-    border-top: 1px solid transparent;
-    border-image: linear-gradient(90deg, transparent, var(--color-white-15) 12%) 1;
-    font-size: calc(var(--text-xs) + 2px); /* 14 @ 1440 */
-    line-height: 1.3;
-    opacity: 0.5;
-  }
-
-  /* ---- wordmark, cut off by the bottom edge ---- */
+  /* ---- wordmark across the bottom ---- */
   /* The box (and the smear canvas in it) bleeds to the screen edges and a
      little above the wordmark, so pushed letters aren't cut off by it; the
-     padding keeps the wordmark itself where it was. */
+     padding keeps the wordmark itself where it is. */
   .ft_mark {
     --mark-spill: clamp(24px, 4vw, 56px);
 
     box-sizing: border-box;
     position: relative;
     height: calc((100vw - 2 * var(--page-margin)) * 290 / 1360 * 0.78 + var(--mark-spill));
-    margin: calc(clamp(48px, 6vw, 96px) - var(--mark-spill)) calc(-1 * var(--page-margin)) 0;
+    margin: auto calc(-1 * var(--page-margin)) 0;
     padding: var(--mark-spill) var(--page-margin) 0;
     overflow: hidden;
   }
@@ -244,38 +350,36 @@ const year = 2027; // as in Figma
     aspect-ratio: 1360 / 290;
   }
 
-  @media (max-width: 960px) {
-    .ft_card {
-      grid-column: 1 / -1;
-      margin-bottom: 48px;
-    }
+  @media (max-width: 1100px) {
+    .ft_title { grid-column: 1 / 8; }
+    .ft_ctas { grid-column: 8 / 13; }
 
-    .ft_col--1 { grid-column: 1 / span 4; }
-    .ft_col--2 { grid-column: 5 / span 3; }
-    .ft_col--3 { grid-column: 8 / span 4; }
+    .ft_copy { grid-column: 1 / -1; order: 1; }
+    .ft_group--contact { grid-column: 1 / 5; }
+    .ft_group--1 { grid-column: 5 / 8; }
+    .ft_group--2 { grid-column: 8 / 10; }
+    .ft_group--3 { grid-column: 10 / 13; }
   }
 
-  @media (max-width: 560px) {
-    .ft_main {
-      row-gap: 32px;
+  @media (max-width: 760px) {
+    .ft_hero {
+      row-gap: 40px;
     }
 
-    .ft_card {
-      margin-bottom: 0;
+    .ft_title,
+    .ft_ctas {
+      grid-column: 1 / -1;
     }
 
-    .ft_col--1 { grid-column: 1 / span 6; }
-    .ft_col--2 { grid-column: 7 / span 6; }
-    .ft_col--3 { grid-column: 1 / span 6; }
-
-    .ft_bar {
-      flex-direction: column;
-      gap: 6px;
-    }
+    .ft_group--contact { grid-column: 1 / -1; }
+    .ft_group--1 { grid-column: 1 / 7; }
+    .ft_group--2 { grid-column: 7 / 13; }
+    .ft_group--3 { grid-column: 1 / 7; }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .ft_line::before {
+    .ft_line::before,
+    .ft_cta-icon {
       transition: none;
     }
   }

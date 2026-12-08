@@ -10,6 +10,7 @@ import { Picture } from 'astro:assets';
 import { url } from '@/lib/url';
 import still from '@/assets/cta/burst-still.png';
 import Button from './Button.astro';
+import { CTA_LINES } from '@/lib/cta';
 
 // dribbble.com/hersom, cover stills at 800 × 600 (public/media/burst)
 const shots = [
@@ -64,7 +65,7 @@ const shots = [
 ].map((s) => url(`/media/burst/${s}.webp`));
 ---
 
-<section class="cta" id="contact-cta" aria-labelledby="cta-title" data-cta data-cta-shots={JSON.stringify(shots)}>
+<section class="cta" id="contact-cta" aria-label="Start a project" data-cta data-cta-shots={JSON.stringify(shots)}>
   <div class="cta_bg" aria-hidden="true">
     <Picture
       src={still}
@@ -80,10 +81,12 @@ const shots = [
   </div>
 
   <div class="cta_content">
-    <h2 class="cta_title" id="cta-title" data-cta-reveal>
-      <span class="cta_line">Have a project in mind?</span>
-      <span class="cta_line cta_line--dim">Let’s see it through</span>
-    </h2>
+    <!-- Holds the headline's place. On wide screens it stays invisible and the
+         footer's headline is drawn here, then travels down into the footer on
+         scroll (scripts/footer.ts); the footer's copy is the real heading. -->
+    <p class="cta_title" data-cta-title-slot data-cta-reveal aria-hidden="true">
+      {CTA_LINES.map((l, i) => <span class:list={['cta_line', i > 0 && 'cta_line--dim']} data-cta-line>{l}</span>)}
+    </p>
     <div class="cta_actions" data-cta-reveal>
       <Button href={url('/contact')} variant="primary">Start your Project</Button>
       <Button href={url('/contact#call')} variant="secondary" icon={false}>Book a 30-Minute Call</Button>
@@ -161,10 +164,21 @@ const shots = [
   /* Heading/H1 */
   .cta_title {
     display: grid;
+    justify-items: center;
+    margin: 0;
     font-size: var(--text-h1);
     font-weight: 400;
     line-height: var(--leading-h1);
     letter-spacing: var(--tracking);
+  }
+
+  .cta_title:global(.is-traveling) {
+    visibility: hidden;
+  }
+
+  /* each line boxed to its text, so the footer can measure where to draw it */
+  .cta_line {
+    width: fit-content;
   }
 
   .cta_line:first-child {

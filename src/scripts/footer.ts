@@ -34,6 +34,101 @@ const RISE = {
   start: 'top 92%', // as the wordmark's box comes up into the screen
 };
 
+/** everything the footer runs: wordmark and the CTA headline's travel */
+export function initFooter() {
+  initWordmark();
+  initHeadlineTravel();
+}
+
+/* ---------- the CTA headline travels into the footer ---------- */
+
+/** layout position in the document; offset* ignore transforms, so the
+ *  animated state is never measured */
+function docRect(el: HTMLElement) {
+  let top = 0;
+  let left = 0;
+  let node: HTMLElement | null = el;
+  while (node) {
+    top += node.offsetTop;
+    left += node.offsetLeft;
+    node = node.offsetParent as HTMLElement | null;
+  }
+  return { top, left };
+}
+
+/**
+ * The footer's headline is the real one. On wide screens, while the CTA
+ * section is in view, each of its lines is shifted onto the CTA's invisible
+ * placeholder line, so it reads as the CTA's centred headline. From the CTA
+ * filling the screen to the footer filling it, the shift scrubs to zero and
+ * the headline glides into the footer's top left.
+ *
+ * Narrow screens and reduced motion: both headlines simply stay where they are.
+ */
+function initHeadlineTravel() {
+  const slot = document.querySelector<HTMLElement>('[data-cta-title-slot]');
+  const cta = slot?.closest<HTMLElement>('[data-cta]');
+  const footer = document.querySelector<HTMLElement>('[data-footer-glow]');
+  const lines = Array.from(document.querySelectorAll<HTMLElement>('[data-footer-line]'));
+  const slots = slot ? Array.from(slot.querySelectorAll<HTMLElement>('[data-cta-line]')) : [];
+  if (!slot || !cta || !footer || !lines.length || lines.length !== slots.length) return;
+
+  gsap.matchMedia().add('(min-width: 861px) and (prefers-reduced-motion: no-preference)', () => {
+    slot.classList.add('is-traveling');
+
+    let geo = { start: 0, end: 1, d: lines.map(() => ({ x: 0, y: 0 })) };
+    const measure = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      geo = {
+        // the CTA fills the screen -> the footer fills it
+        start: docRect(cta).top,
+        end: Math.min(docRect(footer).top, max),
+        d: lines.map((l, i) => {
+          const from = docRect(slots[i]);
+          const to = docRect(l);
+          return { x: from.left - to.left, y: from.top - to.top };
+        }),
+      };
+    };
+    measure();
+    ScrollTrigger.addEventListener('refreshInit', measure);
+
+    lines.forEach((line, i) => {
+      gsap.fromTo(
+        line,
+        { x: () => geo.d[i].x, y: () => geo.d[i].y },
+        {
+          x: 0,
+          y: 0,
+          ease: 'none',
+          scrollTrigger: {
+            start: () => geo.start,
+            end: () => Math.max(geo.start + 1, geo.end),
+            scrub: true,
+            invalidateOnRefresh: true,
+          },
+        },
+      );
+    });
+
+    // it rises in with the CTA, as the placeholder used to
+    const reveal = gsap.from(lines.map((l) => l.firstElementChild), {
+      y: 36,
+      opacity: 0,
+      duration: 1.2,
+      ease: 'hd.out',
+      stagger: 0.12,
+      scrollTrigger: { trigger: cta, start: 'top 60%', once: true },
+    });
+
+    return () => {
+      slot.classList.remove('is-traveling');
+      ScrollTrigger.removeEventListener('refreshInit', measure);
+      reveal.revert();
+    };
+  });
+}
+
 /**
  * The big footer wordmark (src/assets/icons/wordmark-letters.svg: one path
  * per letter, split from Figma's single path).
@@ -45,7 +140,7 @@ const RISE = {
  *    on screen and live positions, which the smear refracts; painted again
  *    whenever a letter moved or the wordmark changed size.
  */
-export function initWordmark() {
+function initWordmark() {
   const host = document.querySelector<HTMLElement>('[data-footer-mark]');
   const mark = host?.querySelector<SVGSVGElement>('svg');
   if (!host || !mark) return;
