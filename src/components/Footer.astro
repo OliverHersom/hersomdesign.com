@@ -1,13 +1,11 @@
 ---
 /**
- * Footer — laid out after flowty.co: a contact card, plain link columns and a
- * back-to-top button on one row, a thin bar, then the wordmark set huge and
- * cut off by the bottom edge.
+ * Footer — laid out after flowty.co: contact details and plain link columns
+ * on one row, a thin bar, then the wordmark set huge and cut off by the
+ * bottom edge (its letters rise in and smear: scripts/footer.ts).
  */
 import { url } from '@/lib/url';
-import Wordmark from '@/assets/icons/wordmark.svg';
-import wordmarkUrl from '@/assets/icons/wordmark.svg?url';
-import ArrowRight from '@/assets/icons/arrow-right.svg';
+import Wordmark from '@/assets/icons/wordmark-letters.svg';
 
 const columns = [
   {
@@ -68,10 +66,6 @@ const year = 2027; // as in Figma
           </nav>
         ))
       }
-
-      <button class="ft_top" type="button" data-footer-top aria-label="Back to top">
-        <ArrowRight class="ft_top-icon" aria-hidden="true" />
-      </button>
     </div>
 
     <div class="ft_bar">
@@ -79,17 +73,16 @@ const year = 2027; // as in Figma
       <p>All rights reserved</p>
     </div>
 
-    <!-- the wordmark smears under the pointer like the project images (scripts/footer.ts) -->
-    <div class="ft_mark" data-footer-mark={wordmarkUrl}>
+    <!-- letters rise in from the centre out, and smear under the pointer (scripts/footer.ts) -->
+    <div class="ft_mark" data-footer-mark>
       <Wordmark class="ft_wordmark" role="img" aria-label="hersom" />
     </div>
   </footer>
 </div>
 
 <script>
-  import { initBackToTop, initWordmarkSmear } from '@/scripts/footer';
-  initBackToTop();
-  initWordmarkSmear();
+  import { initWordmark } from '@/scripts/footer';
+  initWordmark();
 </script>
 
 <style>
@@ -104,7 +97,7 @@ const year = 2027; // as in Figma
     padding: clamp(80px, 9vw, 140px) var(--page-margin) 0;
   }
 
-  /* ---- main row: card | three link columns | back to top ---- */
+  /* ---- main row: contact | three link columns ---- */
   .ft_main {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -112,16 +105,11 @@ const year = 2027; // as in Figma
     align-items: start;
   }
 
-  /* same glass-dark tile as the tech stack */
   .ft_card {
     grid-column: 1 / span 4;
     display: grid;
     justify-items: start;
     gap: 6px;
-    padding: clamp(22px, 2.2vw, 32px);
-    border: 1px solid rgb(255 255 255 / 0.1);
-    border-radius: 28px;
-    background: rgb(0 0 0 / 0.35);
   }
 
   .ft_card-label {
@@ -176,42 +164,6 @@ const year = 2027; // as in Figma
     opacity: 1;
   }
 
-  /* square back-to-top, right edge */
-  .ft_top {
-    grid-column: 12;
-    justify-self: end;
-    display: grid;
-    place-items: center;
-    width: 58px;
-    height: 58px;
-    padding: 0;
-    border: 1px solid rgb(255 255 255 / 0.1);
-    border-radius: 22px;
-    background: rgb(255 255 255 / 0.06);
-    color: inherit;
-    cursor: pointer;
-    overflow: hidden;
-    transition: background-color 0.4s var(--ease-out);
-  }
-
-  .ft_top:hover,
-  .ft_top:focus-visible {
-    background: rgb(255 255 255 / 0.14);
-  }
-
-  .ft_top-icon {
-    width: 20px;
-    height: 20px;
-    transform: rotate(-90deg);
-    transition: transform 0.6s cubic-bezier(0.625, 0.05, 0, 1);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .ft_top:hover .ft_top-icon {
-      transform: rotate(-90deg) translateX(3px);
-    }
-  }
-
   /* Osmo underline: draws in from the left, leaves to the right */
   .ft_line {
     position: relative;
@@ -252,16 +204,23 @@ const year = 2027; // as in Figma
     padding-top: 22px;
     border-top: 1px solid transparent;
     border-image: linear-gradient(90deg, transparent, var(--color-white-15) 12%) 1;
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) + 2px); /* 14 @ 1440 */
     line-height: 1.3;
     opacity: 0.5;
   }
 
   /* ---- wordmark, cut off by the bottom edge ---- */
+  /* The box (and the smear canvas in it) bleeds to the screen edges and a
+     little above the wordmark, so pushed letters aren't cut off by it; the
+     padding keeps the wordmark itself where it was. */
   .ft_mark {
-    height: calc((100vw - 2 * var(--page-margin)) * 290 / 1360 * 0.78);
+    --mark-spill: clamp(24px, 4vw, 56px);
+
+    box-sizing: border-box;
     position: relative;
-    margin-top: clamp(48px, 6vw, 96px);
+    height: calc((100vw - 2 * var(--page-margin)) * 290 / 1360 * 0.78 + var(--mark-spill));
+    margin: calc(clamp(48px, 6vw, 96px) - var(--mark-spill)) calc(-1 * var(--page-margin)) 0;
+    padding: var(--mark-spill) var(--page-margin) 0;
     overflow: hidden;
   }
 
@@ -294,7 +253,6 @@ const year = 2027; // as in Figma
     .ft_col--1 { grid-column: 1 / span 4; }
     .ft_col--2 { grid-column: 5 / span 3; }
     .ft_col--3 { grid-column: 8 / span 4; }
-    .ft_top { grid-column: 12; }
   }
 
   @media (max-width: 560px) {
@@ -309,7 +267,6 @@ const year = 2027; // as in Figma
     .ft_col--1 { grid-column: 1 / span 6; }
     .ft_col--2 { grid-column: 7 / span 6; }
     .ft_col--3 { grid-column: 1 / span 6; }
-    .ft_top { grid-column: 7 / span 6; align-self: end; }
 
     .ft_bar {
       flex-direction: column;
@@ -318,8 +275,7 @@ const year = 2027; // as in Figma
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .ft_line::before,
-    .ft_top-icon {
+    .ft_line::before {
       transition: none;
     }
   }

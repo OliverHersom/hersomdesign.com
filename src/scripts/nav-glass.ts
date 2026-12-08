@@ -34,9 +34,10 @@ const sdRound = (px: number, py: number, bx: number, by: number, r: number) => {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 };
 
+export type GlassParams = typeof NAV_GLASS;
+
 /** displacement map for a w × h pill (css px): R/G = 0.5 ± pull along x/y */
-function buildMap(w: number, h: number, band: number) {
-  const P = NAV_GLASS;
+function buildMap(w: number, h: number, band: number, P: GlassParams) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -75,15 +76,38 @@ function buildMap(w: number, h: number, band: number) {
 
 /** fit the filter and its layer to the docked pill */
 export function placeNavGlass(layer: HTMLElement, filter: SVGFilterElement, x: number, y: number, w: number, h: number) {
-  const P = NAV_GLASS;
   const W = Math.max(2, Math.round(w));
   const H = Math.max(2, Math.round(h));
   Object.assign(layer.style, { left: `${x}px`, top: `${y}px`, width: `${W}px`, height: `${H}px` });
+  fitGlassFilter(filter, W, H, NAV_GLASS);
+}
 
+/** the lens filter markup the nav and the buttons share; scales are set by fitGlassFilter */
+export function glassFilterMarkup(id: string) {
+  const ch = (c: string) =>
+    `<feDisplacementMap data-ch="${c}" in="soft" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G" result="d${c}"/>`;
+  const keep = (m: string, c: string) => `<feColorMatrix in="d${c}" type="matrix" values="${m}" result="${c}"/>`;
+  return (
+    `<filter id="${id}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">` +
+    `<feGaussianBlur in="SourceGraphic" stdDeviation="1" result="soft"/>` +
+    `<feImage x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="map"/>` +
+    ch('r') + ch('g') + ch('b') +
+    keep('1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0', 'r') +
+    keep('0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', 'g') +
+    keep('0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0', 'b') +
+    `<feBlend in="r" in2="g" mode="screen" result="rg"/>` +
+    `<feBlend in="rg" in2="b" mode="screen" result="rgb"/>` +
+    `<feColorMatrix in="rgb" type="saturate" values="1.3"/>` +
+    `</filter>`
+  );
+}
+
+/** size a lens filter's displacement map and strengths to a W × H pill */
+export function fitGlassFilter(filter: SVGFilterElement, W: number, H: number, P: GlassParams) {
   const band = Math.min(P.bevelMax, Math.max(P.bevelMin, H * P.bevel), H / 2);
   const depth = band * P.depth;
   const map = filter.querySelector('feImage')!;
-  map.setAttribute('href', buildMap(W, H, band));
+  map.setAttribute('href', buildMap(W, H, band, P));
   map.setAttribute('width', String(W));
   map.setAttribute('height', String(H));
   filter.querySelector('feGaussianBlur')?.setAttribute('stdDeviation', String(P.blur));

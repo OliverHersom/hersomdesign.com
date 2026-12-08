@@ -1,0 +1,115 @@
+/**
+ * Primary buttons: a Unicorn Studio scene animates inside each one
+ * (project 1NoOBFdsiTDncLSkGI0P), and runs faster on hover.
+ *
+ * - Scenes are added with addScene once the runtime is on the page and the
+ *   button nears the viewport, so they never compete with first paint. They
+ *   can start before the backdrop, so scene-backdrop.ts finds its scene by
+ *   element, not by its place in UnicornStudio.scenes.
+ * - Hover tweens a multiplier on every animating layer's speed; the runtime
+ *   reads `speed` each frame, so the change is smooth.
+ * - Reduced motion and Save-Data keep the static glint poster.
+ */
+import { gsap, prefersReducedMotion } from './motion';
+import { url } from '@/lib/url';
+
+const PROJECT_ID = '1NoOBFdsiTDncLSkGI0P';
+const RUNTIME = url('/vendor/unicornStudio-2.6.1.umd.js');
+
+/** speed multiplier while hovered */
+const HOVER_SPEED = 2.4;
+
+type Layer = { speed: number; animating?: boolean };
+type Scene = { layers: Layer[]; destroy?: () => void };
+type Runtime = {
+  addScene: (opts: Record<string, unknown>) => Promise<Scene>;
+};
+
+let booted = false;
+let uid = 0;
+
+function runtime(): Promise<Runtime> {
+  const ready = () => (window as unknown as { UnicornStudio?: Runtime }).UnicornStudio;
+  const now = ready();
+  if (now) return Promise.resolve(now);
+
+  return new Promise((resolve, reject) => {
+    // the backdrop's loader may already be fetching it
+    let tag = document.querySelector<HTMLScriptElement>(`script[src="${RUNTIME}"]`);
+    if (!tag) {
+      tag = document.createElement('script');
+      tag.src = RUNTIME;
+      tag.async = true;
+      document.head.appendChild(tag);
+    }
+    tag.addEventListener('load', () => resolve(ready()!), { once: true });
+    tag.addEventListener('error', reject, { once: true });
+  });
+}
+
+function speedControl(btn: HTMLElement, scene: Scene) {
+  const layers = scene.layers.filter((l) => l.animating);
+  const base = layers.map((l) => l.speed);
+  const state = { m: 1 };
+  const apply = () => layers.forEach((l, i) => (l.speed = base[i] * state.m));
+  const to = (m: number) =>
+    gsap.to(state, { m, duration: 0.7, ease: 'power2.out', overwrite: true, onUpdate: apply });
+
+  btn.addEventListener('pointerenter', () => to(HOVER_SPEED));
+  btn.addEventListener('pointerleave', () => to(1));
+  btn.addEventListener('focus', () => to(HOVER_SPEED));
+  btn.addEventListener('blur', () => to(1));
+}
+
+async function mount(btn: HTMLElement) {
+  const host = btn.querySelector<HTMLElement>('[data-btn-scene-mount]');
+  if (!host) return;
+  host.id ||= `btn-scene-${++uid}`;
+
+  try {
+    const us = await runtime();
+    const scene = await us.addScene({
+      elementId: host.id,
+      projectId: PROJECT_ID,
+      production: true,
+      dpi: Math.min(window.devicePixelRatio || 1, 2),
+      scale: 1,
+      fps: 60,
+      lazyLoad: false,
+    });
+    host.classList.add('is-ready');
+    speedControl(btn, scene);
+  } catch (err) {
+    console.warn('[button] scene failed to load', err);
+  }
+}
+
+export function initButtonScenes() {
+  if (booted) return;
+  booted = true;
+
+  const buttons = [...document.querySelectorAll<HTMLElement>('[data-btn-scene]')];
+  if (!buttons.length) return;
+
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  if (prefersReducedMotion() || saveData) return;
+
+  const start = () => {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          io.unobserve(e.target);
+          mount(e.target as HTMLElement);
+        }
+      },
+      { rootMargin: '200px 0px' },
+    );
+    buttons.forEach((b) => io.observe(b));
+  };
+
+  // after load, on idle, like the backdrop scene
+  const idle = window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 200));
+  if (document.readyState === 'complete') idle(start, { timeout: 1500 } as never);
+  else window.addEventListener('load', () => idle(start, { timeout: 1500 } as never), { once: true });
+}

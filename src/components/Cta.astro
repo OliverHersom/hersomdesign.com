@@ -85,8 +85,8 @@ const shots = [
       <span class="cta_line cta_line--dim">Let’s see it through</span>
     </h2>
     <div class="cta_actions" data-cta-reveal>
-      <Button href={url('/contact')} variant="glint">Start your Project</Button>
-      <Button href={url('/contact#call')} variant="ghost">Book a 30-Minute Call</Button>
+      <Button href={url('/contact')} variant="primary">Start your Project</Button>
+      <Button href={url('/contact#call')} variant="secondary" icon={false}>Book a 30-Minute Call</Button>
     </div>
   </div>
 </section>
@@ -176,16 +176,18 @@ const shots = [
   }
 
   /* two equal buttons, 416px together */
+  /* buttons size to their label, so their side padding is never squeezed */
   .cta_actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 12px;
-    width: min(416px, 100%);
   }
 
   @media (max-width: 480px) {
     .cta_actions {
-      grid-template-columns: 1fr;
+      flex-direction: column;
+      align-items: stretch;
       width: min(280px, 100%);
     }
   }

@@ -51,12 +51,16 @@ const { projectId, dpi = 1.5, fps = 60, class: className } = Astro.props;
   function loadRuntime(): Promise<void> {
     if (window.UnicornStudio) return Promise.resolve();
     return new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = RUNTIME;
-      s.async = true;
-      s.onload = () => resolve();
-      s.onerror = reject;
-      document.head.appendChild(s);
+      // the button scenes may already be fetching it (scripts/button-scene.ts)
+      let s = document.querySelector<HTMLScriptElement>(`script[src="${RUNTIME}"]`);
+      if (!s) {
+        s = document.createElement('script');
+        s.src = RUNTIME;
+        s.async = true;
+        document.head.appendChild(s);
+      }
+      s.addEventListener('load', () => resolve(), { once: true });
+      s.addEventListener('error', reject, { once: true });
     });
   }
 

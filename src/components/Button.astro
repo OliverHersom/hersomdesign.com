@@ -1,9 +1,12 @@
 ---
 /**
- * Figma component "Button" (86:77 / 86:79).
- * primary: white 1px border + chevron icon
- * ghost:   white/15 border, label only
- * glint:   "Button Glint" (88:17): gradient fill, soft inner light, chevron
+ * Button — two variants.
+ * primary:   the gradient-filled button. A Unicorn Studio scene
+ *            animates inside it and speeds up on hover
+ *            (scripts/button-scene.ts). The Figma glint fill is the poster
+ *            underneath until the scene fades in, and stays for reduced motion.
+ * secondary: outline; a white fill wipes up on hover.
+ * Both carry the nav's liquid-glass lens at the rim (scripts/button-glass.ts).
  */
 import Chevron from '@/assets/icons/chevron-small-right.svg';
 import glintFill from '@/assets/cta/button-glint.png';
@@ -11,36 +14,50 @@ import type { HTMLAttributes } from 'astro/types';
 
 type Props = HTMLAttributes<'a'> & {
   href: string;
-  variant?: 'primary' | 'ghost' | 'glint';
+  variant?: 'primary' | 'secondary';
+  /** chevron after the label; on by default */
+  icon?: boolean;
 };
 
-const { href, variant = 'primary', class: className, style, ...rest } = Astro.props;
-const hasIcon = variant !== 'ghost';
-const glint = variant === 'glint' ? `--btn-glint:url(${glintFill.src});` : '';
+const { href, variant = 'primary', icon = true, class: className, style, ...rest } = Astro.props;
+const primary = variant === 'primary';
+const poster = primary ? `--btn-poster:url(${glintFill.src});` : '';
 ---
 
 <a
   href={href}
-  class:list={['btn', `btn--${variant}`, hasIcon && 'btn--icon', className]}
-  style={glint + (style ?? '')}
+  class:list={['btn', `btn--${variant}`, icon && 'btn--icon', className]}
+  style={poster + (style ?? '')}
+  data-btn-scene={primary ? '' : undefined}
   {...rest}
 >
+  {primary && <span class="btn_scene" data-btn-scene-mount aria-hidden="true"></span>}
+  <span class="btn_glass" data-btn-glass aria-hidden="true"></span>
   <span class="btn_label"><slot /></span>
-  {hasIcon && <Chevron class="btn_icon" aria-hidden="true" />}
+  {icon && <Chevron class="btn_icon" aria-hidden="true" />}
 </a>
 
+<script>
+  import { initButtonScenes } from '@/scripts/button-scene';
+  import { initButtonGlass } from '@/scripts/button-glass';
+  initButtonScenes();
+  initButtonGlass();
+</script>
+
 <style>
+  /* Every size is in em of the label (16px at 1440), so the button keeps
+     its exact proportions as the fluid type scales with the viewport. */
   .btn {
     position: relative;
     isolation: isolate;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    height: 44px;
-    padding: 0 24px;
+    gap: 0.25em; /* 4 */
+    height: 3.125em; /* 50 */
+    padding: 0 1.5em; /* 24 */
     border: 1px solid var(--btn-border);
-    border-radius: var(--radius-pill);
+    border-radius: 999px;
     overflow: hidden;
     font-size: var(--text-p-sm);
     line-height: 1;
@@ -49,29 +66,78 @@ const glint = variant === 'glint' ? `--btn-glint:url(${glintFill.src});` : '';
     color: var(--color-white);
     transition:
       color 0.45s var(--ease-out),
-      border-color 0.45s var(--ease-out);
-  }
-
-  .btn--primary {
-    --btn-border: var(--color-white);
-  }
-
-  .btn--ghost {
-    --btn-border: var(--color-white-15);
-  }
-
-  .btn--glint {
-    --btn-border: rgb(255 255 255 / 0.14);
-    background: var(--btn-glint) center / cover no-repeat;
-    box-shadow: inset 0 -6px 8.8px rgb(255 255 255 / 0.45);
+      border-color 0.45s var(--ease-out),
+      box-shadow 0.45s var(--ease-out);
   }
 
   .btn--icon {
-    padding-right: 10px;
+    padding-right: 0.9375em; /* 15 */
   }
 
-  /* Fill wipes up from the bottom on hover */
-  .btn::before {
+  /* Layers inside the button, back to front:
+     scene (-3) → glass lens (-2) → hover fill / bottom glow (-1) → label */
+  .btn_glass {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    border-radius: inherit;
+    pointer-events: none;
+    /* light on the lip, like the nav pill */
+    box-shadow: inset 1px 1px 0 rgb(255 255 255 / 0.32);
+  }
+
+  .btn_glass:global(.is-liquid) {
+    backdrop-filter: var(--btn-glass);
+  }
+
+  /* ---- primary: Unicorn scene over the glint poster ---- */
+  .btn--primary {
+    --btn-border: rgb(255 255 255 / 0.14);
+    background: var(--btn-poster) center / cover no-repeat;
+  }
+
+  .btn_scene {
+    position: absolute;
+    inset: 0;
+    z-index: -3;
+    border-radius: inherit;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.8s var(--ease-out);
+  }
+
+  .btn_scene:global(.is-ready) {
+    opacity: 1;
+  }
+
+  /* the soft light along the bottom edge sits above the scene */
+  .btn--primary::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    box-shadow: inset 0 -0.375em 0.55em rgb(255 255 255 / 0.45); /* 6 / 8.8 */
+    pointer-events: none;
+    transition: box-shadow 0.45s var(--ease-out);
+  }
+
+  .btn--primary:hover,
+  .btn--primary:focus-visible {
+    --btn-border: rgb(255 255 255 / 0.3);
+  }
+
+  .btn--primary:hover::after,
+  .btn--primary:focus-visible::after {
+    box-shadow: inset 0 -0.5em 0.875em rgb(255 255 255 / 0.55); /* 8 / 14 */
+  }
+
+  /* ---- secondary: outline, fill wipes up on hover ---- */
+  .btn--secondary {
+    --btn-border: var(--color-white-25);
+  }
+
+  .btn--secondary::before {
     content: '';
     position: absolute;
     inset: 0;
@@ -82,14 +148,14 @@ const glint = variant === 'glint' ? `--btn-glint:url(${glintFill.src});` : '';
     transition: transform 0.5s var(--ease-out);
   }
 
-  .btn:hover,
-  .btn:focus-visible {
+  .btn--secondary:hover,
+  .btn--secondary:focus-visible {
     color: var(--color-ink);
-    border-color: var(--color-white);
+    --btn-border: var(--color-white);
   }
 
-  .btn:hover::before,
-  .btn:focus-visible::before {
+  .btn--secondary:hover::before,
+  .btn--secondary:focus-visible::before {
     transform: translateY(0);
   }
 
@@ -99,6 +165,8 @@ const glint = variant === 'glint' ? `--btn-glint:url(${glintFill.src});` : '';
 
   .btn_icon {
     flex-shrink: 0;
+    width: 1.5em; /* 24 */
+    height: 1.5em;
     transition: transform 0.45s var(--ease-out);
   }
 
@@ -107,12 +175,13 @@ const glint = variant === 'glint' ? `--btn-glint:url(${glintFill.src});` : '';
   }
 
   .btn:hover .btn_icon {
-    transform: translateX(3px);
+    transform: translateX(0.1875em); /* 3 */
   }
 
   @media (prefers-reduced-motion: reduce) {
     .btn,
     .btn::before,
+    .btn::after,
     .btn_icon {
       transition-duration: 0.01ms;
     }

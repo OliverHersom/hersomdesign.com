@@ -49,6 +49,7 @@ export const SMEAR = {
   aberration: 0.15, // width of the RGB fan, uv
   velLerp: 0.5, // pointer velocity smoothing
   velIdle: 0.85, // velocity kept per frame when the pointer stops
+  trail: false as boolean, // stamp fast moves along their path (see the flow pass)
 };
 
 const VERT = `#version 300 es
@@ -498,6 +499,8 @@ export function createGlass(opts: GlassOptions) {
     if (readShape()) dirty = true;
 
     let stirring = false;
+    // where the pointer was last frame: a trail is stamped from there to here
+    const from = { x: fresh ? mouse.x : last.x, y: fresh ? mouse.y : last.y };
     if (smearOn) {
       // pointer velocity (uv per 60fps frame), smoothed; coasts out when it stops
       const dx = fresh ? 0 : (mouse.x - last.x) / k;
@@ -524,23 +527,31 @@ export function createGlass(opts: GlassOptions) {
     }
     if (!stirring && !dirty) return; // nothing changed, keep the last frame
 
-    // flow pass: A → B
+    // flow pass: A → B. With `trail`, a fast move is stamped in steps along
+    // the pointer's path since the last frame (one push split between them),
+    // so it leaves a continuous wake instead of a row of separate dents.
     if (stirring) {
       flowClear = false;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, flowB.fbo);
+      const aspect = canvas.width / canvas.height;
+      const span = Math.hypot((mouse.x - from.x) * aspect, mouse.y - from.y);
+      const steps = S.trail ? Math.min(12, Math.max(1, Math.ceil(span / (S.radius * 0.2)))) : 1;
       gl.viewport(0, 0, flowW, flowH);
       gl.useProgram(flowProg.prog);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, flowA.tex);
       gl.uniform1i(flowProg.loc('uPrev'), 0);
-      gl.uniform2f(flowProg.loc('uMouse'), mouse.x, mouse.y);
-      gl.uniform2f(flowProg.loc('uVel'), vel.x * S.force, vel.y * S.force);
-      gl.uniform1f(flowProg.loc('uAspect'), canvas.width / canvas.height);
-      gl.uniform1f(flowProg.loc('uDecay'), decay);
+      gl.uniform2f(flowProg.loc('uVel'), (vel.x * S.force) / steps, (vel.y * S.force) / steps);
+      gl.uniform1f(flowProg.loc('uAspect'), aspect);
       gl.uniform1f(flowProg.loc('uRadius'), S.radius);
       gl.uniform1f(flowProg.loc('uCap'), S.falloffCap);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      [flowA, flowB] = [flowB, flowA];
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, flowB.fbo);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, flowA.tex);
+        gl.uniform2f(flowProg.loc('uMouse'), from.x + (mouse.x - from.x) * t, from.y + (mouse.y - from.y) * t);
+        gl.uniform1f(flowProg.loc('uDecay'), i === 1 ? decay : 1); // relax once per frame
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        [flowA, flowB] = [flowB, flowA];
+      }
     }
 
     // draw pass

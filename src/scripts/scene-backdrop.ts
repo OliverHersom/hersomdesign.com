@@ -24,6 +24,7 @@ type Layer = {
 };
 
 type UnicornScene = {
+  element?: HTMLElement;
   layers: Layer[];
   getLayer: (id: string) => Layer | null;
   setProp: (layer: string, prop: string, value: number) => UnicornScene;
@@ -227,7 +228,10 @@ function boot(scene: UnicornScene) {
 window.addEventListener(
   'unicorn:ready',
   (e) => {
-    const scene = (e as CustomEvent<UnicornScene[]>).detail?.[0];
+    // The button scenes (scripts/button-scene.ts) share the runtime and can
+    // start first, so pick the backdrop by its element, never by order.
+    const scenes = (e as CustomEvent<UnicornScene[]>).detail ?? [];
+    const scene = scenes.find((s) => s.element?.closest('[data-unicorn-wrap]'));
     if (scene) boot(scene);
   },
   { once: true },
