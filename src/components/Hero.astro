@@ -99,7 +99,7 @@ import Button from './Button.astro';
 
   .hero_content {
     display: grid;
-    gap: 23px;
+    gap: 34px;
     margin-top: 14vh; /* headline top lands at ~328px @ 1440x900 */
   }
 
@@ -115,7 +115,7 @@ import Button from './Button.astro';
     max-width: 18.6em; /* 1342px @ 72px */
     font-size: var(--text-h1);
     font-weight: 400;
-    line-height: var(--leading-h1);
+    line-height: 1.04; /* a touch tighter than --leading-h1 (1.1) */
     letter-spacing: var(--tracking);
   }
 
@@ -161,12 +161,14 @@ import Button from './Button.astro';
     gap: 14px;
   }
 
+  /* The small player's size and corner; showreel.ts scrubs both up to the
+     big frame (its --reel-radius) on scroll. */
   .hero_reel {
     position: absolute;
     right: var(--page-margin);
     bottom: var(--page-gutter);
-    width: 294px;
-    aspect-ratio: 294 / 221;
+    width: 441px; /* 1.5 × the Figma 294 */
+    aspect-ratio: 16 / 9; /* same slim format as the big frame */
     border-radius: var(--radius-media);
     visibility: hidden;
   }
@@ -174,7 +176,7 @@ import Button from './Button.astro';
   @media (max-width: 860px) {
     .hero {
       align-content: end;
-      padding-bottom: calc(var(--page-gutter) + 190px);
+      padding-bottom: calc(var(--page-gutter) + 209px); /* small player (169 tall) + 40 */
     }
 
     .hero_content {
@@ -182,7 +184,7 @@ import Button from './Button.astro';
     }
 
     .hero_reel {
-      width: 200px;
+      width: 300px;
       border-radius: 22px;
     }
   }

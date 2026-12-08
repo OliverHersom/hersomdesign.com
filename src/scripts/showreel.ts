@@ -5,8 +5,9 @@
  * The video lives once, in the big frame. Its "small" state is a transform
  * that maps the frame onto the hero's [data-reel-anchor]: a uniform scale
  * (cover-fit to the anchor) plus a clip-path inset that crops the extra width
- * or height, and a radius divided by the scale so corners read 32px on
- * screen. All geometry comes from offset* values, which ignore transforms,
+ * or height, and a radius divided by the scale so corners read as the
+ * anchor's border-radius on screen; scrolling morphs that into the big
+ * frame's --reel-radius. All geometry comes from offset* values, which ignore transforms,
  * so ScrollTrigger refreshes never measure the animated state.
  */
 import { gsap, ScrollTrigger, getLenis, prefersReducedMotion } from './motion';

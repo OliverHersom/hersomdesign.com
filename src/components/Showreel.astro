@@ -60,9 +60,10 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
     --reel-radius: 50px;
 
     position: relative;
-    /* full width, but never taller than the viewport so it can sit centred */
-    width: min(100%, (100svh - 47px) * 1360 / 853); /* 1360 x 853 in a 1440 x 900 viewport */
-    aspect-ratio: 1360 / 853;
+    /* full width, but never taller than the viewport so it can sit centred;
+       16:9 (1360 x 765 @ 1440), slimmer than the Figma 1360 x 853 */
+    width: min(100%, (100svh - 47px) * 16 / 9);
+    aspect-ratio: 16 / 9;
     margin-inline: auto;
     transform-origin: 50% 50%;
     clip-path: inset(0 0 0 0 round var(--reel-radius));
