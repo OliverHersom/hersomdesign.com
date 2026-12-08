@@ -4,6 +4,15 @@
  * Type sizes are fluid (see "Fluid type scale" below); Figma values at 1440px.
  */
 
+/* Light: only the Services list's off-centre rows use it */
+@font-face {
+  font-family: 'Rale Grotesk Base';
+  src: url('../assets/fonts/RaleGroteskBase-Light.ttf') format('truetype');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
 @font-face {
   font-family: 'Rale Grotesk Base';
   src: url('../assets/fonts/RaleGroteskBase-Regular.woff2') format('woff2');

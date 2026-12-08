@@ -26,6 +26,12 @@ const SLIDE_EASE = 'hd.inOut';
 const SLIDE_AT = 0.45;
 // Label appears once the line has cleared most of the gap.
 const LABEL_AT = 0.5;
+// The "Mission" label's resting opacity (matches .intro_label in Intro.astro).
+const LABEL_OPACITY = 0.4;
+// Parallax: the section drifts from this far below its place to this far
+// above it while it crosses the screen, so it runs a little faster than the
+// scroll and floats over the fixed canvas behind it.
+const PARALLAX_VH = 8;
 
 export function initIntro(root: HTMLElement) {
   const head = root.querySelector<HTMLElement>('.intro_head');
@@ -92,11 +98,11 @@ export function initIntro(root: HTMLElement) {
       tl.fromTo(lines[0], { x: -indent }, { x: 0, duration: slideDuration, ease: SLIDE_EASE }, SLIDE_AT).fromTo(
         label,
         { autoAlpha: 0, x: -12 },
-        { autoAlpha: 1, x: 0, duration: slideDuration * 0.8, ease: 'hd.out' },
+        { autoAlpha: LABEL_OPACITY, x: 0, duration: slideDuration * 0.8, ease: 'hd.out' },
         SLIDE_AT + slideDuration * LABEL_AT,
       );
     } else {
-      tl.fromTo(label, { autoAlpha: 0, x: -12 }, { autoAlpha: 1, x: 0, duration: 0.8, ease: 'hd.out' }, 0);
+      tl.fromTo(label, { autoAlpha: 0, x: -12 }, { autoAlpha: LABEL_OPACITY, x: 0, duration: 0.8, ease: 'hd.out' }, 0);
     }
     tl.progress(0); // render the parked state now
 
@@ -139,6 +145,17 @@ export function initIntro(root: HTMLElement) {
     });
 
     if (reduce) return;
+
+    // Parallax over the canvas: the whole section, scrubbed to the scroll.
+    gsap.fromTo(
+      root,
+      { y: () => (window.innerHeight * PARALLAX_VH) / 100 },
+      {
+        y: () => (-window.innerHeight * PARALLAX_VH) / 100,
+        ease: 'none',
+        scrollTrigger: { trigger: root, start: 'top bottom', end: 'bottom top', scrub: true, invalidateOnRefresh: true },
+      },
+    );
 
     // The triggers outlive re-splits: they always play the current timeline.
     ScrollTrigger.create({

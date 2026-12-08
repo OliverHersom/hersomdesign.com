@@ -81,13 +81,14 @@ const shots = [
   </div>
 
   <div class="cta_content">
-    <!-- Holds the headline's place. On wide screens it stays invisible and the
-         footer's headline is drawn here, then travels down into the footer on
-         scroll (scripts/footer.ts); the footer's copy is the real heading. -->
+    <!-- Hold the headline's and buttons' place. On wide screens they stay
+         invisible and the footer's headline and buttons are drawn here, then
+         move down into the footer once it scrolls into view (scripts/footer.ts);
+         the footer's copies are the real ones. -->
     <p class="cta_title" data-cta-title-slot data-cta-reveal aria-hidden="true">
       {CTA_LINES.map((l, i) => <span class:list={['cta_line', i > 0 && 'cta_line--dim']} data-cta-line>{l}</span>)}
     </p>
-    <div class="cta_actions" data-cta-reveal>
+    <div class="cta_actions" data-cta-actions-slot data-cta-reveal>
       <Button href={url('/contact')} variant="primary">Start your Project</Button>
       <Button href={url('/contact#call')} variant="secondary" icon={false}>Book a 30-Minute Call</Button>
     </div>
@@ -172,7 +173,8 @@ const shots = [
     letter-spacing: var(--tracking);
   }
 
-  .cta_title:global(.is-traveling) {
+  .cta_title:global(.is-traveling),
+  .cta_actions:global(.is-traveling) {
     visibility: hidden;
   }
 
@@ -189,7 +191,6 @@ const shots = [
     opacity: 0.3;
   }
 
-  /* two equal buttons, 416px together */
   /* buttons size to their label, so their side padding is never squeezed */
   .cta_actions {
     display: flex;

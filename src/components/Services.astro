@@ -8,6 +8,7 @@
  *  - side (landscape, ≥ 900px): heading left of the logo, list right of it,
  *    both placed from the screen's centre in vh (the logo scales with the
  *    viewport height); rows crossing the centre bow out around the logo.
+ *    The heading sticks on the screen's centre while the list scrolls past.
  *  - part (portrait / phones): heading, then the list, which parts
  *    vertically around the logo as it scrolls past.
  * Rows brighten towards the centre (scripts/services.ts, services-arc.ts).
@@ -53,7 +54,8 @@ const mid = (services.length - 1) / 2;
           const { x, light } = stillAt(i - mid);
           return (
             <li class="sv_item" style={`--sv-x:${x.toFixed(3)}em;--sv-l:${light.toFixed(3)}`} data-sv-item>
-              {s}
+              <span class="sv_w sv_w-reg">{s}</span>
+              <span class="sv_w sv_w-light" aria-hidden="true">{s}</span>
             </li>
           );
         })
@@ -97,16 +99,20 @@ const mid = (services.length - 1) / 2;
     will-change: filter, opacity;
   }
 
-  /* Heading/H3 size at most, 1.22 leading (Figma list); never wider than its
-     column: the longest row ("Design Systems & Architecture") is ~13.4em */
+  /* Heading/H2 size at most, 1.22 leading; never wider than its column: the
+     longest row ("Design Systems & Architecture") is ~13.4em */
   .sv_list {
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: min(var(--text-h3), 100cqw / 13.6);
+    font-size: min(var(--text-h2), 100cqw / 13.6);
     line-height: 1.22;
     letter-spacing: var(--tracking);
     white-space: nowrap;
+  }
+
+  .sv_item + .sv_item {
+    margin-top: 0.42em;
   }
 
   /* part: the halves move apart by the gap (ARC.gap, 0.15vh) each way */
@@ -123,22 +129,51 @@ const mid = (services.length - 1) / 2;
     color: rgb(255 255 255 / calc((0.1 + 0.9 * var(--sv-l)) * var(--sv-o)));
     translate: var(--sv-x) var(--sv-y);
     will-change: translate;
+    /* the row is set twice, Regular over Light, in the same spot */
+    display: grid;
+  }
+
+  /* weight follows brightness: dim rows are Light, and as a row brightens
+     towards the centre it crossfades to Regular (fully Regular from --sv-l
+     0.9 on, so the bright centre row is unchanged) */
+  .sv_w {
+    grid-area: 1 / 1;
+    justify-self: start; /* own width, so services.ts can match the two */
+  }
+
+  .sv_w-reg {
+    font-weight: 400;
+    opacity: clamp(0, (var(--sv-l) - 0.4) * 2, 1);
+  }
+
+  .sv_w-light {
+    font-weight: 300;
+    opacity: calc(1 - clamp(0, (var(--sv-l) - 0.4) * 2, 1));
   }
 
   /* ---- side: heading | logo | list, placed from the screen's centre ----
-     The logo is ~0.3vh wide on the centre: the list starts 14.3vh right of
-     it (just inside the logo's edge, as in Figma), the heading column ends
-     17vh left of it. Grid % is of the content box (inside the page margin),
-     so 50% of it ends on the screen's centre. */
+     The logo is ~0.22vh wide on the centre: the list starts 10.4vh right of
+     it (just inside the logo's edge), the heading column ends 12.5vh left of
+     it. Grid % is of the content box (inside the page margin), so 50% of it
+     ends on the screen's centre. */
   @media (min-aspect-ratio: 1/1) and (min-width: 900px) {
     .sv {
       --sv-mode: side;
-      grid-template-columns: calc(50% - 17vh) 31.3vh minmax(0, 1fr);
-      align-items: center;
+      grid-template-columns: calc(50% - 12.5vh) 22.9vh minmax(0, 1fr);
     }
 
+    /* the heading holds on the screen's centre while the list scrolls past:
+       it sticks once the list's top reaches the centre and lets go as the
+       list's end does */
     .sv_head {
       grid-column: 1;
+      align-self: stretch;
+    }
+
+    .sv_title {
+      position: sticky;
+      top: 50%;
+      translate: 0 -50%;
     }
 
     .sv_side {

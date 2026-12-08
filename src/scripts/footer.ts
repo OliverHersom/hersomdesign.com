@@ -31,7 +31,7 @@ const RISE = {
   duration: 1.3,
   each: 0.09,
   ease: 'hd.out',
-  start: 'top 92%', // as the wordmark's box comes up into the screen
+  start: 'top 92%', // as the wordmark's box comes up into the screen; the footer glow (scene-backdrop.ts) uses it too
 };
 
 /** everything the footer runs: wordmark and the CTA headline's travel */
@@ -56,63 +56,99 @@ function docRect(el: HTMLElement) {
   return { top, left };
 }
 
+/** the move from the CTA's centre to the footer's top left */
+const TRAVEL = {
+  down: '95%', // scrolling down: goes once the footer's top edge is this far up the screen
+  up: '75%', // scrolling up: comes back once the block's bottom edge sinks this far down the screen
+  duration: 1.3,
+  stagger: 0.08, // line one, line two, then the buttons
+  ease: 'hd.inOut',
+};
+
 /**
- * The footer's headline is the real one. On wide screens, while the CTA
- * section is in view, each of its lines is shifted onto the CTA's invisible
- * placeholder line, so it reads as the CTA's centred headline. From the CTA
- * filling the screen to the footer filling it, the shift scrubs to zero and
- * the headline glides into the footer's top left.
+ * The footer's headline and buttons are the real ones. On wide screens each
+ * headline line and the button row are shifted onto the CTA's invisible
+ * placeholders, so they read as the CTA's centred content and scroll with
+ * the page like it. Once the footer scrolls into view they move, on their
+ * own time rather than with the scroll, to the footer's top left; scrolling
+ * back up past that point sends them back to the centre.
  *
- * Narrow screens and reduced motion: both headlines simply stay where they are.
+ * Narrow screens and reduced motion: both copies simply stay where they are.
  */
 function initHeadlineTravel() {
-  const slot = document.querySelector<HTMLElement>('[data-cta-title-slot]');
-  const cta = slot?.closest<HTMLElement>('[data-cta]');
+  const titleSlot = document.querySelector<HTMLElement>('[data-cta-title-slot]');
+  const actionsSlot = document.querySelector<HTMLElement>('[data-cta-actions-slot]');
   const footer = document.querySelector<HTMLElement>('[data-footer-glow]');
+  const actions = document.querySelector<HTMLElement>('[data-footer-actions]');
+  const hero = document.querySelector<HTMLElement>('[data-footer-hero]');
   const lines = Array.from(document.querySelectorAll<HTMLElement>('[data-footer-line]'));
-  const slots = slot ? Array.from(slot.querySelectorAll<HTMLElement>('[data-cta-line]')) : [];
-  if (!slot || !cta || !footer || !lines.length || lines.length !== slots.length) return;
+  const lineSlots = titleSlot ? Array.from(titleSlot.querySelectorAll<HTMLElement>('[data-cta-line]')) : [];
+  const cta = titleSlot?.closest<HTMLElement>('[data-cta]');
+  if (!titleSlot || !actionsSlot || !cta || !footer || !actions || !hero) return;
+  if (!lines.length || lines.length !== lineSlots.length) return;
+
+  const movers = [...lines, actions];
+  const slots = [...lineSlots, actionsSlot];
 
   gsap.matchMedia().add('(min-width: 861px) and (prefers-reduced-motion: no-preference)', () => {
-    slot.classList.add('is-traveling');
+    titleSlot.classList.add('is-traveling');
+    actionsSlot.classList.add('is-traveling');
 
-    let geo = { start: 0, end: 1, d: lines.map(() => ({ x: 0, y: 0 })) };
-    const measure = () => {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      geo = {
-        // the CTA fills the screen -> the footer fills it
-        start: docRect(cta).top,
-        end: Math.min(docRect(footer).top, max),
-        d: lines.map((l, i) => {
-          const from = docRect(slots[i]);
-          const to = docRect(l);
-          return { x: from.left - to.left, y: from.top - to.top };
-        }),
-      };
-    };
-    measure();
-    ScrollTrigger.addEventListener('refreshInit', measure);
-
-    lines.forEach((line, i) => {
-      gsap.fromTo(
-        line,
-        { x: () => geo.d[i].x, y: () => geo.d[i].y },
-        {
-          x: 0,
-          y: 0,
-          ease: 'none',
-          scrollTrigger: {
-            start: () => geo.start,
-            end: () => Math.max(geo.start + 1, geo.end),
-            scrub: true,
-            invalidateOnRefresh: true,
-          },
-        },
+    // offset from each footer item to its CTA placeholder, in page space, so
+    // it holds however far the page is scrolled
+    const build = () => {
+      const d = movers.map((el, i) => {
+        const from = docRect(slots[i]);
+        const to = docRect(el);
+        return { x: from.left - to.left, y: from.top - to.top };
+      });
+      return gsap.fromTo(
+        movers,
+        { x: (i: number) => d[i].x, y: (i: number) => d[i].y },
+        { x: 0, y: 0, duration: TRAVEL.duration, ease: TRAVEL.ease, stagger: TRAVEL.stagger, paused: true },
       );
+    };
+    let tween = build();
+
+    let inFooter = false;
+    const toFooter = () => {
+      if (inFooter) return;
+      inFooter = true;
+      tween.play();
+    };
+    const toCta = () => {
+      if (!inFooter) return;
+      inFooter = false;
+      tween.reverse();
+    };
+    // down: goes as the footer's top edge comes up past TRAVEL.down
+    const down = ScrollTrigger.create({
+      trigger: footer,
+      start: `top ${TRAVEL.down}`,
+      onEnter: toFooter,
+      onLeaveBack: toCta,
+    });
+    // up: comes back as soon as the bottom of the headline-and-buttons block
+    // (its box in the footer, which never moves) sinks to TRAVEL.up, well
+    // before it could scroll out of view; passing that point on the
+    // way down again also sends it to the footer
+    const up = ScrollTrigger.create({
+      trigger: hero,
+      start: `bottom ${TRAVEL.up}`,
+      onEnter: toFooter,
+      onLeaveBack: toCta,
     });
 
-    // it rises in with the CTA, as the placeholder used to
-    const reveal = gsap.from(lines.map((l) => l.firstElementChild), {
+    // on resize: measure again and settle on the side of the trigger it was on
+    const remeasure = () => {
+      tween.revert();
+      tween = build();
+      if (inFooter) tween.progress(1);
+    };
+    ScrollTrigger.addEventListener('refreshInit', remeasure);
+
+    // they rise in with the CTA, as the placeholders would
+    const reveal = gsap.from([...lines.map((l) => l.firstElementChild), ...Array.from(actions.children)], {
       y: 36,
       opacity: 0,
       duration: 1.2,
@@ -122,8 +158,12 @@ function initHeadlineTravel() {
     });
 
     return () => {
-      slot.classList.remove('is-traveling');
-      ScrollTrigger.removeEventListener('refreshInit', measure);
+      titleSlot.classList.remove('is-traveling');
+      actionsSlot.classList.remove('is-traveling');
+      ScrollTrigger.removeEventListener('refreshInit', remeasure);
+      down.kill();
+      up.kill();
+      tween.revert();
       reveal.revert();
     };
   });

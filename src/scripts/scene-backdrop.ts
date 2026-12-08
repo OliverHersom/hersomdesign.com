@@ -37,9 +37,10 @@ type UnicornScene = {
 const LIQUID_LOGO_ID = '327ff1a5-1052-44e4-95c0-25a953bd6016';
 const HERO_LAYERS_VAR = 'heroLayers';
 
-// Editor values = fully visible logo. Update here if you retune the layer.
+// Editor values = fully visible logo (scale reduced from the editor's 0.22 to
+// leave the larger Services list room). Update here if you retune the layer.
 const LOGO_VISIBLE = {
-  scale: 0.22,
+  scale: 0.16,
   refraction: 0.01,
   curvature: 0.74,
   dispersion: 0.77,
@@ -196,9 +197,13 @@ function initLiquidLogo(scene: UnicornScene) {
 
 /* ---------- 3. Footer glow ---------- */
 
+/** fades in with the wordmark's letters: the same box and the same point as
+ *  their rise (RISE.start in footer.ts) */
+const GLOW_START = 'top 92%';
+
 function initFooterGlow() {
-  const footer = document.querySelector<HTMLElement>('[data-footer-glow]');
-  if (!footer) return;
+  const mark = document.querySelector<HTMLElement>('[data-footer-mark]');
+  if (!mark) return;
 
   const tween = gsap.to(layers, {
     footer: 1,
@@ -210,8 +215,8 @@ function initFooterGlow() {
   } as gsap.TweenVars);
 
   ScrollTrigger.create({
-    trigger: footer,
-    start: 'top 85%',
+    trigger: mark,
+    start: GLOW_START,
     onEnter: () => tween.play(),
     onLeaveBack: () => tween.reverse(),
   });

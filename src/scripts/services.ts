@@ -40,6 +40,23 @@ export function initServices(root: HTMLElement) {
     layout();
     new ResizeObserver(layout).observe(root);
 
+    // Light runs narrower than Regular, so the two layers of a row drift apart
+    // along the line while they crossfade. Spread the Light letters until its
+    // row is exactly as wide as the Regular one (in em, so it holds at any size).
+    const matchWidths = () => {
+      items.forEach((el) => {
+        const reg = el.querySelector<HTMLElement>('.sv_w-reg');
+        const light = el.querySelector<HTMLElement>('.sv_w-light');
+        if (!reg || !light) return;
+        light.style.letterSpacing = '';
+        const fs = parseFloat(getComputedStyle(light).fontSize) || 1;
+        const gaps = Math.max(1, (light.textContent ?? '').length - 1);
+        const extra = (reg.getBoundingClientRect().width - light.getBoundingClientRect().width) / gaps / fs;
+        light.style.letterSpacing = `calc(var(--tracking) + ${extra.toFixed(4)}em)`;
+      });
+    };
+    document.fonts.ready.then(matchWidths);
+
     const tick = () => {
       const top = list.getBoundingClientRect().top;
       const vh = window.innerHeight;

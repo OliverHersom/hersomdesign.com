@@ -12,11 +12,13 @@
  *  - part: no room beside it (portrait / phones); the list parts vertically
  *    around it, and the row crossing the gap fades while it sweeps through.
  */
+// The logo now runs at scale 0.16 (was 0.22 when fitted to Figma), so the
+// clearance values are the Figma fit x 0.73: logo ~0.22vh wide, ~0.175vh tall.
 export const ARC = {
-  indent: 0.096, // vh: sideways push at the centre line
-  reach: 0.127, // vh: gaussian width of that push
-  lightReach: 0.205, // vh: from the centre line to 10% white
-  gap: 0.15, // vh: half the vertical gap in "part" mode (logo half-height ~0.12 + air)
+  indent: 0.07, // vh: sideways push at the centre line
+  reach: 0.11, // vh: gaussian width of that push
+  lightReach: 0.24, // vh: from the centre line to 10% white
+  gap: 0.115, // vh: half the vertical gap in "part" mode (logo half-height ~0.09 + air)
 };
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -37,10 +39,10 @@ export function arcAt(dy: number, vh: number, mode: 'side' | 'part', rowH: numbe
   return { x: 0, y: shift, fade, light };
 }
 
-/** the Figma still for the markup (no JS): rows from the middle row, in em at 36px rows */
+/** the still for the markup (no JS): rows from the middle row, in em at the large list size */
 export function stillAt(rows: number) {
   const d = Math.abs(rows);
-  const x = 2.39 * Math.exp(-((d / 2.6) ** 2));
-  const light = smooth(Math.max(0, 1 - d / 4.2));
+  const x = 1.1 * Math.exp(-((d / 1.4) ** 2));
+  const light = smooth(Math.max(0, 1 - d / 2.6));
   return { x, light };
 }

@@ -1,21 +1,17 @@
 ---
 /**
  * Footer — one full screen, laid out after trionn.com:
- *   the CTA headline (it travels here from the CTA section on scroll) · two CTA links
+ *   the CTA headline and its two buttons (they move here from the CTA
+ *   section once the footer scrolls into view)
  *   a hairline across the full width
  *   small print · contact · sitemap · legal · socials
  *   the wordmark, huge, across the bottom (its letters rise in and smear)
- * Motion and the clock: scripts/footer.ts.
+ * Motion: scripts/footer.ts.
  */
 import { url } from '@/lib/url';
 import { CTA_LINES } from '@/lib/cta';
 import Wordmark from '@/assets/icons/wordmark-letters.svg';
-import Chevron from '@/assets/icons/chevron-small-right.svg';
-
-const ctas = [
-  { label: 'Start your Project', href: url('/contact') },
-  { label: 'Book a 30-Minute Call', href: url('/contact#call') },
-];
+import Button from './Button.astro';
 
 const columns = [
   {
@@ -50,7 +46,7 @@ const year = 2027; // as in Figma
 
 <div class="footer-wrap" data-footer-glow>
   <footer class="ft">
-    <div class="ft_hero">
+    <div class="ft_hero" data-footer-hero>
       <h2 class="ft_title" data-footer-title>
         {
           CTA_LINES.map((l, i) => (
@@ -61,18 +57,10 @@ const year = 2027; // as in Figma
         }
       </h2>
 
-      <ul class="ft_ctas">
-        {
-          ctas.map((c) => (
-            <li>
-              <a class="ft_cta ft_line" href={c.href}>
-                <span>{c.label}</span>
-                <Chevron class="ft_cta-icon" aria-hidden="true" />
-              </a>
-            </li>
-          ))
-        }
-      </ul>
+      <div class="ft_actions" data-footer-actions>
+        <Button href={url('/contact')} variant="primary">Start your Project</Button>
+        <Button href={url('/contact#call')} variant="secondary" icon={false}>Book a 30-Minute Call</Button>
+      </div>
     </div>
 
     <hr class="ft_rule" />
@@ -126,8 +114,8 @@ const year = 2027; // as in Figma
 </script>
 
 <style>
-  /* clip sideways only: the headline is drawn up in the CTA section above
-     before it travels down into place */
+  /* clip sideways only: the headline and buttons are drawn up in the CTA
+     section above before they move down into place */
   .footer-wrap {
     position: relative;
     z-index: 1;
@@ -140,7 +128,7 @@ const year = 2027; // as in Figma
     flex-direction: column;
     min-height: 100vh;
     min-height: 100svh;
-    padding: calc(var(--nav-h) + clamp(24px, 3vw, 48px)) var(--page-margin) 0;
+    padding: calc(var(--nav-h) + clamp(24px, 2.2vw, 32px)) var(--page-margin) 0;
   }
 
   .ft_hero,
@@ -150,14 +138,15 @@ const year = 2027; // as in Figma
     column-gap: var(--grid-gap, 20px);
   }
 
-  /* ---- headline · CTA links ---- */
+  /* ---- headline · buttons, spaced as in the CTA ---- */
   .ft_hero {
-    align-items: center;
+    row-gap: 32px;
+    justify-items: start;
   }
 
   /* same type as the CTA's, so it only has to move, never resize */
   .ft_title {
-    grid-column: 1 / 9;
+    grid-column: 1 / -1;
     display: grid;
     justify-items: start;
     margin: 0;
@@ -186,51 +175,21 @@ const year = 2027; // as in Figma
     opacity: 0.3;
   }
 
-  .ft_ctas {
-    grid-column: 9 / 13;
-    display: grid;
-    gap: clamp(14px, 1.4vw, 20px);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  /* hairline under each link; the Osmo line draws over it on hover */
-  .ft_cta {
+  /* as the CTA's row, so the pair moves as one and lands left-aligned */
+  .ft_actions {
+    grid-column: 1 / -1;
+    position: relative;
+    z-index: 2;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-wrap: wrap;
     gap: 12px;
-    padding-bottom: 0.6em;
-    border-bottom: 1px solid var(--color-white-15);
-    font-size: var(--text-p-md);
-    line-height: 1.2;
-  }
-
-  .ft_cta.ft_line::before {
-    bottom: -1px;
-  }
-
-  .ft_cta-icon {
-    flex-shrink: 0;
-    width: 1.33em;
-    height: 1.33em;
-    transition: transform 0.45s var(--ease-out);
-  }
-
-  .ft_cta-icon :global(path) {
-    stroke: currentColor;
-  }
-
-  .ft_cta:hover .ft_cta-icon,
-  .ft_cta:focus-visible .ft_cta-icon {
-    transform: translateX(4px);
+    width: fit-content;
   }
 
   /* ---- slim line across the whole screen ---- */
   .ft_rule {
     height: 0;
-    margin: clamp(40px, 5vw, 72px) calc(-1 * var(--page-margin)) 0;
+    margin: clamp(32px, 2.8vw, 40px) calc(-1 * var(--page-margin)) 0;
     border: 0;
     border-top: 1px solid var(--color-white-15);
   }
@@ -239,7 +198,7 @@ const year = 2027; // as in Figma
   .ft_info {
     align-items: start;
     row-gap: 32px;
-    margin-top: clamp(28px, 3vw, 44px);
+    margin-top: clamp(24px, 2vw, 28px);
     font-size: var(--text-p-sm);
     line-height: 1.3;
   }
@@ -351,9 +310,6 @@ const year = 2027; // as in Figma
   }
 
   @media (max-width: 1100px) {
-    .ft_title { grid-column: 1 / 8; }
-    .ft_ctas { grid-column: 8 / 13; }
-
     .ft_copy { grid-column: 1 / -1; order: 1; }
     .ft_group--contact { grid-column: 1 / 5; }
     .ft_group--1 { grid-column: 5 / 8; }
@@ -362,15 +318,6 @@ const year = 2027; // as in Figma
   }
 
   @media (max-width: 760px) {
-    .ft_hero {
-      row-gap: 40px;
-    }
-
-    .ft_title,
-    .ft_ctas {
-      grid-column: 1 / -1;
-    }
-
     .ft_group--contact { grid-column: 1 / -1; }
     .ft_group--1 { grid-column: 1 / 7; }
     .ft_group--2 { grid-column: 7 / 13; }
@@ -378,8 +325,7 @@ const year = 2027; // as in Figma
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .ft_line::before,
-    .ft_cta-icon {
+    .ft_line::before {
       transition: none;
     }
   }

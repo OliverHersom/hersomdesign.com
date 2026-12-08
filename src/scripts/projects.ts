@@ -52,10 +52,22 @@ function initFocus(root: HTMLElement, links: HTMLElement[], reduce: boolean) {
   let active: HTMLElement | null = null;
   let leaveTimer = 0;
 
+  // After a release the filter is cleared to `none`, and tweening from `none`
+  // starts brightness at 0: every card flashed black on the next hover. Give
+  // them the neutral filter first, so the tween starts from full brightness.
+  const NEUTRAL = 'blur(0px) brightness(1)';
+  const primeFilter = (els: HTMLElement[]) => {
+    if (reduce) return;
+    els.forEach((el) => {
+      if (getComputedStyle(el).filter === 'none') gsap.set(el, { filter: NEUTRAL });
+    });
+  };
+
   const focus = (card: HTMLElement) => {
     window.clearTimeout(leaveTimer);
     if (active === card) return;
     active = card;
+    primeFilter([card, ...others(card)]);
     const a = card.getBoundingClientRect();
     const cx = a.left + a.width / 2;
     const cy = a.top + a.height / 2;
@@ -165,26 +177,19 @@ export function initProjects(root: HTMLElement) {
     // pinned: shrinks behind the projects, turns into "Explore All", button appears
     if (stage && scaler && titleA && titleB && cta) {
       const bChars = SplitText.create(titleB, { type: 'chars', charsClass: 'work_char' }).chars;
-      const pinned = gsap.timeline({
-        defaults: { immediateRender: false },
-        scrollTrigger: {
-          trigger: stage,
-          start: 'top top',
-          end: 'bottom bottom',
-          scrub: 0.6,
-          onToggle: (self) => titleB.setAttribute('aria-hidden', String(self.progress < 0.8)),
-          onUpdate: (self) => titleB.setAttribute('aria-hidden', String(self.progress < 0.8)),
-        },
-      });
-      pinned
-        .fromTo(scaler, { scale: 1 }, { scale: END_SCALE, ease: 'power1.inOut', duration: 0.78 }, 0)
-        .fromTo(
-          titleA,
-          { filter: 'blur(0px)', opacity: 1, yPercent: 0 },
-          { filter: 'blur(16px)', opacity: 0, yPercent: -18, ease: 'power2.in', duration: 0.14 },
-          0.6,
-        )
-        .set(titleB, { autoAlpha: 1 }, 0.68)
+
+      // The title swap and the button play on their own time once the scroll
+      // passes their point, and back when it returns: scrubbed, they stuck
+      // in their end state on the way back up and the titles overlapped.
+      const SWAP_AT = 0.64; // "Recent Work" -> "Explore All", of the timeline below
+      const CTA_AT = 0.84; // the button
+
+      // one after the other: "Recent Work" leaves, then "Explore All" comes in;
+      // reversed on the way up, so the two are never on screen together
+      const swap = gsap
+        .timeline({ paused: true })
+        .to(titleA, { filter: 'blur(16px)', opacity: 0, yPercent: -18, duration: 0.35, ease: 'power2.in' })
+        .set(titleB, { autoAlpha: 1 })
         .fromTo(
           bChars,
           { filter: 'blur(16px)', opacity: 0, yPercent: 18 },
@@ -192,19 +197,58 @@ export function initProjects(root: HTMLElement) {
             filter: 'blur(0px)',
             opacity: 1,
             yPercent: 0,
+            duration: 0.5,
             ease: 'power2.out',
-            duration: 0.12,
-            stagger: { each: 0.012, from: 'center' },
+            stagger: { each: 0.025, from: 'center' },
+            immediateRender: true,
           },
-          0.68,
-        )
-        .fromTo(
-          cta,
-          { autoAlpha: 0, y: 24, filter: 'blur(8px)' },
-          { autoAlpha: 1, y: 0, filter: 'blur(0px)', ease: 'power2.out', duration: 0.1 },
-          0.84,
-        )
+        );
+
+      // xPercent keeps the CSS centring under GSAP
+      const ctaHidden = { autoAlpha: 0, y: 24, filter: 'blur(8px)' };
+      gsap.set(cta, { ...ctaHidden, xPercent: -50, x: 0 });
+
+      let swapped = false;
+      let ctaShown = false;
+      let pinnedDuration = 1;
+      const sync = (progress: number) => {
+        const t = progress * pinnedDuration;
+        const explore = t >= SWAP_AT;
+        if (explore !== swapped) {
+          swapped = explore;
+          titleB.setAttribute('aria-hidden', String(!explore));
+          if (explore) swap.timeScale(1).play();
+          else swap.timeScale(1.4).reverse();
+        }
+        const show = t >= CTA_AT;
+        if (show !== ctaShown) {
+          ctaShown = show;
+          gsap.to(
+            cta,
+            show
+              ? { autoAlpha: 1, y: 0, filter: 'blur(0px)', duration: 0.6, ease: 'power2.out', overwrite: true }
+              : { ...ctaHidden, duration: 0.35, ease: 'power2.in', overwrite: true },
+          );
+        }
+      };
+
+      const pinned = gsap.timeline({
+        defaults: { immediateRender: false },
+        scrollTrigger: {
+          trigger: stage,
+          start: 'top top',
+          end: 'bottom bottom',
+          scrub: 0.6,
+          onUpdate: (self) => sync(self.progress),
+          onRefresh: (self) => sync(self.progress),
+        },
+      });
+      pinned
+        .fromTo(scaler, { scale: 1 }, { scale: END_SCALE, ease: 'power1.inOut', duration: 0.78 }, 0)
+        .to({}, { duration: 0.1 }, CTA_AT) // the button's slot (sync)
         .to({}, { duration: 0.06 }); // short hold before the layer is released
+      pinnedDuration = pinned.duration();
+      sync(pinned.scrollTrigger?.progress ?? 0);
     }
 
     // ---- captions ----

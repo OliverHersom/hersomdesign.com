@@ -54,8 +54,9 @@ import Button from './Button.astro';
 
 <style>
   .intro {
-    /* 264px under the showreel @ 1440 */
-    padding: clamp(120px, 18.3vw, 264px) var(--page-margin) 0;
+    /* 300px under the showreel @ 1440 (Figma: 264) */
+    padding: clamp(136px, 20.8vw, 300px) var(--page-margin) 0;
+    will-change: transform; /* scroll parallax (intro.ts) */
   }
 
   /* ---- Heading ---- */
@@ -91,7 +92,7 @@ import Button from './Button.astro';
     line-height: 1.12;
     letter-spacing: var(--tracking);
     color: var(--color-white);
-    opacity: 0.3;
+    opacity: 0.4; /* intro.ts fades it in to the same value */
     transform-origin: 0 50%;
   }
 
