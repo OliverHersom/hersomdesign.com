@@ -98,6 +98,7 @@ uniform float uDepth;   // inward shift at the edge, css px
 uniform float uDisperse;
 uniform float uSpec;
 uniform float uClear;   // 1: nothing outside the media (transparent renders)
+uniform vec4 uMatte;    // rgb: solid backdrop baked into the media, a: 1 to key it out
 uniform float uSoft;    // bevel profile, see GLASS.soft
 const int N = 32;
 const int G = 12;
@@ -110,6 +111,14 @@ vec2 toImg(vec2 uv) {
 vec4 samp(vec2 uv) {
   vec2 t = toImg(uv);
   vec4 c = texture(uImage, t);
+  // a render flattened onto a dark matte (no alpha): take the matte back out.
+  // What is left over it is the render's light, premultiplied; its brightest
+  // channel is its cover. Bright parts stay solid, the matte goes clear, and
+  // dark glass lets the card show through as it does with real alpha.
+  if (uMatte.a > 0.5) {
+    c.rgb = max(c.rgb - uMatte.rgb, 0.0) / (1.0 - uMatte.rgb);
+    c.a = max(max(c.r, c.g), c.b);
+  }
   if (uClear > 0.5) {
     vec2 inb = step(vec2(0.0), t) * step(t, vec2(1.0));
     c *= inb.x * inb.y;
@@ -231,6 +240,9 @@ export type GlassOptions = {
   version?: () => number;
   /** media with alpha that doesn't fill the host: transparent around it */
   transparent?: boolean;
+  /** the current media was flattened onto this solid colour (0-1 rgb):
+   *  key it out so the render floats like one with alpha; null: none */
+  matte?: () => [number, number, number] | null;
   /** skip drawing while this says no (e.g. a hidden slide) */
   active?: () => boolean;
   /** element that receives the hover smear (fine pointers only) */
@@ -580,6 +592,8 @@ export function createGlass(opts: GlassOptions) {
     gl.uniform1f(drawProg.loc('uSpec'), P.specular);
     gl.uniform1f(drawProg.loc('uSoft'), P.soft);
     gl.uniform1f(drawProg.loc('uClear'), opts.transparent ? 1 : 0);
+    const matte = opts.matte?.() ?? null;
+    gl.uniform4f(drawProg.loc('uMatte'), matte?.[0] ?? 0, matte?.[1] ?? 0, matte?.[2] ?? 0, matte ? 1 : 0);
     // each pane draws only inside its own box (+ a px for the anti-aliased edge)
     const sx = canvas.width / w;
     const sy = canvas.height / h;

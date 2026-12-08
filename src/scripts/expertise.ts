@@ -40,6 +40,10 @@ const EX_GLASS = { bevel: 0.16, bevelMin: 99, bevelMax: 79, depth: 1.38, dispers
 
 type Anim = gsap.core.Animation;
 
+// The mp4 fallbacks are rendered onto #0C0C0C (12/255). Keyed out a touch
+// above that, so the encoder's ±1-2 levels of noise in the matte go clear too.
+const MP4_MATTE: [number, number, number] = [14 / 255, 14 / 255, 14 / 255];
+
 /**
  * Which looping render this browser should play.
  * Every WebKit browser (Safari, and anything on iOS) draws VP9 alpha as black,
@@ -148,6 +152,13 @@ export function initExpertise(root: HTMLElement) {
       mount: (canvas) => slide.append(canvas),
       source: () => (videos[i] && slide.classList.contains('is-playing') ? videos[i] : img),
       transparent: true,
+      // the mp4 fallback has the render flattened onto #0C0C0C: key it out
+      matte: () => {
+        const v = videos[i];
+        return v && slide.classList.contains('is-playing') && v.dataset.mp4 && v.currentSrc.endsWith(v.dataset.mp4)
+          ? MP4_MATTE
+          : null;
+      },
       active: () => slide.style.visibility !== 'hidden',
       observe: root,
       // a deep pane: the band reaches far into the card, so the render bends
