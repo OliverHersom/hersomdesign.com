@@ -15,6 +15,16 @@ type Burst = { play(): void; pause(): void; destroy(): void };
  *  only (dim), and its fade from the top is a mask on the scene (Cta.astro). */
 const SCENE = { transparent: true, dim: 0.6, background: '#070707' };
 
+/** Which scene runs: 'spiral' (cards recede down a turning tunnel,
+ *  spiral.js) or 'burst' (cards fly out of a ring, burst.js).
+ *  `?cta=burst` / `?cta=spiral` in the URL overrides it, for comparing. */
+const VARIANT: 'spiral' | 'burst' = 'spiral';
+
+const variant = () => {
+  const q = new URLSearchParams(location.search).get('cta');
+  return q === 'burst' || q === 'spiral' ? q : VARIANT;
+};
+
 export function initCta(root: HTMLElement) {
   const host = root.querySelector<HTMLElement>('[data-cta-scene]');
   const shots: string[] = JSON.parse(root.dataset.ctaShots || '[]');
@@ -29,8 +39,21 @@ export function initCta(root: HTMLElement) {
     if (burst || loading) return;
     loading = true;
     try {
-      const { createBurst } = await import('./burst.js');
-      burst = createBurst(host, { images: shots, ...SCENE }) as Burst;
+      if (variant() === 'spiral') {
+        const { createSpiral, SPIRAL_DEFAULTS } = await import('./spiral.js');
+        // slider panel: dev server, or ?tune on the live site (spiral-tuner.ts)
+        const tuner = await import('./spiral-tuner');
+        const tune = tuner.tunerEnabled();
+        // the spiral keeps its own tuned brightness (SPIRAL_DEFAULTS.dim)
+        const scene = { transparent: SCENE.transparent, background: SCENE.background };
+        const spiral = createSpiral(host, { images: shots, ...scene, ...(tune ? tuner.savedTuning() : {}) });
+        burst = spiral as Burst;
+        if (tune) tuner.mountTuner(spiral, { ...SPIRAL_DEFAULTS, ...scene } as Record<string, number>);
+      } else {
+        const { createBurst } = await import('./burst.js');
+        burst = createBurst(host, { images: shots, ...SCENE }) as Burst;
+      }
+      host.dataset.variant = variant();
       if (!onScreen) burst.pause();
       requestAnimationFrame(() => host.classList.add('is-live'));
     } catch {
