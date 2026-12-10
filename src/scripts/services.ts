@@ -216,26 +216,43 @@ export function initServices(root: HTMLElement) {
   }).observe(root);
   tick();
 
-  // ---- copy: lines rise as the stage arrives ----
+  // ---- copy ----
+  // The heading's letters sharpen out of a blur from its centre as the stage
+  // scrolls up (scrubbed, like the Projects title); once it is in, the
+  // paragraph's lines and the button rise out of a blur one after another.
   if (reduce) return;
   document.fonts.ready.then(() => {
-    const blocks = [...root.querySelectorAll<HTMLElement>('[data-sv-reveal]')];
-    const lines = blocks.flatMap((el) =>
-      el.matches('.sv_cta')
-        ? [el]
-        : SplitText.create(el, { type: 'lines', mask: 'lines', linesClass: 'sv_tline' }).lines,
-    );
-    gsap.fromTo(
-      lines,
-      { yPercent: 110, autoAlpha: 0 },
-      {
-        yPercent: 0,
-        autoAlpha: 1,
-        ease: 'hd.out',
-        duration: 1.1,
-        stagger: 0.07,
-        scrollTrigger: { trigger: root, start: 'top 45%', toggleActions: 'play none none reverse' },
-      },
-    );
+    const title = root.querySelector<HTMLElement>('.sv_title');
+    const text = root.querySelector<HTMLElement>('.sv_text');
+    const cta = root.querySelector<HTMLElement>('.sv_cta');
+
+    if (title) {
+      const chars = SplitText.create(title, { type: 'words,chars', charsClass: 'sv_char' }).chars;
+      gsap
+        .timeline({ scrollTrigger: { trigger: root, start: 'top 60%', end: 'top 10%', scrub: 0.6 } })
+        .fromTo(
+          chars,
+          { filter: 'blur(18px)', opacity: 0, yPercent: 18 },
+          { filter: 'blur(0px)', opacity: 1, yPercent: 0, ease: 'power2.out', stagger: { each: 0.06, from: 'center' } },
+        );
+    }
+
+    const lines = text ? SplitText.create(text, { type: 'lines', linesClass: 'sv_tline' }).lines : [];
+    const rest = [...lines, ...(cta ? [cta] : [])];
+    if (rest.length)
+      gsap.fromTo(
+        rest,
+        { autoAlpha: 0, y: 24, filter: 'blur(10px)' },
+        {
+          autoAlpha: 1,
+          y: 0,
+          filter: 'blur(0px)',
+          ease: 'hd.out',
+          duration: 1.1,
+          stagger: 0.12,
+          clearProps: 'filter',
+          scrollTrigger: { trigger: root, start: 'top 15%', toggleActions: 'play none none reverse' },
+        },
+      );
   });
 }

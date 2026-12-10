@@ -13,7 +13,7 @@
  * painted into, each at its live place, opacity and blur, so a mark bends
  * through the rim as it travels in and out. Painted only when a mark moved.
  */
-import { gsap, ScrollTrigger, prefersReducedMotion } from './motion';
+import { gsap, ScrollTrigger, SplitText, prefersReducedMotion } from './motion';
 import { createGlass, type GlassShape } from './glass';
 
 type Logo = { name: string; src: string; w: number; h: number };
@@ -25,16 +25,17 @@ const EASE = 'hd.inOut';
 const AXIS = { up: -1, down: 1 } as const;
 const MAX_DPR = 2;
 
-/** the glass for 114px tiles: a narrow rim (the projects' 44px would reach
- *  over the resting mark), bent deeper and split wider than theirs */
+/** the glass for the tiles (tuned with a slider panel, 10 Dec 2026): a wide,
+ *  soft rim that bends gently and splits a little colour */
 const STACK_GLASS = {
-  bevel: 0.215,
-  bevelMin: 19,
-  bevelMax: 22,
-  depth: 1.04,
-  dispersion: 2.75,
-  specular: 0.04,
-  soft: 0.15,
+  bevel: 0.34,
+  bevelMin: 14.5,
+  bevelMax: 32.5,
+  depth: 0.74,
+  dispersion: 1.8,
+  specular: 0.02,
+  soft: 0.68,
+  rimBlur: 7.5, // px: softens the bent marks at the edge
   maxDpr: MAX_DPR,
 };
 
@@ -233,17 +234,31 @@ export function initStack(root: HTMLElement) {
   });
 }
 
-/** head, rule and paragraph come in once as the section arrives (the tiles stay put) */
+/** The heading's letters sharpen out of a blur from its centre as it scrolls
+ *  up the screen (scrubbed, like the Services and Projects titles); the rule
+ *  and paragraph come in once as the section arrives (the tiles stay put). */
 function initReveal(root: HTMLElement, reduced: boolean) {
   if (reduced) return;
-  const head = root.querySelector('[data-stack-head]');
+  const title = root.querySelector<HTMLElement>('.ts_title');
   const rule = root.querySelector('[data-stack-rule]');
   const text = root.querySelector('[data-stack-text]');
+
+  if (title)
+    document.fonts.ready.then(() => {
+      const chars = SplitText.create(title, { type: 'words,chars', charsClass: 'ts_char' }).chars;
+      gsap
+        .timeline({ scrollTrigger: { trigger: title, start: 'top 90%', end: 'top 40%', scrub: 0.6 } })
+        .fromTo(
+          chars,
+          { filter: 'blur(18px)', opacity: 0, yPercent: 18 },
+          { filter: 'blur(0px)', opacity: 1, yPercent: 0, ease: 'power2.out', stagger: { each: 0.06, from: 'center' } },
+        );
+    });
+
   const tl = gsap.timeline({
     defaults: { ease: 'hd.out', duration: 1.1 },
     scrollTrigger: { trigger: root, start: 'top 75%', once: true },
   });
-  if (head) tl.from(head.children, { yPercent: 40, opacity: 0, stagger: 0.08 }, 0);
   if (rule) tl.from(rule, { scaleX: 0, duration: 1.4, ease: 'hd.inOut' }, 0.15);
   if (text) tl.from(text, { y: 20, opacity: 0 }, 0.7);
 }

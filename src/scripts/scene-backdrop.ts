@@ -232,21 +232,44 @@ function initLiquidLogo(scene: UnicornScene) {
     onUpdate: () => {
       applyLogo(scene, state.p);
       applyBlur();
-      layers.section = state.p;
-      applyLayers();
     },
     onReverseComplete: () => setLogoVisible(scene, false),
   } as gsap.TweenVars);
 
+  const start = section.dataset.liquidLogoStart ?? 'top 40%';
   ScrollTrigger.create({
     trigger: section,
     // the stage pins for a full screen: in as it arrives, out as it leaves
-    start: section.dataset.liquidLogoStart ?? 'top 40%',
+    start,
     end: 'bottom 60%',
     onEnter: () => tween.play(),
     onEnterBack: () => tween.play(),
     onLeave: () => tween.reverse(),
     onLeaveBack: () => tween.reverse(),
+  });
+
+  // The gradient comes in with the logo but stays on after it, through the
+  // section marked [data-gradient-hold] (Tech Stack), and fades out as that
+  // one leaves.
+  const hold = document.querySelector<HTMLElement>('[data-gradient-hold]') ?? section;
+  const gradient = gsap.to(layers, {
+    section: 1,
+    duration: 1.6,
+    ease: 'hd.out',
+    easeReverse: true,
+    paused: true,
+    onUpdate: () => applyLayers(),
+  } as gsap.TweenVars);
+
+  ScrollTrigger.create({
+    trigger: section,
+    start,
+    endTrigger: hold,
+    end: 'bottom 60%',
+    onEnter: () => gradient.play(),
+    onEnterBack: () => gradient.play(),
+    onLeave: () => gradient.reverse(),
+    onLeaveBack: () => gradient.reverse(),
   });
 }
 

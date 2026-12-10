@@ -36,6 +36,7 @@ export const GLASS = {
   dispersion: 1.52, // blue bends this much further than red (relative)
   specular: 0.17, // rim highlight strength
   soft: 0, // 0: circular bevel (bends at the lip), 1: bends evenly across the whole band
+  rimBlur: 0, // css px of blur at the very edge, easing to none on the flat
   maxDpr: 1.5,
 };
 
@@ -100,6 +101,7 @@ uniform float uSpec;
 uniform float uClear;   // 1: nothing outside the media (transparent renders)
 uniform vec4 uMatte;    // rgb: solid backdrop baked into the media, a: 1 to key it out
 uniform float uSoft;    // bevel profile, see GLASS.soft
+uniform float uRimBlur; // css px of blur at the very edge, see GLASS.rimBlur
 const int N = 32;
 const int G = 12;
 
@@ -170,11 +172,17 @@ void main() {
   } else {
     vec4 acc = vec4(0.0);
     vec3 wsum = vec3(0.0);
+    // rim blur: each tap also lands on a disc (golden-angle spiral) that
+    // grows with the bend, so the edge goes soft and the taps' grain averages out
+    float blurPx = uRimBlur * bend;
     for (int i = 0; i < G; i++) {
       float t = clamp((float(i) + ign) / float(G), 0.0, 1.0);
       // red end bends least, blue end most
       float k = 1.0 + uDisperse * (t - 0.5) * 2.0;
-      vec4 cs = samp(uv + shift * k);
+      float ang = (float(i) + ign) * 2.39996;
+      vec2 diskPx = vec2(cos(ang), sin(ang)) * sqrt((float(i) + 0.5) / float(G)) * blurPx;
+      vec2 disk = vec2(diskPx.x / uSize.x, -diskPx.y / uSize.y);
+      vec4 cs = samp(uv + shift * k + disk);
       vec3 w = exp(-pow((vec3(t) - vec3(0.0, 0.5, 1.0)) * 2.2, vec3(2.0)));
       acc += vec4(cs.rgb * w, cs.a * w.g);
       wsum += w;
@@ -591,6 +599,7 @@ export function createGlass(opts: GlassOptions) {
     gl.uniform1f(drawProg.loc('uDisperse'), P.dispersion);
     gl.uniform1f(drawProg.loc('uSpec'), P.specular);
     gl.uniform1f(drawProg.loc('uSoft'), P.soft);
+    gl.uniform1f(drawProg.loc('uRimBlur'), P.rimBlur);
     gl.uniform1f(drawProg.loc('uClear'), opts.transparent ? 1 : 0);
     const matte = opts.matte?.() ?? null;
     gl.uniform4f(drawProg.loc('uMatte'), matte?.[0] ?? 0, matte?.[1] ?? 0, matte?.[2] ?? 0, matte ? 1 : 0);

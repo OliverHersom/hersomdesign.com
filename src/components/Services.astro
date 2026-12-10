@@ -98,7 +98,7 @@ const still = (i: number) => i * STEP;
         build digital experiences that move people.
       </p>
       <div class="sv_cta" data-sv-reveal>
-        <Button href={url('/contact')} variant="primary">Start your Project</Button>
+        <Button href={url('/contact')} variant="secondary">Start your Project</Button>
       </div>
     </div>
   </div>
@@ -248,8 +248,9 @@ const still = (i: number) => i * STEP;
     margin-top: 32px;
   }
 
-  .sv :global(.sv_tline) {
-    will-change: transform;
+  .sv :global(.sv_tline),
+  .sv :global(.sv_char) {
+    will-change: transform, filter;
   }
 
   /* ---- portrait / phones: the ring sits up and left, the copy under it ---- */
