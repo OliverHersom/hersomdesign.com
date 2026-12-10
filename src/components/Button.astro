@@ -3,7 +3,7 @@
  * Button — two variants.
  * primary:   a Unicorn Studio scene animates inside it and speeds up on
  *            hover (scripts/button-scene.ts).
- * secondary: outline; a white fill wipes up on hover.
+ * secondary: a glass outline over the page.
  * Both carry the nav's liquid-glass lens at the rim (scripts/button-glass.ts).
  * The look is set by the --btn-* values below.
  */
@@ -30,6 +30,13 @@ const primary = variant === 'primary';
 >
   {primary && <span class="btn_scene" data-btn-scene-mount aria-hidden="true"></span>}
   <span class="btn_glass" data-btn-glass aria-hidden="true"></span>
+  {!primary && <span class="btn_ring-in" aria-hidden="true"><span class="btn_ring-band"></span></span>}
+  {!primary && <span class="btn_ring" aria-hidden="true">
+      <span class="btn_ring-line"></span>
+      <span class="btn_ring-line is-mid"></span>
+      <span class="btn_ring-line is-head"></span>
+    </span>
+  }
   <span class="btn_label"><slot /></span>
   {icon && <Chevron class="btn_icon" aria-hidden="true" />}
 </a>
@@ -37,8 +44,10 @@ const primary = variant === 'primary';
 <script>
   import { initButtonScenes } from '@/scripts/button-scene';
   import { initButtonGlass } from '@/scripts/button-glass';
+  import { secondaryTunerEnabled, mountSecondaryTuner } from '@/scripts/secondary-button-tuner';
   initButtonScenes();
   initButtonGlass();
+  if (secondaryTunerEnabled()) mountSecondaryTuner();
 </script>
 
 <style>
@@ -54,13 +63,18 @@ const primary = variant === 'primary';
     --btn-glow-y-hover: 0.83em;
     --btn-glow-blur-hover: 0.67em;
     --btn-glow-a-hover: 0.33;
-    --btn-border-a: 0; /* primary border */
+    --btn-border-a: 0; /* border */
     --btn-border-a-hover: 0.27;
+    --btn-fill-a: 0; /* a white tint over the button (secondary) */
+    --btn-fill-a-hover: 0;
+    --btn-text-a: 1; /* label and chevron */
+    --btn-text-a-hover: 1;
     --btn-scene-a: 1; /* the Unicorn scene's opacity */
     --btn-scene-fade: 0.8s; /* its fade-in */
     --btn-nudge: 0.175em; /* chevron on hover */
     --btn-ease-t: 0.45s; /* hover transitions */
 
+    --btn-border: rgb(255 255 255 / var(--btn-border-a));
     position: relative;
     isolation: isolate;
     display: inline-flex;
@@ -76,11 +90,17 @@ const primary = variant === 'primary';
     line-height: 1;
     letter-spacing: var(--tracking);
     white-space: nowrap;
-    color: var(--color-white);
+    color: rgb(255 255 255 / var(--btn-text-a));
     transition:
       color var(--btn-ease-t) var(--ease-out),
       border-color var(--btn-ease-t) var(--ease-out),
       box-shadow var(--btn-ease-t) var(--ease-out);
+  }
+
+  /* .is-hover: held in its hover state (the slider panel's preview) */
+  .btn:is(:hover, :focus-visible, .is-hover) {
+    --btn-border: rgb(255 255 255 / var(--btn-border-a-hover));
+    color: rgb(255 255 255 / var(--btn-text-a-hover));
   }
 
   .btn--icon {
@@ -88,7 +108,9 @@ const primary = variant === 'primary';
   }
 
   /* Layers inside the button, back to front:
-     scene (-3) → glass lens (-2) → hover fill / bottom glow (-1) → label */
+     scene (-3, primary) or the outline's inner glow (-3, secondary) →
+     glass lens (-2) → tint and outline line (secondary) and bottom glow (-1)
+     → label */
   .btn_glass {
     position: absolute;
     inset: 0;
@@ -104,10 +126,6 @@ const primary = variant === 'primary';
   }
 
   /* ---- primary: the Unicorn scene ---- */
-  .btn--primary {
-    --btn-border: rgb(255 255 255 / var(--btn-border-a));
-  }
-
   .btn_scene {
     position: absolute;
     inset: 0;
@@ -122,8 +140,8 @@ const primary = variant === 'primary';
     opacity: var(--btn-scene-a);
   }
 
-  /* the soft light along the bottom edge sits above the scene */
-  .btn--primary::after {
+  /* the soft light along the bottom edge (above the scene) */
+  .btn::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -134,18 +152,25 @@ const primary = variant === 'primary';
     transition: box-shadow var(--btn-ease-t) var(--ease-out);
   }
 
-  .btn--primary:is(:hover, :focus-visible) {
-    --btn-border: rgb(255 255 255 / var(--btn-border-a-hover));
-  }
-
-  .btn--primary:is(:hover, :focus-visible)::after {
+  .btn:is(:hover, :focus-visible, .is-hover)::after {
     box-shadow: inset 0 calc(-1 * var(--btn-glow-y-hover)) var(--btn-glow-blur-hover)
       rgb(255 255 255 / var(--btn-glow-a-hover));
   }
 
-  /* ---- secondary: outline, fill wipes up on hover ---- */
+  /* ---- secondary: a glass outline over the page ---- */
   .btn--secondary {
-    --btn-border: var(--color-white-25);
+    /* tuned with a slider panel, 10 Dec 2026 */
+    --btn-border-a: 0.05;
+    --btn-border-a-hover: 0.29;
+    --btn-fill-a-hover: 0.03;
+    --btn-rim: 1px;
+    --btn-rim-a: 0.24;
+    --btn-glow-y: 0em;
+    --btn-glow-blur: 0.91em;
+    --btn-glow-a: 0;
+    --btn-glow-y-hover: 0.225em;
+    --btn-glow-blur-hover: 1.375em;
+    --btn-glow-a-hover: 0.12;
   }
 
   .btn--secondary::before {
@@ -153,21 +178,183 @@ const primary = variant === 'primary';
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: var(--color-white);
     border-radius: inherit;
-    transform: translateY(101%);
-    transition: transform 0.5s var(--ease-out);
+    background: rgb(255 255 255 / var(--btn-fill-a));
+    pointer-events: none;
+    transition: background-color var(--btn-ease-t) var(--ease-out);
   }
 
-  .btn--secondary:hover,
-  .btn--secondary:focus-visible {
-    color: var(--color-ink);
-    --btn-border: var(--color-white);
+  .btn--secondary:is(:hover, :focus-visible, .is-hover)::before {
+    background: rgb(255 255 255 / var(--btn-fill-a-hover));
   }
 
-  .btn--secondary:hover::before,
-  .btn--secondary:focus-visible::before {
-    transform: translateY(0);
+  /* ---- the rotating outline: two soft arcs, opposite each other, drift half
+     way round the rim in a low glow, every --btn-ring-every ---- */
+  @property --btn-ring-angle {
+    syntax: '<angle>';
+    inherits: true;
+    initial-value: 0deg;
+  }
+
+  .btn--secondary {
+    --btn-ring-every: 3s; /* one drift, then a pause, repeating */
+    --btn-ring-arc: 130deg; /* length of each arc's fading tail (under 160) */
+    --btn-ring-head: 14deg; /* how softly its head fades out */
+    --btn-ring-in-tail: 55deg; /* the inner glow only trails the head this far */
+    --btn-ring-taper: 0.3; /* the line's width at its tail (x its width at the head) */
+
+    /* at rest: slim and faint */
+    --btn-ring-w: 0.75px; /* line width */
+    --btn-ring-a: 0.34; /* line brightness */
+    --btn-ring-soft: 0.4px; /* blur on the line itself */
+    --btn-ring-glow: 6px; /* glow round the line */
+    --btn-ring-glow-a: 0.38; /* its strength */
+    --btn-ring-in-w: 9px; /* glow into the button: how deep */
+    --btn-ring-in-blur: 5px; /* how soft */
+    --btn-ring-in-a: 0.22; /* how strong */
+
+    /* hovered */
+    --btn-ring-w-hover: 1px;
+    --btn-ring-a-hover: 0.45;
+    --btn-ring-soft-hover: 0.6px;
+    --btn-ring-glow-hover: 9px;
+    --btn-ring-glow-a-hover: 0.5;
+    --btn-ring-in-w-hover: 14px;
+    --btn-ring-in-blur-hover: 7px;
+    --btn-ring-in-a-hover: 0.35;
+
+    /* the arcs; the pattern repeats every half turn: one arc on each side.
+       The line fades along its whole tail; the inner glow eases out sooner,
+       so it gathers behind the head. */
+    --btn-ring-paint-in: repeating-conic-gradient(
+      from var(--btn-ring-angle),
+      transparent 0deg,
+      transparent calc(var(--btn-ring-arc) - var(--btn-ring-in-tail)),
+      rgb(255 255 255 / 0.25) calc(var(--btn-ring-arc) - var(--btn-ring-in-tail) * 0.45),
+      #fff var(--btn-ring-arc),
+      transparent calc(var(--btn-ring-arc) + var(--btn-ring-head)),
+      transparent 180deg
+    );
+    animation: btn-ring-run var(--btn-ring-every) cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    transition:
+      color var(--btn-ease-t) var(--ease-out),
+      border-color var(--btn-ease-t) var(--ease-out),
+      box-shadow var(--btn-ease-t) var(--ease-out),
+      --btn-ring-h var(--btn-ease-t) var(--ease-out);
+  }
+
+  .btn--secondary:is(:hover, :focus-visible, .is-hover) {
+    --btn-ring-h: 1;
+  }
+
+  @property --btn-ring-o {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+
+  /* 0 at rest → 1 hovered; each value below is mixed between the two */
+  @property --btn-ring-h {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+
+  /* the line, above the glass */
+  .btn_ring {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: calc(
+      var(--btn-ring-o) * (var(--btn-ring-a) + (var(--btn-ring-a-hover) - var(--btn-ring-a)) * var(--btn-ring-h))
+    );
+    filter: drop-shadow(
+      0 0 calc(var(--btn-ring-glow) + (var(--btn-ring-glow-hover) - var(--btn-ring-glow)) * var(--btn-ring-h))
+        rgb(255 255 255 / calc(var(--btn-ring-glow-a) + (var(--btn-ring-glow-a-hover) - var(--btn-ring-glow-a)) * var(--btn-ring-h)))
+    );
+  }
+
+  /* the glow into the button, under the glass, so the lens rim bends it */
+  .btn_ring-in {
+    position: absolute;
+    inset: 0;
+    z-index: -3;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: calc(
+      var(--btn-ring-o) * (var(--btn-ring-in-a) + (var(--btn-ring-in-a-hover) - var(--btn-ring-in-a)) * var(--btn-ring-h))
+    );
+    filter: blur(calc(var(--btn-ring-in-blur) + (var(--btn-ring-in-blur-hover) - var(--btn-ring-in-blur)) * var(--btn-ring-h)));
+  }
+
+  .btn_ring-line,
+  .btn_ring-band {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    /* only the rim: the padding box minus the content box */
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
+
+  /* The line tapers: three rims stacked, each thicker than the last and
+     reaching less far back from the head, so it slims towards its tail.
+     --k: this rim's width (x the line width); --t: how far back it reaches. */
+  .btn_ring-line {
+    --k: var(--btn-ring-taper);
+    --t: var(--btn-ring-arc);
+    padding: calc((var(--btn-ring-w) + (var(--btn-ring-w-hover) - var(--btn-ring-w)) * var(--btn-ring-h)) * var(--k));
+    background: repeating-conic-gradient(
+      from var(--btn-ring-angle),
+      transparent 0deg,
+      transparent calc(var(--btn-ring-arc) - var(--t)),
+      #fff var(--btn-ring-arc),
+      transparent calc(var(--btn-ring-arc) + var(--btn-ring-head)),
+      transparent 180deg
+    );
+    filter: blur(calc(var(--btn-ring-soft) + (var(--btn-ring-soft-hover) - var(--btn-ring-soft)) * var(--btn-ring-h)));
+  }
+
+  .btn_ring-line.is-mid {
+    --k: calc((1 + var(--btn-ring-taper)) / 2);
+    --t: calc(var(--btn-ring-arc) * 0.55);
+  }
+
+  .btn_ring-line.is-head {
+    --k: 1;
+    --t: calc(var(--btn-ring-arc) * 0.22);
+  }
+
+  .btn_ring-band {
+    padding: calc(var(--btn-ring-in-w) + (var(--btn-ring-in-w-hover) - var(--btn-ring-in-w)) * var(--btn-ring-h));
+    background: var(--btn-ring-paint-in);
+  }
+
+  /* drifts half way round (each arc to where the other began) in the first
+     two thirds of the cycle, fading slowly in and out, then rests */
+  @keyframes btn-ring-run {
+    0% {
+      --btn-ring-angle: 0deg;
+      --btn-ring-o: 0;
+    }
+    22% {
+      --btn-ring-o: 1;
+    }
+    44% {
+      --btn-ring-o: 1;
+    }
+    66% {
+      --btn-ring-angle: 180deg;
+      --btn-ring-o: 0;
+    }
+    100% {
+      --btn-ring-angle: 180deg;
+      --btn-ring-o: 0;
+    }
   }
 
   .btn_label {
@@ -185,7 +372,7 @@ const primary = variant === 'primary';
     stroke: currentColor;
   }
 
-  .btn:hover .btn_icon {
+  .btn:is(:hover, .is-hover) .btn_icon {
     transform: translateX(var(--btn-nudge));
   }
 
@@ -195,6 +382,15 @@ const primary = variant === 'primary';
     .btn::after,
     .btn_icon {
       transition-duration: 0.01ms;
+    }
+
+    .btn--secondary {
+      animation: none;
+    }
+
+    .btn_ring,
+    .btn_ring-in {
+      display: none;
     }
   }
 </style>
