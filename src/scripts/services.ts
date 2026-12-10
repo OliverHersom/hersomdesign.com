@@ -1,98 +1,203 @@
 /**
- * Services: the list makes room for the glass logo on the centre of the
- * screen (services-arc.ts). Every frame while the list is on screen, each
- * row's distance from the screen's centre sets its offset and brightness, so
- * scrolling rolls the bulge through the list. Which way it gives way (bowing
- * sideways, or parting vertically) is set by the CSS layout: --sv-mode.
- * The heading sharpens out of a blur, letter by letter, as the section
- * scrolls in (scrubbed).
+ * Services ring (components/Services.astro).
  *
- * Reduced motion: the list keeps the Figma still from the markup.
+ * While the section scrolls through, the ring turns: every service passes
+ * the front (3 o'clock, facing the copy) once, the first at the moment the
+ * stage pins, the last as it lets go. It keeps turning on the way in and out,
+ * so it is already moving as it arrives. The list is one loop round the
+ * visible half of the ring: a row leaving at the top comes back in at the
+ * bottom, out of sight at the back.
+ *
+ * Every frame on screen each row gets its angle from the front (--sv-a), how
+ * close it is to the front (--sv-t: size, weight, marker), its brightness
+ * (--sv-l) and its fade towards the back (--sv-o). The ring's centre is sent
+ * to the backdrop (`hd:services-ring`) so the glass logo sits in it.
+ *
+ * The copy rises line by line as the stage arrives.
+ * Reduced motion: the ring holds the still from the markup.
  */
 import { gsap, SplitText, prefersReducedMotion } from './motion';
-import { arcAt } from './services-arc';
+import { servicesTunerEnabled, mountServicesTuner } from './services-tuner';
+
+const RING = {
+  gap: 40, // px the longest front row keeps from the copy
+};
+
+const smooth = (t: number) => {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+};
 
 export function initServices(root: HTMLElement) {
-  if (prefersReducedMotion()) return;
-
-  const list = root.querySelector<HTMLElement>('[data-sv-list]');
+  const ring = root.querySelector<HTMLElement>('[data-sv-ring]');
+  const probe = root.querySelector<HTMLElement>('[data-sv-probe]');
+  const list = ring?.querySelector<HTMLElement>('.sv_list');
+  const copy = root.querySelector<HTMLElement>('.sv_copy');
   const items = [...root.querySelectorAll<HTMLElement>('[data-sv-item]')];
-  const title = root.querySelector<HTMLElement>('[data-sv-title]');
+  if (!ring || !probe || !list || !items.length) return;
 
-  // ---- list ----
-  if (list && items.length) {
-    let centres: number[] = []; // row centres from the list's top, px
-    let rowH = 1;
-    let mode: 'side' | 'part' = 'side';
-    const last = items.map(() => '');
+  const reduce = prefersReducedMotion();
+  const n = items.length;
+  let step = 6.5; // degrees between rows (--sv-step)
+  let loop = n * step;
+  let fadeFrom = 84;
+  let fadeTo = 104;
+  let lightReach = 3.2; // rows either side of the front that brighten
+  let frontScale = 1.22; // the front row's size
+  let logoSize = 1; // the glass logo's size, x its fit to the ring
+  let blur = 9; // the backdrop blur while the section is up
+  let edgeFade = 0; // px: rows fade out over this much at the top and bottom of the screen
+  let logoX = 0; // px: the glass logo, from the ring's centre
+  let logoY = 0;
+  let widths: number[] = []; // each row's length, px
+  const last = items.map(() => '');
 
-    // (rows only ever move by transform, so their layout rects are stable)
-    const layout = () => {
-      const top = list.getBoundingClientRect().top;
-      const shift = (el: HTMLElement) => parseFloat(el.style.getPropertyValue('--sv-y')) || 0;
-      centres = items.map((el) => {
-        const r = el.getBoundingClientRect();
-        return r.top - shift(el) - top + r.height / 2;
-      });
-      rowH = items[0].offsetHeight || 1;
-      mode = getComputedStyle(root).getPropertyValue('--sv-mode').trim() === 'part' ? 'part' : 'side';
-    };
-    layout();
-    new ResizeObserver(layout).observe(root);
+  // ---- layout: the ring's settings from CSS (--sv-*, also set live by the
+  // slider panel); the rows shrink if the longest one at the front would run
+  // into the copy ----
+  const num = (cs: CSSStyleDeclaration, name: string, fallback: number) => {
+    const v = parseFloat(cs.getPropertyValue(name));
+    return Number.isFinite(v) ? v : fallback;
+  };
+  // a length in px, vw or vh
+  const px = (cs: CSSStyleDeclaration, name: string) => {
+    const raw = cs.getPropertyValue(name).trim();
+    const v = parseFloat(raw) || 0;
+    if (raw.endsWith('vh')) return (v * innerHeight) / 100;
+    if (raw.endsWith('vw')) return (v * innerWidth) / 100;
+    return v;
+  };
+  const layout = () => {
+    const cs = getComputedStyle(root);
+    step = Math.max(0.5, num(cs, '--sv-step', step));
+    loop = n * step;
+    // rows wrap round at the back (half the loop): be gone by then
+    fadeTo = Math.min(loop / 2, num(cs, '--sv-fade-to', fadeTo));
+    fadeFrom = Math.min(fadeTo - 1, num(cs, '--sv-fade-from', fadeFrom));
+    lightReach = Math.max(0.5, num(cs, '--sv-light-reach', lightReach));
+    frontScale = num(cs, '--sv-front', frontScale);
+    logoSize = num(cs, '--sv-logo', logoSize);
+    blur = num(cs, '--sv-blur', blur);
+    edgeFade = px(cs, '--sv-edge-fade');
+    logoX = px(cs, '--sv-logo-x');
+    logoY = px(cs, '--sv-logo-y');
+    last.fill('');
+    list.style.fontSize = '';
+    if (!copy) return;
+    const ringBox = ring.getBoundingClientRect();
+    const copyBox = copy.getBoundingClientRect();
+    // only when the copy sits beside the ring (not under it)
+    if (copyBox.left < ringBox.left) return;
+    const longest = Math.max(...items.map((el) => el.querySelector<HTMLElement>('.sv_w-reg')?.offsetWidth ?? 0));
+    const room = copyBox.left - RING.gap - (ringBox.left + probe.offsetWidth);
+    const fit = room / (longest * frontScale);
+    if (fit < 1) list.style.fontSize = `${parseFloat(getComputedStyle(list).fontSize) * fit}px`;
+  };
 
-    // Light runs narrower than Regular, so the two layers of a row drift apart
-    // along the line while they crossfade. Spread the Light letters until its
-    // row is exactly as wide as the Regular one (in em, so it holds at any size).
-    const matchWidths = () => {
-      items.forEach((el) => {
-        const reg = el.querySelector<HTMLElement>('.sv_w-reg');
-        const light = el.querySelector<HTMLElement>('.sv_w-light');
-        if (!reg || !light) return;
-        light.style.letterSpacing = '';
-        const fs = parseFloat(getComputedStyle(light).fontSize) || 1;
-        const gaps = Math.max(1, (light.textContent ?? '').length - 1);
-        const extra = (reg.getBoundingClientRect().width - light.getBoundingClientRect().width) / gaps / fs;
-        light.style.letterSpacing = `calc(var(--tracking) + ${extra.toFixed(4)}em)`;
-      });
-    };
-    document.fonts.ready.then(matchWidths);
-
-    const tick = () => {
-      const top = list.getBoundingClientRect().top;
-      const vh = window.innerHeight;
-      items.forEach((el, i) => {
-        const a = arcAt(top + centres[i] - vh / 2, vh, mode, rowH);
-        const key = `${a.x.toFixed(1)}|${a.y.toFixed(1)}|${a.light.toFixed(3)}|${a.fade.toFixed(3)}`;
-        if (key === last[i]) return;
-        last[i] = key;
-        el.style.setProperty('--sv-x', `${a.x.toFixed(1)}px`);
-        el.style.setProperty('--sv-y', `${a.y.toFixed(1)}px`);
-        el.style.setProperty('--sv-l', a.light.toFixed(3));
-        el.style.setProperty('--sv-o', a.fade.toFixed(3));
-      });
-    };
-
-    new IntersectionObserver(([e]) => (e.isIntersecting ? gsap.ticker.add(tick) : gsap.ticker.remove(tick)), {
-      rootMargin: '100px 0px',
-    }).observe(list);
-    tick();
-  }
-
-  // ---- heading: letters sharpen as the section comes in ----
-  if (title) {
-    document.fonts.ready.then(() => {
-      const split = SplitText.create(title, { type: 'words,chars', charsClass: 'sv_char' });
-      gsap.fromTo(
-        split.chars,
-        { filter: 'blur(14px)', opacity: 0.2 },
-        {
-          filter: 'blur(0px)',
-          opacity: 1,
-          ease: 'power2.out',
-          stagger: { each: 0.05 },
-          scrollTrigger: { trigger: root, start: 'top 75%', end: 'center 55%', scrub: 0.6 },
-        },
-      );
+  // ---- Light runs narrower than Regular: spread its letters so the two
+  // layers of a row stay on top of each other while they crossfade ----
+  const matchWidths = () => {
+    items.forEach((el) => {
+      const reg = el.querySelector<HTMLElement>('.sv_w-reg');
+      const light = el.querySelector<HTMLElement>('.sv_w-light');
+      if (!reg || !light) return;
+      light.style.letterSpacing = '';
+      const fs = parseFloat(getComputedStyle(light).fontSize) || 1;
+      const gaps = Math.max(1, (light.textContent ?? '').trim().length - 1);
+      const extra = (reg.getBoundingClientRect().width - light.getBoundingClientRect().width) / gaps / fs;
+      light.style.letterSpacing = `calc(var(--tracking) + ${extra.toFixed(4)}em)`;
     });
-  }
+  };
+
+  const relayout = () => {
+    layout();
+    matchWidths();
+    widths = items.map((el) => el.offsetWidth);
+    tick();
+  };
+  document.fonts.ready.then(relayout);
+  new ResizeObserver(relayout).observe(root);
+  // the slider panel changed a setting
+  root.addEventListener('sv:tune', relayout);
+
+  // ---- the ring ----
+  // cy: the ring's centre on screen, px
+  const place = (turn: number, cy: number) => {
+    const R = probe.offsetWidth;
+    items.forEach((el, i) => {
+      // angle from the front, wrapped round the loop: -loop/2 .. loop/2
+      const a = ((((i * step - turn + loop / 2) % loop) + loop) % loop) - loop / 2;
+      const d = Math.abs(a);
+      const t = Math.max(0, 1 - d / step);
+      const light = smooth(1 - d / (step * lightReach));
+      let fade = 1 - smooth((d - fadeFrom) / (fadeTo - fadeFrom));
+      // and towards the top and bottom of the screen, by the row's middle
+      if (edgeFade > 0) {
+        const y = cy + (R + (widths[i] ?? 0) / 2) * Math.sin((a * Math.PI) / 180);
+        fade *= smooth(Math.min(y, innerHeight - y) / edgeFade);
+      }
+      const key = `${a.toFixed(2)}|${fade.toFixed(3)}`;
+      if (key === last[i]) return;
+      last[i] = key;
+      el.style.setProperty('--sv-a', `${a.toFixed(2)}deg`);
+      el.style.setProperty('--sv-t', t.toFixed(3));
+      el.style.setProperty('--sv-l', light.toFixed(3));
+      el.style.setProperty('--sv-o', fade.toFixed(3));
+    });
+  };
+
+  // the glass logo follows the ring's centre, plus its own offset
+  // (viewport fractions)
+  const sendCentre = (r: DOMRect) => {
+    window.dispatchEvent(
+      new CustomEvent('hd:services-ring', {
+        detail: {
+          x: (r.left + logoX) / innerWidth,
+          y: (r.top + logoY) / innerHeight,
+          r: probe.offsetWidth / innerHeight,
+          logo: logoSize,
+          blur,
+        },
+      }),
+    );
+  };
+
+  const tick = () => {
+    const box = root.getBoundingClientRect();
+    const pinLen = Math.max(1, box.height - innerHeight);
+    // 0 as the stage pins, 1 as it lets go; beyond either end it keeps turning
+    const s = -box.top / pinLen;
+    const centre = ring.getBoundingClientRect();
+    if (!reduce) place(s * (n - 1) * step, centre.top);
+    sendCentre(centre);
+  };
+
+  new IntersectionObserver(([e]) => (e.isIntersecting ? gsap.ticker.add(tick) : gsap.ticker.remove(tick)), {
+    rootMargin: '100px 0px',
+  }).observe(root);
+  tick();
+  if (servicesTunerEnabled()) mountServicesTuner(root);
+
+  // ---- copy: lines rise as the stage arrives ----
+  if (reduce) return;
+  document.fonts.ready.then(() => {
+    const blocks = [...root.querySelectorAll<HTMLElement>('[data-sv-reveal]')];
+    const lines = blocks.flatMap((el) =>
+      el.matches('.sv_cta')
+        ? [el]
+        : SplitText.create(el, { type: 'lines', mask: 'lines', linesClass: 'sv_tline' }).lines,
+    );
+    gsap.fromTo(
+      lines,
+      { yPercent: 110, autoAlpha: 0 },
+      {
+        yPercent: 0,
+        autoAlpha: 1,
+        ease: 'hd.out',
+        duration: 1.1,
+        stagger: 0.07,
+        scrollTrigger: { trigger: root, start: 'top 45%', toggleActions: 'play none none reverse' },
+      },
+    );
+  });
 }

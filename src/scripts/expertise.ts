@@ -32,6 +32,11 @@ const LINE_PARK = 125; // a parked line sits a full mask (line + descender room)
 const THUMB_RATIO = 0.7;
 const Z_FRONT = 2;
 
+/** parallax travel per column, of the viewport height, either side of centre */
+const PARALLAX = { card: 0.04, head: 0.1, list: 0.18 };
+/** scroll entrance: where the card and the rows start from */
+const ENTRANCE = { cardY: 60, rowY: 70, rowBlur: 8 };
+
 /**
  * The card's glass: a deep pane, the band reaches far into the card so the
  * render bends well before it meets the edge (defaults in glass.ts GLASS).
@@ -316,7 +321,37 @@ export function initExpertise(root: HTMLElement) {
 
   if (reduce) return;
 
+  // ---- parallax: the three columns travel at their own speeds ----
+  // Side by side only (stacked, they would run into each other). Each one is
+  // at its laid-out spot when the section is centred in the viewport: the
+  // card lags a little, the heading a bit more, the list the most, so it
+  // overtakes them on the way up. Speeds are px per viewport height scrolled.
+  const cardwrap = root.querySelector<HTMLElement>('.ex_cardwrap');
+  const head = root.querySelector<HTMLElement>('.ex_head');
+  gsap.matchMedia().add('(min-width: 961px)', () => {
+    const layers: [HTMLElement | null, number][] = [
+      [cardwrap, PARALLAX.card],
+      [head, PARALLAX.head],
+      [tablist, PARALLAX.list],
+    ];
+    layers.forEach(([el, speed]) => {
+      if (!el) return;
+      gsap.fromTo(
+        el,
+        { y: () => speed * innerHeight },
+        {
+          y: () => -speed * innerHeight,
+          ease: 'none',
+          scrollTrigger: { trigger: root, start: 'top bottom', end: 'bottom top', scrub: true, invalidateOnRefresh: true },
+        },
+      );
+    });
+  });
+
   // ---- scroll entrance ----
+  // In the order of depth: the card settles first, the heading rises line by
+  // line, the rows come up last from further down (they lag furthest in the
+  // parallax too) and sharpen as they land.
   const headSplits = [...root.querySelectorAll<HTMLElement>('[data-ex-heading]')].map((el) =>
     SplitText.create(el, {
       type: 'lines',
@@ -329,23 +364,28 @@ export function initExpertise(root: HTMLElement) {
     }),
   );
   const arrows = root.querySelector<HTMLElement>('.ex_arrows');
-  gsap.set(slides[active], { autoAlpha: 0, scale: PULL_FROM });
-  gsap.set(tabs, { autoAlpha: 0, y: 24 });
-  if (arrows) gsap.set(arrows, { autoAlpha: 0 });
+  const enter = ENTRANCE;
+  gsap.set(slides[active], { autoAlpha: 0, scale: PULL_FROM, y: enter.cardY });
+  gsap.set(tabs, { autoAlpha: 0, y: enter.rowY, filter: `blur(${enter.rowBlur}px)` });
+  if (arrows) gsap.set(arrows, { autoAlpha: 0, y: -8 });
 
   ScrollTrigger.create({
     trigger: root,
-    start: 'top 62%',
+    start: 'top 70%',
     once: true,
     onEnter: () => {
       revealed = true;
       const tl = gsap.timeline({ defaults: { ease: ENTER_EASE } });
-      tl.to(slides[front], { autoAlpha: 1, duration: 0.6, ease: 'power1.out' }, 0)
-        .to(slides[front], { scale: 1, duration: 1.6 }, 0)
-        .to(headSplits.flatMap((s) => s.lines), { yPercent: 0, duration: 1.1, stagger: 0.08 }, 0.1)
-        .to(linesOf(active), { yPercent: 0, duration: 1.1, stagger: STAGGER }, 0.35)
-        .to(tabs, { autoAlpha: 1, y: 0, duration: 1, stagger: 0.08 }, 0.3);
-      if (arrows) tl.to(arrows, { autoAlpha: 1, duration: 0.8 }, 0.55);
+      tl.to(slides[front], { autoAlpha: 1, duration: 0.7, ease: 'power1.out' }, 0)
+        .to(slides[front], { scale: 1, y: 0, duration: 1.8 }, 0)
+        .to(headSplits.flatMap((s) => s.lines), { yPercent: 0, duration: 1.2, stagger: 0.09 }, 0.2)
+        .to(linesOf(active), { yPercent: 0, duration: 1.1, stagger: STAGGER }, 0.6)
+        .to(
+          tabs,
+          { autoAlpha: 1, y: 0, filter: 'blur(0px)', duration: 1.3, stagger: 0.12, clearProps: 'filter' },
+          0.45,
+        );
+      if (arrows) tl.to(arrows, { autoAlpha: 1, y: 0, duration: 0.8 }, 0.9);
     },
   });
 }

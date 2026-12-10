@@ -211,6 +211,16 @@ export function initProjects(root: HTMLElement) {
       let swapped = false;
       let ctaShown = false;
       let pinnedDuration = 1;
+      // while "Explore All" holds the middle of the screen (swapped in, still
+      // pinned), the backdrop swirls behind it (scene-backdrop.ts). It starts
+      // once the last project has scrolled clear of the title by SWIRL_GAP.
+      const SWIRL_GAP = 150; // px between the last card's bottom and the title's top
+      const lastCard = cards[cards.length - 1];
+      const clearOfCards = () => {
+        if (!lastCard) return true;
+        return titleB.getBoundingClientRect().top - lastCard.getBoundingClientRect().bottom >= SWIRL_GAP;
+      };
+      let swirling = false;
       const sync = (progress: number) => {
         const t = progress * pinnedDuration;
         const explore = t >= SWAP_AT;
@@ -219,6 +229,11 @@ export function initProjects(root: HTMLElement) {
           titleB.setAttribute('aria-hidden', String(!explore));
           if (explore) swap.timeScale(1).play();
           else swap.timeScale(1.4).reverse();
+        }
+        const swirl = explore && progress < 0.999 && clearOfCards();
+        if (swirl !== swirling) {
+          swirling = swirl;
+          window.dispatchEvent(new CustomEvent('hd:explore-swirl', { detail: { active: swirl, el: titleB } }));
         }
         const show = t >= CTA_AT;
         if (show !== ctaShown) {
