@@ -91,18 +91,12 @@ const refit = (f: Fit) => {
 const remix = (f: Fit) =>
   f.w > 1 && mixGlass(f.filter, f.t.v, glassFor(f.h, LENS[f.variant].rest), glassFor(f.h, LENS[f.variant].hover), f.h);
 
-/** change one variant's lens on every button now (the slider panel) */
-export function retuneButtonGlass(variant: Variant, p: Partial<GlassParams>, hover = false) {
-  Object.assign(hover ? LENS[variant].hover : LENS[variant].rest, p);
-  fit.forEach((f) => f.variant === variant && f.w > 1 && refit(f));
-}
-
 let svg: SVGSVGElement | null = null;
 let ro: ResizeObserver | null = null;
 let count = 0;
 
-/** give one button's glass layer its lens (also the slider panel's previews) */
-export function addButtonGlass(layer: HTMLElement) {
+/** give one button's glass layer its lens */
+function addButtonGlass(layer: HTMLElement) {
   if (!supportsNavGlass() || fit.has(layer)) return;
   if (!svg) {
     svg = document.createElementNS(SVG_NS, 'svg');
@@ -128,20 +122,18 @@ export function addButtonGlass(layer: HTMLElement) {
   const id = `btn-glass-${count++}`;
   svg.insertAdjacentHTML('beforeend', glassFilterMarkup(id));
 
-  // hover blends to the hover lens; a button held in its hover state (the
-  // slider panel's preview) stays there
+  // hover blends to the hover lens
   const btn = layer.closest<HTMLElement>('.btn');
   const variant: Variant = btn?.classList.contains('btn--secondary') ? 'secondary' : 'primary';
-  const rest = btn?.classList.contains('is-hover') ? 1 : 0;
-  const f: Fit = { filter: svg.lastElementChild as SVGFilterElement, w: 0, h: 0, t: { v: rest }, variant };
+  const f: Fit = { filter: svg.lastElementChild as SVGFilterElement, w: 0, h: 0, t: { v: 0 }, variant };
   fit.set(layer, f);
   const to = (v: number) =>
     gsap.to(f.t, { v, duration: LENS[variant].motion.time, ease: 'power2.out', overwrite: true, onUpdate: () => remix(f) });
   if (btn) {
     btn.addEventListener('pointerenter', () => to(1));
-    btn.addEventListener('pointerleave', () => to(rest));
+    btn.addEventListener('pointerleave', () => to(0));
     btn.addEventListener('focus', () => to(1));
-    btn.addEventListener('blur', () => to(rest));
+    btn.addEventListener('blur', () => to(0));
   }
 
   layer.style.setProperty('--btn-glass', `url(#${id})`);
