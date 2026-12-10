@@ -71,8 +71,6 @@ const CELLS = 8;
     </h2>
   </div>
 
-  <hr class="ts_rule" data-stack-rule />
-
   <!-- the marks change on their own; the full list is below for screen readers -->
   <div class="ts_wall" data-stack-wall aria-hidden="true">
     {
@@ -108,14 +106,16 @@ const CELLS = 8;
     --ts-tile-k: 1.1; /* card height, x 114px @ 1440 */
     --ts-gap-k: 1.25; /* gaps between cards, x 18 / 14px @ 1440 */
     --ts-radius: 24px;
-    --ts-bg-a: 0.08; /* dark fill */
+    --ts-bg-a: 0.28; /* dark fill */
     --ts-tint-a: 0; /* white tint */
     --ts-frost: 0px; /* blurs the backdrop behind the card */
-    --ts-border-a: 0.05;
-    --ts-rim: 0.5px; /* light on the top-left lip */
-    --ts-rim-a: 0.22;
-    --ts-glow: 1.75em; /* glow round the inside edge */
-    --ts-glow-a: 0;
+    --ts-border-a: 0.07;
+    --ts-rim: 1px; /* light on the top-left lip */
+    --ts-rim-a: 0.2;
+    --ts-glow: 1.2em; /* glow round the inside edge */
+    --ts-glow-a: 0.02;
+    --ts-sat: 1.38; /* the backdrop through the card: saturation */
+    --ts-bright: 0.94; /* and brightness (the lens is CARD_LENS in stack.ts) */
 
     --ts-gap-x: calc(clamp(12px, 1.25vw, 18px) * var(--ts-gap-k));
     --ts-gap-y: calc(clamp(10px, 0.97vw, 14px) * var(--ts-gap-k));
@@ -135,11 +135,8 @@ const CELLS = 8;
     letter-spacing: var(--tracking);
   }
 
-  .ts_rule {
-    margin: clamp(40px, 5.3vw, 76px) 0 clamp(32px, 3.8vw, 55px);
-    border: 0;
-    border-top: 1px solid rgb(255 255 255 / 0.3);
-    transform-origin: 0 50%;
+  .ts_head {
+    margin-bottom: clamp(48px, 5.6vw, 80px);
   }
 
   /* ---- the wall ---- */
@@ -162,9 +159,14 @@ const CELLS = 8;
     box-shadow:
       inset var(--ts-rim) var(--ts-rim) 0 rgb(255 255 255 / var(--ts-rim-a)),
       inset 0 0 var(--ts-glow) rgb(255 255 255 / var(--ts-glow-a));
-    backdrop-filter: blur(var(--ts-frost));
+    backdrop-filter: blur(var(--ts-frost)) saturate(var(--ts-sat)) brightness(var(--ts-bright));
     overflow: hidden;
     container-type: size;
+  }
+
+  /* the lens bends the backdrop at the rim and splits it into colour (stack.ts) */
+  .ts_tile:global(.is-liquid) {
+    backdrop-filter: var(--ts-lens) blur(var(--ts-frost)) saturate(var(--ts-sat)) brightness(var(--ts-bright));
   }
 
   /* one mark fills its tile, centred; stack.ts adds the next one beside it */
@@ -207,7 +209,8 @@ const CELLS = 8;
   /* ---- paragraph, from the third column (Paragraph/Medium) ---- */
   .ts_text {
     max-width: 24.3em; /* 437px @ 18px */
-    margin: clamp(28px, 3vw, 43px) 0 0 calc(50% + var(--ts-gap-x) / 2);
+    /* room for the parallax, which brings it up towards the cards */
+    margin: clamp(48px, 5.6vw, 80px) 0 0 calc(50% + var(--ts-gap-x) / 2);
     font-size: var(--text-p-md);
     line-height: var(--leading-p-md);
     letter-spacing: var(--tracking);

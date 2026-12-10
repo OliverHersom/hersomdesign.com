@@ -15,6 +15,7 @@
  */
 import { gsap, ScrollTrigger, SplitText, prefersReducedMotion } from './motion';
 import { createGlass, type GlassShape } from './glass';
+import { fitGlassFilter, glassFilterMarkup, supportsNavGlass, type GlassParams } from './nav-glass';
 
 type Logo = { name: string; src: string; w: number; h: number };
 
@@ -39,6 +40,65 @@ const STACK_GLASS = {
   maxDpr: MAX_DPR,
 };
 
+/** The lens on the backdrop behind each card (the scene's gradient): the
+ *  button glass (nav-glass.ts) as a backdrop-filter, bending what is behind
+ *  inward at the rim and splitting it into colour. Saturation and brightness
+ *  on top are --ts-sat / --ts-bright in TechStack.astro. Chromium only;
+ *  elsewhere the cards stay as they are. */
+const CARD_LENS: GlassParams = {
+  // tuned with a slider panel, 10 Dec 2026
+  bevel: 0.215, // rim band, of the card height (clamped below)
+  bevelMin: 23, // px
+  bevelMax: 36.5, // px
+  depth: 1.54, // inward pull at the edge, of the band width
+  dispersion: 0.6, // colour split at the rim
+  soft: 0.4, // 0: circular bevel, 1: even ramp
+  blur: 0, // px frosting before it is bent
+};
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** one lens filter per card, refitted when the card changes size */
+function initCardLens(tiles: HTMLElement[]) {
+  if (!supportsNavGlass()) return;
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('width', '0');
+  svg.setAttribute('height', '0');
+  svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+  document.body.append(svg);
+
+  const fits = new Map<Element, { filter: SVGFilterElement; w: number; h: number }>();
+  // the lens follows the cards' corners
+  const fit = (f: { filter: SVGFilterElement; w: number; h: number }) => {
+    const radius = parseFloat(getComputedStyle(tiles[0]).borderTopLeftRadius) || 24;
+    fitGlassFilter(f.filter, f.w, f.h, { ...CARD_LENS, radius });
+  };
+  const ro = new ResizeObserver((entries) => {
+    for (const e of entries) {
+      const f = fits.get(e.target);
+      if (!f) continue;
+      // the backdrop filter covers the border box: the map must too, or the
+      // strip it misses (the 1px border) pulls hard and shows as colour chips
+      const box = e.borderBoxSize[0];
+      const w = Math.round(box.inlineSize);
+      const h = Math.round(box.blockSize);
+      if (w < 2 || h < 2 || (w === f.w && h === f.h)) continue;
+      f.w = w;
+      f.h = h;
+      fit(f);
+      (e.target as HTMLElement).classList.add('is-liquid');
+    }
+  });
+  tiles.forEach((t, i) => {
+    const id = `ts-lens-${i}`;
+    svg.insertAdjacentHTML('beforeend', glassFilterMarkup(id));
+    fits.set(t, { filter: svg.lastElementChild as SVGFilterElement, w: 0, h: 0 });
+    t.style.setProperty('--ts-lens', `url(#${id})`);
+    ro.observe(t, { box: 'border-box' });
+  });
+}
+
 function shuffled<T>(a: T[]) {
   const b = a.slice();
   for (let i = b.length - 1; i > 0; i--) {
@@ -57,6 +117,7 @@ export function initStack(root: HTMLElement) {
 
   const reduced = prefersReducedMotion();
   initReveal(root, reduced);
+  initCardLens(tiles); // still, so also with reduced motion
   if (reduced) return; // the first set stays put
 
   const ds = root.dataset;
@@ -234,13 +295,42 @@ export function initStack(root: HTMLElement) {
   });
 }
 
+/** Parallax: as the section passes through the screen, its three layers rise
+ *  at different speeds. Each starts this many px (at 1440, scaled with the
+ *  viewport width) below its place and ends as far above it; the faster ones
+ *  come from further down, so they slide past each other. The wall moves as
+ *  one: its logo glass is drawn on a canvas the size of the wall. */
+const PARALLAX = { title: 40, wall: 90, text: 130 };
+
+function initParallax(root: HTMLElement) {
+  const layers: [Element | null, number][] = [
+    [root.querySelector('[data-stack-head]'), PARALLAX.title],
+    [root.querySelector('[data-stack-wall]'), PARALLAX.wall],
+    [root.querySelector('[data-stack-text]'), PARALLAX.text],
+  ];
+  const k = () => Math.min(window.innerWidth, 1920) / 1440;
+  for (const [el, d] of layers) {
+    if (!el) continue;
+    gsap.fromTo(
+      el,
+      { y: () => d * k() },
+      {
+        y: () => -d * k(),
+        ease: 'none',
+        scrollTrigger: { trigger: root, start: 'top bottom', end: 'bottom top', scrub: true, invalidateOnRefresh: true },
+      },
+    );
+  }
+}
+
 /** The heading's letters sharpen out of a blur from its centre as it scrolls
- *  up the screen (scrubbed, like the Services and Projects titles); the rule
- *  and paragraph come in once as the section arrives (the tiles stay put). */
+ *  up the screen (scrubbed, like the Services and Projects titles); the
+ *  paragraph fades in once as the section arrives. All three layers drift
+ *  at their own speed (initParallax). */
 function initReveal(root: HTMLElement, reduced: boolean) {
   if (reduced) return;
+  initParallax(root);
   const title = root.querySelector<HTMLElement>('.ts_title');
-  const rule = root.querySelector('[data-stack-rule]');
   const text = root.querySelector('[data-stack-text]');
 
   if (title)
@@ -255,10 +345,30 @@ function initReveal(root: HTMLElement, reduced: boolean) {
         );
     });
 
-  const tl = gsap.timeline({
-    defaults: { ease: 'hd.out', duration: 1.1 },
-    scrollTrigger: { trigger: root, start: 'top 75%', once: true },
-  });
-  if (rule) tl.from(rule, { scaleX: 0, duration: 1.4, ease: 'hd.inOut' }, 0.15);
-  if (text) tl.from(text, { y: 20, opacity: 0 }, 0.7);
+  // the cards grow and fade in one after another, row by row, as the wall
+  // arrives (and back out when it is scrolled back above). Scale, not a
+  // slide: the logo glass is drawn on a canvas the size of the wall, and it
+  // follows each card's box and opacity every frame.
+  const tiles = root.querySelectorAll<HTMLElement>('[data-stack-tile]');
+  const wall = root.querySelector('[data-stack-wall]');
+  if (tiles.length && wall)
+    gsap.from(tiles, {
+      opacity: 0,
+      scale: 0.88,
+      duration: 1.1,
+      ease: 'hd.out',
+      stagger: { each: 0.08, grid: 'auto', from: 'start' },
+      scrollTrigger: { trigger: wall, start: 'top 85%', toggleActions: 'play none none reverse' },
+    });
+
+  // the paragraph's y belongs to the parallax, so it only fades and sharpens
+  if (text)
+    gsap.from(text, {
+      opacity: 0,
+      filter: 'blur(8px)',
+      duration: 1.1,
+      ease: 'hd.out',
+      clearProps: 'filter',
+      scrollTrigger: { trigger: text, start: 'top 90%', once: true },
+    });
 }

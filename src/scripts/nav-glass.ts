@@ -34,7 +34,8 @@ const sdRound = (px: number, py: number, bx: number, by: number, r: number) => {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 };
 
-export type GlassParams = typeof NAV_GLASS;
+/** radius: corner radius in px, for a lens on a card; leave out for a pill */
+export type GlassParams = typeof NAV_GLASS & { radius?: number };
 
 /** displacement map for a w × h pill (css px): R/G = 0.5 ± pull along x/y */
 function buildMap(w: number, h: number, band: number, P: GlassParams) {
@@ -45,8 +46,10 @@ function buildMap(w: number, h: number, band: number, P: GlassParams) {
   const img = ctx.createImageData(w, h);
   const hx = w / 2;
   const hy = h / 2;
-  // a pill is rounded all the way, so its corners are always wider than the band
-  const rb = Math.min(hx, hy);
+  // a pill is rounded all the way; a card (P.radius) only at its corners. The
+  // bevel is measured on a shape rounded at least as wide as the band, so the
+  // contours don't crease along the diagonals.
+  const rb = Math.min(hx, hy, Math.max(P.radius ?? Infinity, band));
   const e = 0.75;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
