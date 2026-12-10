@@ -56,10 +56,10 @@ const services = [
   'Design Ops & Handoff',
   'Ongoing Creative Partnership',
 ];
-// the still (no JS): --sv-step apart, the first one at the front
+// the still (no JS): --sv-step apart, the first one at the front, the rest
+// below it (the list has an end; it doesn't wrap round)
 const STEP = 5.6;
-const P = services.length * STEP;
-const still = (i: number) => ((((i * STEP + P / 2) % P) + P) % P) - P / 2;
+const still = (i: number) => i * STEP;
 ---
 
 <section id="services" class="sv" aria-labelledby="sv-title" data-services data-liquid-logo>
@@ -115,23 +115,26 @@ const still = (i: number) => ((((i * STEP + P / 2) % P) + P) % P) - P / 2;
     /* ring: its centre on the stage, the inner radius the rows start from
        (clears the glass logo, which scales with the viewport height) */
     /* big enough that the rows run off the top and bottom of the screen */
-    --sv-cx: -14vw; /* off the left edge: only the right side of the ring shows */
+    /* wide: services.ts places the ring between the logo and the copy, with
+       even gaps; --sv-cx and --sv-logo-x are for phones */
+    --sv-logo-left: -3vw; /* the glass logo's left edge (a little off screen) */
+    --sv-cx: -10vw;
     --sv-cy: 50%;
     --sv-r: 57vh;
     --sv-step: 5.6; /* degrees between rows */
     --sv-fade-from: 84; /* degrees from the front where rows start to fade */
     --sv-fade-to: 98;
     --sv-edge-fade: 18vh; /* rows fade out over this much at the top and bottom of the screen */
-    --sv-logo-x: 0vw; /* the glass logo, from the ring's centre */
+    --sv-logo-x: 19.5vw; /* the glass logo, from the ring's centre */
     --sv-logo-y: 0vh;
-    --sv-fs: clamp(15px, 1.35vw, 24px); /* row text size */
-    --sv-front: 1.22; /* the front row's size */
+    --sv-fs: 19px; /* row text size */
+    --sv-front: 1.23; /* the front row's size */
     --sv-dim: 0.34; /* brightness of the rows away from the front */
     --sv-light-reach: 3.2; /* rows either side of the front that brighten */
-    --sv-copy-x: 58vw; /* where the copy starts */
+    --sv-copy-x: 57.5vw; /* where the copy starts */
     --sv-length: 440vh; /* how long the section holds */
-    --sv-logo: 2; /* glass logo size, x its fit to the ring */
-    --sv-blur: 9; /* backdrop blur while the section is up (3.5 = hero) */
+    --sv-logo: 1.65; /* glass logo size, x its fit to the ring */
+    --sv-blur: 3.7; /* backdrop blur while the section is up (3.5 = hero) */
     position: relative;
     height: var(--sv-length);
   }

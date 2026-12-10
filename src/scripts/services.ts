@@ -3,13 +3,12 @@
  *
  * While the section scrolls through, the ring turns: every service passes
  * the front (3 o'clock, facing the copy) once, the first at the moment the
- * stage pins, the last as it lets go. It keeps turning on the way in and out,
- * so it is already moving as it arrives. The list is one loop round the
- * visible half of the ring: a row leaving at the top comes back in at the
- * bottom, out of sight at the back.
+ * stage pins (the ring centred on screen), the last as it lets go. On the way
+ * in and out it holds still. The list has a start and an end: nothing sits
+ * above the first service or below the last.
  *
  * Every frame on screen each row gets its angle from the front (--sv-a), how
- * close it is to the front (--sv-t: size, weight, marker), its brightness
+ * close it is to the front (--sv-t: size, weight), its brightness
  * (--sv-l) and its fade towards the back (--sv-o). The ring's centre is sent
  * to the backdrop (`hd:services-ring`) so the glass logo sits in it.
  *
@@ -17,11 +16,23 @@
  * Reduced motion: the ring holds the still from the markup.
  */
 import { gsap, SplitText, prefersReducedMotion } from './motion';
-import { servicesTunerEnabled, mountServicesTuner } from './services-tuner';
 
 const RING = {
-  gap: 40, // px the longest front row keeps from the copy
+  minGap: 24, // px (and at least 3.5vw on wide screens): below it, things shrink
 };
+
+// The glass logo (a layer of the backdrop scene). Measured in the scene: its
+// width is 0.72 x the viewport height x (scale + 0.2). Its scale follows the
+// ring's radius r (in viewport heights), x --sv-logo.
+const LOGO = {
+  width: 0.72,
+  maxScale: 0.22, // the editor value
+  perRadius: 1.05,
+};
+const logoScale = (r: number, size: number) => Math.min(LOGO.maxScale, LOGO.perRadius * r) * size;
+
+// the portrait / phone layout (as in Services.astro)
+const NARROW = '(max-aspect-ratio: 1/1), (max-width: 899px)';
 
 const smooth = (t: number) => {
   const x = Math.min(1, Math.max(0, t));
@@ -39,7 +50,6 @@ export function initServices(root: HTMLElement) {
   const reduce = prefersReducedMotion();
   const n = items.length;
   let step = 6.5; // degrees between rows (--sv-step)
-  let loop = n * step;
   let fadeFrom = 84;
   let fadeTo = 104;
   let lightReach = 3.2; // rows either side of the front that brighten
@@ -47,14 +57,20 @@ export function initServices(root: HTMLElement) {
   let logoSize = 1; // the glass logo's size, x its fit to the ring
   let blur = 9; // the backdrop blur while the section is up
   let edgeFade = 0; // px: rows fade out over this much at the top and bottom of the screen
-  let logoX = 0; // px: the glass logo, from the ring's centre
+  let logoX = 0; // px: the glass logo, from the ring's centre (phones)
   let logoY = 0;
+  let logoLeftAt: number | null = null; // px from the left: the logo's centre (wide)
+  let scale = 0; // the logo's scale in the scene
   let widths: number[] = []; // each row's length, px
   const last = items.map(() => '');
 
-  // ---- layout: the ring's settings from CSS (--sv-*, also set live by the
-  // slider panel); the rows shrink if the longest one at the front would run
-  // into the copy ----
+  // ---- layout: the ring's settings from CSS (--sv-* in Services.astro).
+  // Wide: logo, ring and copy sit side by side with the same gap between
+  // each: the logo's left edge at --sv-logo-left, the copy at --sv-copy-x,
+  // and logo, gap, front row (the longest), gap in between. If the gaps would
+  // get too small, the rows shrink.
+  // Phones: the ring sits at --sv-cx / --sv-cy with the logo in its centre;
+  // the rows shrink if the longest would run into the copy. ----
   const num = (cs: CSSStyleDeclaration, name: string, fallback: number) => {
     const v = parseFloat(cs.getPropertyValue(name));
     return Number.isFinite(v) ? v : fallback;
@@ -70,9 +86,7 @@ export function initServices(root: HTMLElement) {
   const layout = () => {
     const cs = getComputedStyle(root);
     step = Math.max(0.5, num(cs, '--sv-step', step));
-    loop = n * step;
-    // rows wrap round at the back (half the loop): be gone by then
-    fadeTo = Math.min(loop / 2, num(cs, '--sv-fade-to', fadeTo));
+    fadeTo = num(cs, '--sv-fade-to', fadeTo);
     fadeFrom = Math.min(fadeTo - 1, num(cs, '--sv-fade-from', fadeFrom));
     lightReach = Math.max(0.5, num(cs, '--sv-light-reach', lightReach));
     frontScale = num(cs, '--sv-front', frontScale);
@@ -83,15 +97,41 @@ export function initServices(root: HTMLElement) {
     logoY = px(cs, '--sv-logo-y');
     last.fill('');
     list.style.fontSize = '';
+    ring.style.left = '';
+    logoLeftAt = null;
+    const R = probe.offsetWidth;
+    scale = logoScale(R / innerHeight, logoSize);
     if (!copy) return;
-    const ringBox = ring.getBoundingClientRect();
-    const copyBox = copy.getBoundingClientRect();
-    // only when the copy sits beside the ring (not under it)
-    if (copyBox.left < ringBox.left) return;
+    const copyLeft = copy.getBoundingClientRect().left;
+    const fontSize = parseFloat(getComputedStyle(list).fontSize);
     const longest = Math.max(...items.map((el) => el.querySelector<HTMLElement>('.sv_w-reg')?.offsetWidth ?? 0));
-    const room = copyBox.left - RING.gap - (ringBox.left + probe.offsetWidth);
-    const fit = room / (longest * frontScale);
-    if (fit < 1) list.style.fontSize = `${parseFloat(getComputedStyle(list).fontSize) * fit}px`;
+    let front = longest * frontScale; // the longest row, at the front
+
+    if (matchMedia(NARROW).matches) {
+      const ringBox = ring.getBoundingClientRect();
+      // only when the copy sits beside the ring (not under it)
+      if (copyLeft < ringBox.left) return;
+      const fit = (copyLeft - RING.minGap - (ringBox.left + R)) / front;
+      if (fit < 1) list.style.fontSize = `${fontSize * fit}px`;
+      return;
+    }
+
+    let logoW = LOGO.width * innerHeight * (scale + 0.2);
+    const logoLeft = px(cs, '--sv-logo-left');
+    const minGap = Math.max(RING.minGap, innerWidth * 0.035);
+    let gap = (copyLeft - logoLeft - logoW - front) / 2;
+    if (gap < minGap) {
+      // logo and rows shrink together
+      const k = Math.max(0.2, (copyLeft - logoLeft - 2 * minGap) / (logoW + front));
+      list.style.fontSize = `${fontSize * k}px`;
+      front *= k;
+      logoW *= k;
+      scale = logoW / (LOGO.width * innerHeight) - 0.2;
+      gap = (copyLeft - logoLeft - logoW - front) / 2;
+    }
+    const inner = logoLeft + logoW + gap; // where the rows start
+    ring.style.left = `${inner - R}px`;
+    logoLeftAt = logoLeft + logoW / 2;
   };
 
   // ---- Light runs narrower than Regular: spread its letters so the two
@@ -117,16 +157,14 @@ export function initServices(root: HTMLElement) {
   };
   document.fonts.ready.then(relayout);
   new ResizeObserver(relayout).observe(root);
-  // the slider panel changed a setting
-  root.addEventListener('sv:tune', relayout);
 
   // ---- the ring ----
   // cy: the ring's centre on screen, px
   const place = (turn: number, cy: number) => {
     const R = probe.offsetWidth;
     items.forEach((el, i) => {
-      // angle from the front, wrapped round the loop: -loop/2 .. loop/2
-      const a = ((((i * step - turn + loop / 2) % loop) + loop) % loop) - loop / 2;
+      // angle from the front; the list has a start and an end, no wrap
+      const a = i * step - turn;
       const d = Math.abs(a);
       const t = Math.max(0, 1 - d / step);
       const light = smooth(1 - d / (step * lightReach));
@@ -152,10 +190,9 @@ export function initServices(root: HTMLElement) {
     window.dispatchEvent(
       new CustomEvent('hd:services-ring', {
         detail: {
-          x: (r.left + logoX) / innerWidth,
+          x: (logoLeftAt ?? r.left + logoX) / innerWidth,
           y: (r.top + logoY) / innerHeight,
-          r: probe.offsetWidth / innerHeight,
-          logo: logoSize,
+          scale,
           blur,
         },
       }),
@@ -165,8 +202,10 @@ export function initServices(root: HTMLElement) {
   const tick = () => {
     const box = root.getBoundingClientRect();
     const pinLen = Math.max(1, box.height - innerHeight);
-    // 0 as the stage pins, 1 as it lets go; beyond either end it keeps turning
-    const s = -box.top / pinLen;
+    // 0 as the stage pins (ring centred on screen, first service at the
+    // front), 1 as it lets go (last service at the front); the ring holds
+    // still while the section scrolls in and out
+    const s = Math.min(1, Math.max(0, -box.top / pinLen));
     const centre = ring.getBoundingClientRect();
     if (!reduce) place(s * (n - 1) * step, centre.top);
     sendCentre(centre);
@@ -176,7 +215,6 @@ export function initServices(root: HTMLElement) {
     rootMargin: '100px 0px',
   }).observe(root);
   tick();
-  if (servicesTunerEnabled()) mountServicesTuner(root);
 
   // ---- copy: lines rise as the stage arrives ----
   if (reduce) return;

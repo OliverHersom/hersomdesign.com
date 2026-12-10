@@ -40,15 +40,10 @@ export function initCta(root: HTMLElement) {
     loading = true;
     try {
       if (variant() === 'spiral') {
-        const { createSpiral, SPIRAL_DEFAULTS } = await import('./spiral.js');
-        // slider panel: dev server, or ?tune on the live site (spiral-tuner.ts)
-        const tuner = await import('./spiral-tuner');
-        const tune = tuner.tunerEnabled();
+        const { createSpiral } = await import('./spiral.js');
         // the spiral keeps its own tuned brightness (SPIRAL_DEFAULTS.dim)
         const scene = { transparent: SCENE.transparent, background: SCENE.background };
-        const spiral = createSpiral(host, { images: shots, ...scene, ...(tune ? tuner.savedTuning() : {}) });
-        burst = spiral as Burst;
-        if (tune) tuner.mountTuner(spiral, { ...SPIRAL_DEFAULTS, ...scene } as Record<string, number>);
+        burst = createSpiral(host, { images: shots, ...scene }) as Burst;
       } else {
         const { createBurst } = await import('./burst.js');
         burst = createBurst(host, { images: shots, ...SCENE }) as Burst;

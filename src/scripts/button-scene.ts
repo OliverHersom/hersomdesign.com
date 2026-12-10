@@ -8,7 +8,8 @@
  *   element, not by its place in UnicornStudio.scenes.
  * - Hover tweens a multiplier on every animating layer's speed; the runtime
  *   reads `speed` each frame, so the change is smooth.
- * - Reduced motion and Save-Data keep the static glint poster.
+ * - Reduced motion: the scene loads but holds still. Save-Data: no scene,
+ *   the button keeps only its glass, glow and border.
  */
 import { gsap, prefersReducedMotion } from './motion';
 import { url } from '@/lib/url';
@@ -16,8 +17,12 @@ import { url } from '@/lib/url';
 const PROJECT_ID = '1NoOBFdsiTDncLSkGI0P';
 const RUNTIME = url('/vendor/unicornStudio-2.6.1.umd.js');
 
-/** speed multiplier while hovered */
-const HOVER_SPEED = 2.4;
+/** the scene's motion (tuned with a slider panel, 10 Dec 2026) */
+const BUTTON_SCENE = {
+  speed: 0.8, // x the scene's own animation speed, at rest
+  hover: 3, // x that, while hovered
+  ramp: 0.75, // s to speed up / slow down
+};
 
 type Layer = { speed: number; animating?: boolean };
 type Scene = { layers: Layer[]; destroy?: () => void };
@@ -51,14 +56,17 @@ function speedControl(btn: HTMLElement, scene: Scene) {
   const layers = scene.layers.filter((l) => l.animating);
   const base = layers.map((l) => l.speed);
   const state = { m: 1 };
-  const apply = () => layers.forEach((l, i) => (l.speed = base[i] * state.m));
+  const apply = () => layers.forEach((l, i) => (l.speed = base[i] * BUTTON_SCENE.speed * state.m));
   const to = (m: number) =>
-    gsap.to(state, { m, duration: 0.7, ease: 'power2.out', overwrite: true, onUpdate: apply });
+    gsap.to(state, { m, duration: BUTTON_SCENE.ramp, ease: 'power2.out', overwrite: true, onUpdate: apply });
+  const on = () => to(BUTTON_SCENE.hover);
+  const off = () => to(1);
 
-  btn.addEventListener('pointerenter', () => to(HOVER_SPEED));
-  btn.addEventListener('pointerleave', () => to(1));
-  btn.addEventListener('focus', () => to(HOVER_SPEED));
-  btn.addEventListener('blur', () => to(1));
+  btn.addEventListener('pointerenter', on);
+  btn.addEventListener('pointerleave', off);
+  btn.addEventListener('focus', on);
+  btn.addEventListener('blur', off);
+  apply();
 }
 
 async function mount(btn: HTMLElement) {
@@ -92,7 +100,8 @@ export function initButtonScenes() {
   if (!buttons.length) return;
 
   const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-  if (prefersReducedMotion() || saveData) return;
+  if (saveData) return;
+  if (prefersReducedMotion()) Object.assign(BUTTON_SCENE, { speed: 0, hover: 1 });
 
   const start = () => {
     const io = new IntersectionObserver(

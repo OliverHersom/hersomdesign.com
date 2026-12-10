@@ -173,19 +173,16 @@ const BLUR_VAR = 'backdropBlur';
 const BLUR_REST = 3.5; // the editor value: the hero look
 const BLUR_SERVICES = 9;
 
+// The logo's scale; services.ts works it out with the layout, as it places
+// the ring and the copy round the logo.
 const LOGO_SCALE_VAR = 'logoScale';
-const LOGO_SCALE_MAX = 0.22; // the editor value
-// The logo's width follows the viewport height: ~0.3vh at scale 0.22. To sit
-// in the ring with air round it (width ~1.4 x the inner radius):
-// scale = 0.22 x 1.4r / 0.3 ~ 1.05 x r, with r the radius in viewport heights.
-const LOGO_SCALE_PER_RADIUS = 1.05;
 
-// The section can retune both (--sv-logo, --sv-blur; the slider panel does):
-// they arrive with the ring's centre.
+// The section sets the blur (--sv-blur in Services.astro): it
+// arrives with the ring's centre.
 let servicesBlur = BLUR_SERVICES;
 let applyBlur: () => void = () => {};
 
-type RingDetail = { x: number; y: number; r: number; logo?: number; blur?: number };
+type RingDetail = { x: number; y: number; scale: number; blur?: number };
 
 function initLogoPosition(scene: UnicornScene) {
   if (!scene.getVariableDefinition?.(LOGO_POS_VAR)) return;
@@ -195,7 +192,7 @@ function initLogoPosition(scene: UnicornScene) {
   let ly = -1;
   let ls = -1;
   window.addEventListener('hd:services-ring', (e) => {
-    const { x, y, r, logo = 1, blur } = (e as CustomEvent<RingDetail>).detail;
+    const { x, y, scale: s, blur } = (e as CustomEvent<RingDetail>).detail;
     if (Math.abs(x - lx) > 0.0005 || Math.abs(y - ly) > 0.0005) {
       lx = x;
       ly = y;
@@ -205,7 +202,6 @@ function initLogoPosition(scene: UnicornScene) {
       servicesBlur = blur;
       applyBlur();
     }
-    const s = Math.min(LOGO_SCALE_MAX, LOGO_SCALE_PER_RADIUS * r) * logo;
     if (hasScale && Math.abs(s - ls) > 0.001) {
       ls = s;
       set(LOGO_SCALE_VAR, s);

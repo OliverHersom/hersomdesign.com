@@ -90,7 +90,10 @@ export function glassFilterMarkup(id: string) {
   return (
     `<filter id="${id}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">` +
     `<feGaussianBlur in="SourceGraphic" stdDeviation="1" result="soft"/>` +
-    `<feImage x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="map"/>` +
+    // two lens shapes, blended (mixGlass): the buttons' rest and hover lenses
+    `<feImage x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="mapA"/>` +
+    `<feImage x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="mapB"/>` +
+    `<feComposite in="mapA" in2="mapB" operator="arithmetic" k1="0" k2="1" k3="0" k4="0" result="map"/>` +
     ch('r') + ch('g') + ch('b') +
     keep('1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0', 'r') +
     keep('0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', 'g') +
@@ -102,16 +105,36 @@ export function glassFilterMarkup(id: string) {
   );
 }
 
+const bandOf = (P: GlassParams, H: number) => Math.min(P.bevelMax, Math.max(P.bevelMin, H * P.bevel), H / 2);
+
 /** size a lens filter's displacement map and strengths to a W × H pill */
 export function fitGlassFilter(filter: SVGFilterElement, W: number, H: number, P: GlassParams) {
-  const band = Math.min(P.bevelMax, Math.max(P.bevelMin, H * P.bevel), H / 2);
-  const depth = band * P.depth;
-  const map = filter.querySelector('feImage')!;
-  map.setAttribute('href', buildMap(W, H, band, P));
-  map.setAttribute('width', String(W));
-  map.setAttribute('height', String(H));
-  filter.querySelector('feGaussianBlur')?.setAttribute('stdDeviation', String(P.blur));
-  const k = { r: 1 - P.dispersion, g: 1, b: 1 + P.dispersion };
+  fitGlassMaps(filter, W, H, P, P);
+  mixGlass(filter, 0, P, P, H);
+}
+
+/** build both lens shapes of a filter: A (t = 0) and B (t = 1) */
+export function fitGlassMaps(filter: SVGFilterElement, W: number, H: number, A: GlassParams, B: GlassParams) {
+  // the nav's filter (Navbar.astro) has only the one
+  const mapA = buildMap(W, H, bandOf(A, H), A);
+  filter.querySelectorAll('feImage').forEach((img, i) => {
+    img.setAttribute('href', i === 0 || A === B ? mapA : buildMap(W, H, bandOf(B, H), B));
+    img.setAttribute('width', String(W));
+    img.setAttribute('height', String(H));
+  });
+}
+
+/** blend a filter between lens A (t = 0) and B (t = 1): shape, strength,
+ *  colour split and frosting */
+export function mixGlass(filter: SVGFilterElement, t: number, A: GlassParams, B: GlassParams, H: number) {
+  const mix = (a: number, b: number) => a + (b - a) * t;
+  const mixComp = filter.querySelector('feComposite');
+  mixComp?.setAttribute('k2', String(1 - t));
+  mixComp?.setAttribute('k3', String(t));
+  filter.querySelector('feGaussianBlur')?.setAttribute('stdDeviation', String(mix(A.blur, B.blur)));
+  const depth = mix(bandOf(A, H) * A.depth, bandOf(B, H) * B.depth);
+  const disp = mix(A.dispersion, B.dispersion);
+  const k = { r: 1 - disp, g: 1, b: 1 + disp };
   filter.querySelectorAll<SVGFEDisplacementMapElement>('feDisplacementMap').forEach((d) => {
     const ch = d.dataset.ch as keyof typeof k;
     d.setAttribute('scale', String(2 * depth * k[ch]));

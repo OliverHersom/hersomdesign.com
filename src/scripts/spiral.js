@@ -18,7 +18,7 @@
  */
 import * as THREE from "three";
 
-// Tuned with the slider panel (spiral-tuner.ts), 9 Dec 2026.
+// Tuned with a slider panel, 9 Dec 2026.
 const DEFAULTS = {
   images: [],
   background: "#070707",
