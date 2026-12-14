@@ -74,7 +74,7 @@ const count = rows.flat().length;
         {row.map((p) => (
           <article class={`work_card work_card--${p.slot}`}>
             <a class="work_link" href={url(`/projects/${p.slug}`)} data-work-card data-cursor="Explore Case Study">
-              <div class="work_media" data-work-media style={`aspect-ratio: ${p.image.width} / ${p.image.height}`}>
+              <div class="work_media" data-work-media style={`--work-aspect: ${p.image.width} / ${p.image.height}`}>
                 <div class="work_inner" data-work-inner>
                   <Picture
                     src={p.image}
@@ -250,6 +250,7 @@ const count = rows.flat().length;
 
   .work_media {
     position: relative;
+    aspect-ratio: var(--work-aspect); /* the image's own; square on phones */
     overflow: hidden;
     border-radius: var(--work-radius);
     background: #151515;
@@ -381,6 +382,10 @@ const count = rows.flat().length;
     .work_card--e {
       width: 100%;
       margin: 0;
+    }
+
+    .work_media {
+      aspect-ratio: 1;
     }
 
     .work_caption {

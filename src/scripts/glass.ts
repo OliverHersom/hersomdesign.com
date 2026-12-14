@@ -110,9 +110,16 @@ vec2 toImg(vec2 uv) {
   return vec2((uv.x - uMap.x) / uMap.z, 1.0 - ((1.0 - uv.y) - uMap.y) / uMap.w);
 }
 
+// The mip level for every tap, taken once in main() where all pixels run
+// together. A texture() inside the rim branch works its level out from
+// neighbouring pixels, and where those took the other branch (along the
+// band's inner edge) Apple GPUs pick a wrong one: a hard line on iPhones.
+vec2 gdx;
+vec2 gdy;
+
 vec4 samp(vec2 uv) {
   vec2 t = toImg(uv);
-  vec4 c = texture(uImage, t);
+  vec4 c = textureGrad(uImage, t, gdx, gdy);
   // a render flattened onto a dark matte (no alpha): take the matte back out.
   // What is left over it is the render's light, premultiplied; its brightest
   // channel is its cover. Bright parts stay solid, the matte goes clear, and
@@ -134,19 +141,32 @@ float sdRound(vec2 p, vec2 b, float r) {
 }
 
 void main() {
+  vec2 t0 = toImg(vUv);
+  gdx = dFdx(t0);
+  gdy = dFdy(t0);
+
   // ---- glass geometry (css px, y down) ----
   vec2 c = vec2(vUv.x, 1.0 - vUv.y) * uSize - uShape.xy;
   vec2 hs = uShape.zw;
   float d = sdRound(c, hs, uRadius);
-  // The bevel is measured on a pane rounded at least as wide as the band:
-  // a tight corner would crease the inner contours along the diagonals.
+  // Depth into the rim band. Its contours start on the pane's own corner
+  // (so the bevel follows the card's radius) and round off evenly to a
+  // point at the band's inner edge, instead of creasing along the
+  // diagonals: the contour at depth t is the one of a pane rounded
+  // mix(radius, rb, t / band), found in a few steps (it hardly moves).
   float rb = min(max(uRadius, uBevel), min(hs.x, hs.y));
-  float db = sdRound(c, hs, rb);
+  float into = -d;
+  for (int k = 0; k < 3; k++) {
+    float r = mix(uRadius, rb, clamp(into / uBevel, 0.0, 1.0));
+    into = -sdRound(c, hs, r);
+  }
+  // the bend's direction: the band's mid contour, smooth round the corners
+  float rn = mix(uRadius, rb, 0.5);
   vec2 e = vec2(0.75, 0.0);
-  vec2 n = vec2(sdRound(c + e.xy, hs, rb) - sdRound(c - e.xy, hs, rb),
-                sdRound(c + e.yx, hs, rb) - sdRound(c - e.yx, hs, rb));
+  vec2 n = vec2(sdRound(c + e.xy, hs, rn) - sdRound(c - e.xy, hs, rn),
+                sdRound(c + e.yx, hs, rn) - sdRound(c - e.yx, hs, rn));
   n = length(n) > 1e-5 ? normalize(n) : vec2(0.0); // outward
-  float rim = 1.0 - clamp(-db / uBevel, 0.0, 1.0);  // 1 at the edge → 0 on the flat
+  float rim = 1.0 - clamp(into / uBevel, 0.0, 1.0);  // 1 at the edge → 0 on the flat
   // circular bevel profile: gentle at first, steep at the lip
   // (soft: eases towards an even ramp, so the bend reaches deep into the pane)
   float bend = mix(1.0 - sqrt(max(1.0 - rim * rim, 0.0)), rim * rim * (3.0 - 2.0 * rim), uSoft);
