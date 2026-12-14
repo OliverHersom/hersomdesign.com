@@ -391,5 +391,32 @@ const count = rows.flat().length;
     .work_caption {
       padding-top: 16px;
     }
+
+    /* phones: no pinning (projects.ts) — the heading sits above the cards,
+       the Playground button below them */
+    .work_stage {
+      padding-bottom: 112px;
+    }
+
+    .work_sticky,
+    .work_head {
+      position: static;
+      height: auto;
+    }
+
+    .work_sticky {
+      display: block;
+    }
+
+    .work_list {
+      margin-top: 48px;
+      padding: 0;
+    }
+
+    .work_cta {
+      top: auto;
+      bottom: 0;
+      visibility: visible;
+    }
   }
 </style>

@@ -1,0 +1,69 @@
+<!--
+  The page's own scrollbar (scripts/scrollbar.ts): a slim thumb over the
+  right edge that takes no width, so the page never shifts when scrolling is
+  locked (the menu). It shows while scrolling or when the pointer is near,
+  and can be dragged or clicked like the native one. Mouse and trackpad
+  only; touch screens keep their own overlay bar.
+-->
+<div class="sbar" data-scrollbar aria-hidden="true">
+  <div class="sbar_thumb" data-scrollbar-thumb></div>
+</div>
+
+<script>
+  import { initScrollbar } from '@/scripts/scrollbar';
+  initScrollbar();
+</script>
+
+<style>
+  /* the native bar goes once this one runs (scrollbar.ts sets the class) */
+  :global(html.has-sbar) {
+    scrollbar-width: none;
+  }
+
+  :global(html.has-sbar::-webkit-scrollbar) {
+    display: none;
+  }
+
+  .sbar {
+    --sbar-pad: 6px;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 90;
+    width: 16px;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.4s var(--ease-out),
+      visibility 0s linear 0.4s;
+  }
+
+  :global(html.has-sbar) .sbar {
+    visibility: visible;
+  }
+
+  .sbar:global(.is-active),
+  .sbar:hover {
+    opacity: 1;
+    transition: opacity 0.2s var(--ease-out);
+  }
+
+  .sbar_thumb {
+    position: absolute;
+    top: 0;
+    right: 5px;
+    width: 4px;
+    border-radius: 4px;
+    background: rgb(255 255 255 / 0.34);
+    transition:
+      width 0.25s var(--ease-out),
+      background-color 0.25s var(--ease-out);
+  }
+
+  .sbar:hover .sbar_thumb,
+  .sbar:global(.is-dragging) .sbar_thumb {
+    width: 6px;
+    background: rgb(255 255 255 / 0.55);
+  }
+</style>

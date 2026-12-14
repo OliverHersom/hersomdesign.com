@@ -17,281 +17,335 @@ const links = [
 ];
 ---
 
-<header class="nav" data-floating-nav data-detach-threshold="80" data-detach-duration="0.9">
-  <!-- Glass behind each shape (scripts/floating-navbar.ts places them):
-       Chromium bends the backdrop with #nav-glass / #nav-glass-cta, other
-       browsers get a frosted blur. -->
-  <div class="nav_glass nav_glass--main" data-nav-glass="main" aria-hidden="true"></div>
-  <div class="nav_glass nav_glass--cta" data-nav-glass="cta" aria-hidden="true"></div>
+<!--
+  The nav: a glass pill at the bottom of the screen with Menu and Contact.
+  Menu grows the pill upward into a card with the links (scripts/nav.ts);
+  the pill stays at the card's foot and Menu turns into Close. The whole
+  shape is one pane of the site's liquid glass (Chromium; a frosted blur
+  elsewhere), its lens blending from the pill's to the card's as it grows.
+-->
+<header class="nav" data-nav>
+  <div class="nav_scrim" data-nav-scrim aria-hidden="true"></div>
 
-  <!-- Tint: the pill and the Contact button as one goo layer, so they
-       stretch into each other while they part. -->
-  <div class="nav_goo" aria-hidden="true">
-    <div class="nav_blob" data-nav-blob="main"></div>
-    <div class="nav_blob" data-nav-blob="cta"></div>
+  <div class="nav_shell" data-nav-shell>
+    <div class="nav_glass" data-nav-glass aria-hidden="true"></div>
+    <div class="nav_tint" aria-hidden="true"></div>
+
+    <nav class="nav_panel" id="nav-panel" data-nav-panel aria-label="Main" inert>
+      <a class="nav_home" data-nav-item href={url('/')} aria-label="hersom design — home">
+        <Logo aria-hidden="true" />
+      </a>
+
+      <ul class="nav_links">
+        {
+          links.map((l) => (
+            <li data-nav-item>
+              <a class="nav_link" href={url(l.href)} aria-current={path.startsWith(l.href) ? 'page' : undefined}>
+                <span class="nav_link_label">{l.label}</span>
+                {l.count != null && (
+                  <sup class="nav_link_count" aria-label={`${l.count} projects`}>
+                    {l.count}
+                  </sup>
+                )}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+
+      <div class="nav_meta" data-nav-item>
+        <span class="nav_meta_label">Language</span>
+        <span class="nav_lang">
+          <a href={url('/')} hreflang="en" aria-current="true">EN</a>
+          <a href={url('/de')} hreflang="de" aria-label="Sprache: Deutsch">DE</a>
+        </span>
+      </div>
+    </nav>
+
+    <div class="nav_bar" data-nav-bar>
+      <button class="nav_menu" type="button" data-nav-toggle aria-expanded="false" aria-controls="nav-panel">
+        <span class="nav_menu_icon" aria-hidden="true"><i></i><i></i></span>
+        <span class="nav_menu_label" data-nav-label>
+          <span>Menu</span>
+          <span aria-hidden="true">Close</span>
+        </span>
+      </button>
+      <a class="nav_cta" href={url('/contact')}>Contact</a>
+    </div>
   </div>
-
-  <svg class="nav_defs" width="0" height="0" aria-hidden="true" focusable="false">
-    <filter id="nav-goo" x="-10%" y="-50%" width="120%" height="200%" color-interpolation-filters="sRGB">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="9"></feGaussianBlur>
-      <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11"></feColorMatrix>
-    </filter>
-    {
-      ['main', 'cta'].map((k) => (
-        <filter
-          id={k === 'main' ? 'nav-glass' : 'nav-glass-cta'}
-          data-nav-glass-filter={k}
-          x="0"
-          y="0"
-          width="100%"
-          height="100%"
-          color-interpolation-filters="sRGB"
-        >
-          <feGaussianBlur in="SourceGraphic" stdDeviation="1" result="soft" />
-          <feImage x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="map" />
-          <feDisplacementMap data-ch="r" in="soft" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G" result="dr" />
-          <feDisplacementMap data-ch="g" in="soft" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G" result="dg" />
-          <feDisplacementMap data-ch="b" in="soft" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G" result="db" />
-          <feColorMatrix in="dr" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r" />
-          <feColorMatrix in="dg" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g" />
-          <feColorMatrix in="db" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b" />
-          <feBlend in="r" in2="g" mode="screen" result="rg" />
-          <feBlend in="rg" in2="b" mode="screen" result="rgb" />
-          <feColorMatrix in="rgb" type="saturate" values="1.3" />
-        </filter>
-      ))
-    }
-  </svg>
-
-  <nav class="nav_row" data-nav-row aria-label="Main">
-    <a class="nav_logo" data-nav-shift href={url('/')} aria-label="hersom design — home">
-      <Logo aria-hidden="true" />
-    </a>
-
-    <ul class="nav_links" data-nav-shift>
-      {
-        links.map((l) => (
-          <li>
-            <a class="nav_link" href={url(l.href)} aria-current={path.startsWith(l.href) ? 'page' : undefined}>
-              <span class="nav_link_label">{l.label}</span>
-              {l.count != null && (
-                <sup class="nav_link_count" aria-label={`${l.count} projects`}>
-                  {l.count}
-                </sup>
-              )}
-            </a>
-          </li>
-        ))
-      }
-    </ul>
-
-    <a class="nav_lang" data-nav-shift href={url('/de')} hreflang="de" aria-label="Sprache: Deutsch">EN</a>
-    <a class="nav_cta" data-nav-cta href={url('/contact')}>Contact</a>
-  </nav>
-
-  <!-- where the detached Contact button ends: the page margin -->
-  <i class="nav_edge" data-nav-edge aria-hidden="true"></i>
 </header>
 
 <script>
-  import { initFloatingNavbar } from '@/scripts/floating-navbar';
-  document.querySelectorAll<HTMLElement>('[data-floating-nav]').forEach(initFloatingNavbar);</script>
+  import { initNav } from '@/scripts/nav';
+  document.querySelectorAll<HTMLElement>('[data-nav]').forEach(initNav);
+</script>
 
 <style>
   .nav {
-    --nav-top: 14px;
-    --nav-pill-h: 74px;
-    --nav-tint: 0.62;
-    --nav-rim: 0.46; /* light on the top-left lip */
-    --nav-rim-back: 0.12; /* its faint return bottom-right */
-    --nav-shadow: 0;
+    --nav-bar-h: 61px;
+    --nav-inset: 6px; /* between the pill's edge and the Contact button */
+    --nav-bottom: max(20px, env(safe-area-inset-bottom));
+    --nav-radius-open: 50px; /* the card's corners (nav.ts reads it) */
+    --nav-tint-rest: 0.62; /* the dark fill, closed (0.3 over the liquid glass) */
+    --nav-tint-open: 0.44; /* and open, so the links read over the page */
+    --nav-tint: var(--nav-tint-rest);
+    --nav-rim: 0.37; /* light on the top-left lip */
+    --nav-rim-back: 0.19; /* its faint return bottom-right */
+    --nav-scrim: 0.6; /* how far the page dims while the menu is open */
 
-    position: fixed;
-    inset: 0 0 auto;
-    z-index: 50;
-    height: var(--nav-h);
     font-size: var(--text-nav);
     line-height: 1;
-    letter-spacing: 0;
-    pointer-events: none;
   }
 
   .nav:global(.has-liquid) {
-    --nav-tint: 0.3;
+    --nav-tint-rest: 0.3;
   }
 
-  /* ---- glass: lenses behind the shapes ---- */
-  .nav_glass {
+  .nav:global(.is-open) {
+    --nav-tint: var(--nav-tint-open);
+  }
+
+  /* ---- the page behind dims while the menu is open ---- */
+  .nav_scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 49;
+    background: rgb(0 0 0 / var(--nav-scrim));
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  /* ---- the shape: a pill, grown into a card from its foot (nav.ts sizes it) ---- */
+  .nav_shell {
+    position: fixed;
+    left: 50%;
+    bottom: var(--nav-bottom);
+    z-index: 50;
+    translate: -50% 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end; /* the bar sits at the foot */
+    align-items: center;
+    height: var(--nav-bar-h);
+    border-radius: calc(var(--nav-bar-h) / 2);
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  .nav_glass,
+  .nav_tint {
     position: absolute;
-    left: 0;
-    top: var(--nav-top);
-    border-radius: 999px;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .nav_glass {
+    z-index: -2;
+    backdrop-filter: blur(16px) saturate(1.4);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  }
+
+  .nav:global(.has-liquid) .nav_glass {
+    backdrop-filter: var(--nav-lens);
+  }
+
+  .nav_tint {
+    z-index: -1;
+    background: rgb(16 16 18 / var(--nav-tint));
+    transition: background-color 0.6s var(--ease-in-out);
     /* light on the lip: top-left bright, a faint return bottom-right */
     box-shadow:
       inset 1px 1px 0 rgb(255 255 255 / var(--nav-rim)),
-      inset -1px -1px 0 rgb(255 255 255 / var(--nav-rim-back)),
-      0 10px 30px rgb(0 0 0 / var(--nav-shadow));
-    backdrop-filter: blur(16px) saturate(1.4);
-    -webkit-backdrop-filter: blur(16px) saturate(1.4);
-    pointer-events: none;
+      inset -1px -1px 0 rgb(255 255 255 / var(--nav-rim-back));
   }
 
-  .nav:global(.has-liquid) .nav_glass--main {
-    backdrop-filter: url(#nav-glass);
-  }
-
-  .nav:global(.has-liquid) .nav_glass--cta {
-    backdrop-filter: url(#nav-glass-cta);
-  }
-
-  /* ---- tint: two shapes melted together by #nav-goo ---- */
-  .nav_goo {
-    position: absolute;
-    inset: 0 0 auto;
-    height: calc(var(--nav-h) + 40px);
-    filter: url(#nav-goo);
-    opacity: var(--nav-tint);
-    pointer-events: none;
-  }
-
-  .nav_blob {
-    position: absolute;
-    left: 0;
-    top: var(--nav-top);
-    height: var(--nav-pill-h);
-    border-radius: 999px;
-    background: rgb(16 16 18);
-  }
-
-  .nav_defs,
-  .nav_edge {
-    position: absolute;
-    width: 0;
-    height: 0;
-    overflow: hidden;
-  }
-
-  .nav_edge {
-    top: 0;
-    right: var(--page-margin);
-  }
-
-  /* ---- the pill: the row itself, centred ---- */
-  .nav_row {
-    position: absolute;
-    top: var(--nav-top);
-    left: 50%;
-    translate: -50% 0;
+  /* ---- the bar: always at the shape's foot, centred; its width is the pill's ---- */
+  .nav_bar {
+    flex: none;
     display: flex;
     align-items: center;
-    height: var(--nav-pill-h);
-    padding: 0 32px;
+    height: var(--nav-bar-h);
+    padding: var(--nav-inset);
     white-space: nowrap;
   }
 
-  .nav_logo,
-  .nav_link,
-  .nav_lang,
-  .nav_cta {
-    pointer-events: auto;
+  .nav_menu {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    height: 100%;
+    padding: 0 22px 0 18px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
   }
 
-  /* The Figma logo frame is 250px wide with the mark at its left edge;
-     the link hugs the mark so the empty frame never blocks clicks. */
-  .nav_logo {
-    width: 39px;
-    height: 30px;
-    margin-right: 36px;
+  /* two lines that cross into an X while open (--x: 0 → 1, nav.ts) */
+  .nav_menu_icon {
+    --x: 0;
+    position: relative;
+    width: 16px;
+    height: 10px;
+  }
+
+  .nav_menu_icon i {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 1.5px;
+    border-radius: 1px;
+    background: currentColor;
+  }
+
+  .nav_menu_icon i:first-child {
+    top: calc(50% - 0.75px - 4.25px * (1 - var(--x)));
+    rotate: calc(45deg * var(--x));
+  }
+
+  .nav_menu_icon i:last-child {
+    top: calc(50% - 0.75px + 4.25px * (1 - var(--x)));
+    rotate: calc(-45deg * var(--x));
+  }
+
+  /* Menu / Close: one rolls up out of view as the other rolls in */
+  .nav_menu_label {
+    display: grid;
+    height: 1.2em;
+    overflow: hidden;
+    line-height: 1.2;
+  }
+
+  .nav_menu_label span {
+    grid-area: 1 / 1;
+  }
+
+  .nav_menu_label span:last-child {
+    transform: translateY(110%);
+  }
+
+  .nav_cta {
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+    padding: 0 24px;
+    border-radius: 999px;
+    background: var(--color-white, #fff);
+    color: #0a0a0a;
+    transition: background-color 0.3s var(--ease-out);
+  }
+
+  .nav_cta:hover {
+    background: rgb(255 255 255 / 0.86);
+  }
+
+  .nav_menu:focus-visible,
+  .nav_cta:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+    border-radius: 999px;
+  }
+
+  /* ---- the card's content, above the bar (nav.ts sets its width) ---- */
+  .nav_panel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    padding: 30px 30px 26px;
+  }
+
+  .nav_home {
+    display: block;
+    width: 26px; /* the mark, at 20px tall */
+    height: 20px;
     overflow: hidden;
   }
 
-  .nav_logo :global(svg) {
+  /* the Figma logo frame (250 × 30) is wide with the mark at its left edge */
+  .nav_home :global(svg) {
+    width: 166.67px;
+    height: 20px;
     max-width: none;
   }
 
   .nav_links {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 28px;
-    margin-right: 36px;
+    gap: 2px;
   }
 
   .nav_link {
     position: relative;
     display: inline-flex;
     align-items: flex-start;
-    padding: 6px 0;
+    padding: 4px 0;
+    font-size: var(--text-h3);
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+    opacity: 0.55;
+    transition: opacity 0.3s var(--ease-out);
   }
 
-  .nav_link_label {
-    position: relative;
+  .nav_link:hover,
+  .nav_link:focus-visible,
+  .nav_link[aria-current='page'] {
+    opacity: 1;
   }
 
-  .nav_link_label::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: -3px;
-    height: 1px;
-    background: currentColor;
-    transform: scaleX(0);
-    transform-origin: right;
-    transition: transform 0.45s var(--ease-out);
-  }
-
-  .nav_link:hover .nav_link_label::after,
-  .nav_link[aria-current='page'] .nav_link_label::after {
-    transform: scaleX(1);
-    transform-origin: left;
-  }
-
+  /* beside the word, out of the way of its centring */
   .nav_link_count {
     position: absolute;
-    top: -2px;
-    right: -9px;
+    top: 0.35em;
+    left: calc(100% + 0.25em);
     font-size: var(--text-xs);
     line-height: 1;
   }
 
+  .nav_meta {
+    align-self: stretch;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 18px;
+    border-top: 1px solid rgb(255 255 255 / 0.12);
+    font-size: var(--text-xs);
+  }
+
+  .nav_meta_label {
+    opacity: 0.5;
+  }
+
   .nav_lang {
-    margin-right: 19px;
-    opacity: 0.6;
+    display: flex;
+    gap: 12px;
+  }
+
+  .nav_lang a {
+    opacity: 0.5;
     transition: opacity 0.2s var(--ease-in-out);
   }
 
-  .nav_lang:hover {
+  .nav_lang a:hover,
+  .nav_lang a[aria-current] {
     opacity: 1;
-  }
-
-  .nav_cta {
-    position: relative;
-  }
-
-  /* detached, the whole button is the hit area */
-  .nav:global(.is-detached) .nav_cta::before {
-    content: '';
-    position: absolute;
-    inset: -28px -28px;
   }
 
   @media (max-width: 860px) {
     .nav {
-      --nav-h: 68px;
-      --nav-top: 10px;
-      --nav-pill-h: 60px;
+      --nav-bar-h: 56px;
+      --nav-bottom: max(14px, env(safe-area-inset-bottom));
+      --nav-radius-open: 34px;
     }
 
-    .nav_row {
-      padding: 0 22px;
-    }
-
-    .nav_links {
-      display: none;
-    }
-
-    .nav_logo {
-      margin-right: 24px;
+    .nav_panel {
+      padding: 26px 24px 22px;
     }
   }
 </style>

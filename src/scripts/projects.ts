@@ -30,6 +30,9 @@ function initWorkGlass(card: HTMLElement) {
   });
 }
 
+/** the heading pins behind the projects above Projects.astro's 860px (checked on load) */
+const pinnedLayout = () => window.matchMedia('(min-width: 861px)').matches;
+
 /** heading size once pinned at the end (the button's CSS position uses it too) */
 const END_SCALE = 0.45;
 
@@ -132,7 +135,8 @@ export function initProjects(root: HTMLElement) {
 
   if (reduce) {
     // no motion: swap to "Explore All" + button near the end of the list
-    if (stage && titleA && titleB && cta)
+    // (on phones both just stay as they are: heading above, button below)
+    if (stage && titleA && titleB && cta && pinnedLayout())
       ScrollTrigger.create({
         trigger: stage,
         start: 'top top',
@@ -174,8 +178,10 @@ export function initProjects(root: HTMLElement) {
         );
     }
 
-    // pinned: shrinks behind the projects, turns into "Explore All", button appears
-    if (stage && scaler && titleA && titleB && cta) {
+    // pinned: shrinks behind the projects, turns into "Explore All", button appears.
+    // Wide screens only: on phones the heading sits above the cards and the
+    // button below them (Projects.astro), so nothing scrolls over the heading.
+    if (stage && scaler && titleA && titleB && cta && pinnedLayout()) {
       const bChars = SplitText.create(titleB, { type: 'chars', charsClass: 'work_char' }).chars;
 
       // The title swap and the button play on their own time once the scroll

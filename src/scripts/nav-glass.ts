@@ -77,12 +77,26 @@ function buildMap(w: number, h: number, band: number, P: GlassParams) {
   return c.toDataURL();
 }
 
-/** fit the filter and its layer to the docked pill */
-export function placeNavGlass(layer: HTMLElement, filter: SVGFilterElement, x: number, y: number, w: number, h: number) {
-  const W = Math.max(2, Math.round(w));
-  const H = Math.max(2, Math.round(h));
-  Object.assign(layer.style, { left: `${x}px`, top: `${y}px`, width: `${W}px`, height: `${H}px` });
-  fitGlassFilter(filter, W, H, NAV_GLASS);
+/** a lens shape at its own size: what a filter blends from or to */
+export type GlassShapeAt = { w: number; h: number; P: GlassParams };
+
+/** build a filter's two lens shapes, each at its own size (the nav: the pill
+ *  and the open menu card); stretchGlassMaps lays both over the size between */
+export function fitGlassShapes(filter: SVGFilterElement, A: GlassShapeAt, B: GlassShapeAt) {
+  const imgs = filter.querySelectorAll('feImage');
+  [A, B].forEach((s, i) => {
+    const W = Math.max(2, Math.round(s.w));
+    const H = Math.max(2, Math.round(s.h));
+    imgs[i]?.setAttribute('href', buildMap(W, H, bandOf(s.P, H), s.P));
+  });
+}
+
+/** lay a filter's lens shapes over a W × H box (stretched between their sizes) */
+export function stretchGlassMaps(filter: SVGFilterElement, W: number, H: number) {
+  filter.querySelectorAll('feImage').forEach((img) => {
+    img.setAttribute('width', String(Math.max(2, Math.round(W))));
+    img.setAttribute('height', String(Math.max(2, Math.round(H))));
+  });
 }
 
 /** the lens filter markup the nav and the buttons share; scales are set by fitGlassFilter */
@@ -118,7 +132,7 @@ export function fitGlassFilter(filter: SVGFilterElement, W: number, H: number, P
 
 /** build both lens shapes of a filter: A (t = 0) and B (t = 1) */
 export function fitGlassMaps(filter: SVGFilterElement, W: number, H: number, A: GlassParams, B: GlassParams) {
-  // the nav's filter (Navbar.astro) has only the one
+  // (fitGlassShapes builds them at sizes of their own)
   const mapA = buildMap(W, H, bandOf(A, H), A);
   filter.querySelectorAll('feImage').forEach((img, i) => {
     img.setAttribute('href', i === 0 || A === B ? mapA : buildMap(W, H, bandOf(B, H), B));
