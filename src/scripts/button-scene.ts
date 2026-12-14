@@ -80,9 +80,9 @@ async function mount(btn: HTMLElement) {
       elementId: host.id,
       projectId: PROJECT_ID,
       production: true,
-      // always 1: the scene's effects are sized in canvas pixels, so at 2x
-      // (phones, retina screens) it drew a different picture, not a sharper one
-      dpi: 1,
+      // fixed, not the screen's (tuned, 14 Dec 2026): the scene's effects are sized in
+      // canvas pixels, so following devicePixelRatio drew a different picture on phones
+      dpi: 1.5,
       scale: 1,
       fps: 60,
       lazyLoad: false,

@@ -13,27 +13,27 @@
 import { gsap } from './motion';
 import { fitGlassMaps, glassFilterMarkup, mixGlass, supportsNavGlass, type GlassParams } from './nav-glass';
 
-/** The primary button's lens, tuned with a slider panel, 10 Dec 2026. px values are for the 1440 design (button 50px tall).
+/** The primary button's lens, tuned with a slider panel, 14 Dec 2026. px values are for the 1440 design (button 50px tall).
  *  The light on the lip lives in Button.astro (.btn_glass box-shadow). */
 export const BUTTON_GLASS: GlassParams = {
   bevel: 0.27, // rim band, of the button height (clamped below)
   bevelMin: 15, // px
   bevelMax: 19.5, // px
-  depth: 1.12, // inward pull at the edge, of the band width
-  dispersion: 0, // rainbow split at the rim
-  soft: 0.27, // 0: circular bevel, 1: even ramp
+  depth: 1.23, // inward pull at the edge, of the band width
+  dispersion: 0.26, // rainbow split at the rim
+  soft: 0.71, // 0: circular bevel, 1: even ramp
   blur: 0, // no frosting: the scene keeps all its detail
 };
 
 /** the lens while hovered (same keys): a wider, stronger rim that splits into colour */
 export const BUTTON_GLASS_HOVER: GlassParams = {
   ...BUTTON_GLASS,
-  bevel: 0.26,
+  bevel: 0.24,
   bevelMin: 17,
   bevelMax: 17,
-  depth: 1.36,
-  dispersion: 0.44,
-  soft: 0.33,
+  depth: 1.22,
+  dispersion: 0.66,
+  soft: 0.48,
 };
 
 /** s to blend from one to the other */
