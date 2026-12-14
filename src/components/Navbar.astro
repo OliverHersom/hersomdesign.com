@@ -2,6 +2,7 @@
 import { url } from '@/lib/url';
 import Logo from '@/assets/icons/logo.svg';
 import Wordmark from '@/assets/icons/wordmark.svg';
+import WordmarkLetters from '@/assets/icons/wordmark-letters.svg';
 
 interface Props {
   projectCount?: number;
@@ -40,8 +41,21 @@ const links = [
 
     <nav class="nav_panel" id="nav-panel" data-nav-panel aria-label="Main" inert>
       <a class="nav_home" data-nav-item href={url('/')} aria-label="hersom design — home">
-        <Logo aria-hidden="true" />
+        <span class="nav_home_mark"><Logo aria-hidden="true" /></span>
+        <span class="nav_home_word" data-nav-word><WordmarkLetters aria-hidden="true" /></span>
       </a>
+      <!-- the wave that sweeps the hover wordmark (in its own units, 1360 wide);
+           nav.ts slides it by moving x1/x2 -->
+      <svg class="nav_defs" aria-hidden="true" focusable="false">
+        <linearGradient id="nav-word-wave" gradientUnits="userSpaceOnUse" x1="-1560" y1="0" x2="1160" y2="0">
+          <stop offset="0" stop-color="#fff"></stop>
+          <stop offset="0.43" stop-color="#fff"></stop>
+          <stop offset="0.48" stop-color="#c22deb"></stop>
+          <stop offset="0.53" stop-color="#214ff0"></stop>
+          <stop offset="0.58" stop-color="#fff" stop-opacity="0.16"></stop>
+          <stop offset="1" stop-color="#fff" stop-opacity="0.16"></stop>
+        </linearGradient>
+      </svg>
 
       <ul class="nav_links">
         {
@@ -61,7 +75,6 @@ const links = [
       </ul>
 
       <div class="nav_meta" data-nav-item>
-        <span class="nav_meta_label">Language</span>
         <span class="nav_lang">
           <a href={url('/')} hreflang="en" aria-current="true">EN</a>
           <a href={url('/de')} hreflang="de" aria-label="Sprache: Deutsch">DE</a>
@@ -301,7 +314,15 @@ const links = [
     padding: 30px 30px 26px;
   }
 
+  /* the mark; on hover the wordmark slides out beside it (the pair stays
+     centred, so the mark moves left as the word opens) */
   .nav_home {
+    display: flex;
+    align-items: center;
+    height: 20px;
+  }
+
+  .nav_home_mark {
     display: block;
     width: 26px; /* the mark, at 20px tall */
     height: 20px;
@@ -309,10 +330,43 @@ const links = [
   }
 
   /* the Figma logo frame (250 × 30) is wide with the mark at its left edge */
-  .nav_home :global(svg) {
+  .nav_home_mark :global(svg) {
     width: 166.67px;
     height: 20px;
     max-width: none;
+  }
+
+  /* the letters rise in one by one and a colour wave runs over them
+     (nav.ts); here only the room for the word opens */
+  .nav_home_word {
+    display: block;
+    max-width: 0;
+    overflow: hidden;
+    transition: max-width 0.5s var(--ease-out);
+  }
+
+  .nav_home_word :global(svg) {
+    width: auto;
+    height: 14px;
+    max-width: none;
+    aspect-ratio: 1360 / 290;
+    margin-left: 9px;
+    overflow: visible;
+  }
+
+  .nav_home_word :global([data-letter]) {
+    fill: url(#nav-word-wave);
+  }
+
+  .nav_home:hover .nav_home_word,
+  .nav_home:focus-visible .nav_home_word {
+    max-width: 80px; /* 9px gap + the word, ~66px at 14px tall */
+  }
+
+  .nav_defs {
+    position: absolute;
+    width: 0;
+    height: 0;
   }
 
   .nav_links {
@@ -350,17 +404,9 @@ const links = [
   }
 
   .nav_meta {
-    align-self: stretch;
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding-top: 18px;
-    border-top: 1px solid rgb(255 255 255 / 0.12);
+    justify-content: center;
     font-size: var(--text-xs);
-  }
-
-  .nav_meta_label {
-    opacity: 0.5;
   }
 
   .nav_lang {

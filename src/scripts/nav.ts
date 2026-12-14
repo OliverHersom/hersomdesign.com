@@ -159,6 +159,8 @@ export function initNav(header: HTMLElement) {
     if (e.key === 'Escape' && isOpen) close();
   });
 
+  initWordHover(header, reduced);
+
   // sizes follow the screen and the fonts
   let lastW = window.innerWidth;
   window.addEventListener('resize', () => {
@@ -168,4 +170,46 @@ export function initNav(header: HTMLElement) {
   });
   fit();
   document.fonts?.ready.then(fit);
+}
+
+/* Hovering the logo in the menu card: the hersom letters rise in one by one,
+   then a white → purple → blue wave runs over them (the intro heading's
+   colours), leaving them white. The gradient spans twice the word (1360
+   units) with the wave at its middle; moving x1/x2 slides the wave across. */
+const WORD_W = 1360;
+const WAVE_FROM = -WORD_W - 260; // the wave just left of the word
+const WAVE_TO = 260 - WORD_W * 0.02; // and past its right end
+
+function initWordHover(header: HTMLElement, reduced: boolean) {
+  const home = header.querySelector<HTMLElement>('.nav_home');
+  const letters = header.querySelectorAll<SVGPathElement>('[data-nav-word] [data-letter]');
+  const wave = header.querySelector<SVGLinearGradientElement>('#nav-word-wave');
+  if (!home || !letters.length || !wave) return;
+
+  const pos = { x: WAVE_FROM };
+  const setWave = () => {
+    wave.setAttribute('x1', String(pos.x));
+    wave.setAttribute('x2', String(pos.x + WORD_W * 2));
+  };
+
+  if (reduced) {
+    pos.x = WAVE_TO;
+    setWave();
+    return;
+  }
+
+  gsap.set(letters, { yPercent: 70, autoAlpha: 0 });
+  setWave();
+
+  const tl = gsap
+    .timeline({ paused: true })
+    .to(letters, { yPercent: 0, autoAlpha: 1, duration: 0.45, ease: 'power3.out', stagger: 0.045 }, 0.08)
+    .fromTo(pos, { x: WAVE_FROM }, { x: WAVE_TO, duration: 1.1, ease: 'power2.inOut', onUpdate: setWave }, 0.12);
+
+  const show = () => tl.timeScale(1).play(0);
+  const hide = () => tl.timeScale(2.4).reverse();
+  home.addEventListener('mouseenter', show);
+  home.addEventListener('mouseleave', hide);
+  home.addEventListener('focus', () => home.matches(':focus-visible') && show());
+  home.addEventListener('blur', hide);
 }
