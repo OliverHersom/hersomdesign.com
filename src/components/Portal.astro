@@ -1,0 +1,135 @@
+---
+/**
+ * Portal — the "About" section between Tech Stack and the CTA.
+ *
+ * A tall section whose stage sticks to the screen for several screens of
+ * scrolling. As it arrives, a portal opens from the centre of the screen,
+ * its rim rippling in chromatic-aberration waves, and the view flies into it
+ * until the whole screen is a light, white world: a 3D hand reaches for the
+ * hersom mark while the studio copy scrolls over it. At the end the portal
+ * closes and the page carries on, dark, into "Have a project in mind?".
+ *
+ * One WebGL canvas draws it all (scripts/portal.ts). Without WebGL the stage
+ * is plain white with the copy on it.
+ *
+ * The copy is a placeholder until the real text is written.
+ */
+const blocks = [
+  {
+    label: 'About us',
+    text: 'hersom is an independent design studio. We shape websites and brands for people who care how things feel, not just how they look.',
+  },
+  {
+    text: 'Strategy, design and engineering sit at one table. Every idea is drawn, built and tested by the same small team — so nothing gets lost between the steps.',
+  },
+  {
+    text: 'We reach for the details others skip: the motion that guides, the type that breathes, the moment a page answers before you ask.',
+  },
+  {
+    text: 'From first sketch to launch and beyond, we stay close. Your brand, our craft — reaching for the same thing.',
+  },
+];
+---
+
+<section class="pt" id="about" aria-label="About hersom" data-portal>
+  <div class="pt_stage" data-portal-stage>
+    <canvas class="pt_canvas" data-portal-canvas aria-hidden="true"></canvas>
+
+    <div class="pt_copy" data-portal-copy>
+      {
+        blocks.map((b) => (
+          <div class="pt_block" data-portal-block>
+            {b.label && <span class="pt_label">{b.label}</span>}
+            <p class="pt_text">{b.text}</p>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<script>
+  import { initPortal } from '@/scripts/portal';
+  document.querySelectorAll<HTMLElement>('[data-portal]').forEach(initPortal);
+</script>
+
+<style>
+  .pt {
+    /* how long the section holds: the stage sticks for this minus one screen */
+    --pt-length: 640vh;
+    --pt-ink: #16161a; /* the copy, on white */
+
+    position: relative;
+    height: var(--pt-length);
+  }
+
+  .pt_stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100svh;
+    overflow: hidden;
+  }
+
+  .pt_canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* the copy rides over the scene; portal.ts moves it up the screen */
+  .pt_copy {
+    position: absolute;
+    top: 0;
+    left: var(--page-margin);
+    width: min(36rem, 44vw);
+    display: flex;
+    flex-direction: column;
+    gap: 62vh;
+    padding: 100vh 0;
+    color: var(--pt-ink);
+    will-change: transform;
+    pointer-events: none;
+  }
+
+  .pt_label {
+    display: block;
+    margin-bottom: 1.25em;
+    font-size: var(--text-xs);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.5;
+  }
+
+  .pt_text {
+    margin: 0;
+    font-size: var(--text-h3);
+    line-height: 1.15;
+    letter-spacing: var(--tracking);
+    text-wrap: pretty;
+  }
+
+  /* no WebGL: a plain white stage */
+  .pt:global(.is-flat) .pt_stage {
+    background: #f4f4f2;
+  }
+
+  @media (max-width: 860px) {
+    .pt {
+      --pt-length: 560vh;
+    }
+
+    .pt_copy {
+      left: var(--page-gutter);
+      right: var(--page-gutter);
+      width: auto;
+      gap: 70vh;
+    }
+
+    .pt_text {
+      font-size: clamp(1.5rem, 6.4vw, 2rem);
+    }
+  }
+</style>
