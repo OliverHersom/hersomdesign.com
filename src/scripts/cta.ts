@@ -7,8 +7,9 @@
  * and buttons rise in as the section arrives.
  */
 import { gsap, ScrollTrigger, prefersReducedMotion } from './motion';
+import { CLOSE_START } from './portal';
 
-type Burst = { play(): void; pause(): void; destroy(): void };
+type Burst = { play(): void; pause(): void; destroy(): void; set?(key: string, value: number): void };
 
 /** The scene has no background of its own: the page (and the fixed scene
  *  behind it) shows through. Figma's 40% black shade is applied to the cards
@@ -29,7 +30,7 @@ export function initCta(root: HTMLElement) {
   const host = root.querySelector<HTMLElement>('[data-cta-scene]');
   const shots: string[] = JSON.parse(root.dataset.ctaShots || '[]');
   initReveal(root);
-  initArrival(root);
+  const arrival = initArrival(root);
   if (!host || !shots.length) return;
 
   let burst: Burst | null = null;
@@ -50,6 +51,7 @@ export function initCta(root: HTMLElement) {
         burst = createBurst(host, { images: shots, ...SCENE }) as Burst;
       }
       host.dataset.variant = variant();
+      arrival.attach(burst);
       if (!onScreen) burst.pause();
       requestAnimationFrame(() => host.classList.add('is-live'));
     } catch {
@@ -74,22 +76,99 @@ export function initCta(root: HTMLElement) {
   }).observe(root);
 }
 
-/** The section starts over the end of the portal section (Cta.astro): the
- *  cards fade in over its white world once their layer reaches the top of the
- *  screen, before the portal closes round them. */
-const ARRIVE = { over: '30%' }; // how much scrolling the fade takes, of the screen
+/**
+ * The section starts over the end of the portal section (Cta.astro). Once its
+ * pinned layers reach the top of the screen, with scroll:
+ *  - the cards swirl up out of the tunnel's depths into place (spiral.js
+ *    `enter`), fading in at first;
+ *  - the heading and buttons rise in over them, dark on the portal's white;
+ *  - as the portal closes round them, the heading turns white;
+ *  - once the real heading has scrolled into the same place, it takes over.
+ * Distances are in screen heights of scrolling after the section's top
+ * reaches the top of the screen.
+ */
+const ARRIVE = {
+  fade: [0, 0.2], // the cards fade in
+  enter: [0, 0.75], // ...and swirl into place
+  heading: [0.08, 0.38], // the heading rises in (each line a little later)
+  rise: 40, // from this many px lower
+  stagger: 0.08,
+  // the ink turns white over this part of the portal's closing (0 → 1)
+  ink: [0.45, 0.85],
+  dark: [22, 22, 26],
+  light: [255, 255, 255],
+};
+
+const smooth = (a: number, b: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 function initArrival(root: HTMLElement) {
   const bg = root.querySelector<HTMLElement>('.cta_bg');
-  if (!bg) return;
-  gsap.set(bg, { opacity: 0 });
-  ScrollTrigger.create({
-    trigger: root,
-    start: 'top top',
-    end: `top -${ARRIVE.over}`,
-    onUpdate: (st) => gsap.set(bg, { opacity: st.progress }),
-    onRefresh: (st) => gsap.set(bg, { opacity: st.progress }),
-  });
+  const early = root.querySelector<HTMLElement>('[data-cta-early]');
+  const hold = root.querySelector<HTMLElement>('.cta_hold');
+  const portal = document.querySelector<HTMLElement>('[data-portal]');
+  const items = early ? Array.from(early.querySelectorAll<HTMLElement>('[data-cta-early-item]')) : [];
+  // each item's own opacity (the second line is dimmed), faded in on top
+  const base = items.map((el) => parseFloat(getComputedStyle(el).opacity) || 1);
+  const reduced = prefersReducedMotion();
+  let burst: Burst | null = null;
+  let enter = 1;
+
+  // where the early heading's ink is, dark → white
+  const ink = (k: number) => {
+    if (!early) return;
+    const c = ARRIVE.dark.map((d, i) => Math.round(d + (ARRIVE.light[i] - d) * k));
+    early.style.color = `rgb(${c.join(',')})`;
+  };
+
+  // s: screens scrolled since the section's top reached the top of the screen
+  const place = (s: number) => {
+    if (bg) bg.style.opacity = String(smooth(ARRIVE.fade[0], ARRIVE.fade[1], s));
+    enter = reduced ? 1 : smooth(ARRIVE.enter[0], ARRIVE.enter[1], s);
+    burst?.set?.('enter', enter);
+    items.forEach((el, i) => {
+      const a = ARRIVE.heading[0] + i * ARRIVE.stagger;
+      const k = reduced ? (s > a ? 1 : 0) : smooth(a, a + ARRIVE.heading[1] - ARRIVE.heading[0], s);
+      el.style.opacity = String(k * base[i]);
+      el.style.transform = k < 1 ? `translate3d(0, ${((1 - k) * ARRIVE.rise).toFixed(1)}px, 0)` : '';
+    });
+  };
+
+  const track = () => place(Math.max(0, -root.getBoundingClientRect().top) / innerHeight);
+  ScrollTrigger.create({ trigger: root, start: 'top top', end: 'bottom bottom', onUpdate: track, onRefresh: track });
+  place(0);
+
+  // the ink follows the portal closing
+  ink(0);
+  if (portal) {
+    const follow = (st: ScrollTrigger) =>
+      ink(smooth(ARRIVE.ink[0], ARRIVE.ink[1], (st.progress - CLOSE_START) / (1 - CLOSE_START)));
+    ScrollTrigger.create({ trigger: portal, start: 'top top', end: 'bottom bottom', onUpdate: follow, onRefresh: follow });
+  } else {
+    ink(1);
+  }
+
+  // until the real heading reaches the middle, the early one stands in
+  const html = document.documentElement;
+  html.classList.add('cta-early');
+  if (hold) {
+    ScrollTrigger.create({
+      trigger: hold,
+      start: 'top top',
+      onEnter: () => html.classList.remove('cta-early'),
+      onLeaveBack: () => html.classList.add('cta-early'),
+      onRefresh: (st) => html.classList.toggle('cta-early', st.progress <= 0 && !st.isActive),
+    });
+  }
+
+  return {
+    attach(b: Burst) {
+      burst = b;
+      b.set?.('enter', enter);
+    },
+  };
 }
 
 function initReveal(root: HTMLElement) {

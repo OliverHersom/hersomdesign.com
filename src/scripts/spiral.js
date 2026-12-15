@@ -7,7 +7,8 @@
  * and slide over the cards as they pass. Like the burst, a post pass adds
  * blur and colour split: at the screen's edges (near the lens) and towards
  * the vanishing point.
- * Autoplay only: no scroll or pointer input.
+ * Autoplays; `enter` (0 → 1, set by the page as it scrolls in) brings the
+ * tunnel in: the cards swirl up out of its depths into their places.
  *
  * Usage (same as burst.js):
  *   import { createSpiral } from "./spiral.js";
@@ -42,13 +43,16 @@ const DEFAULTS = {
   rippleSharp: 15,      // line sharpness: higher = thinner, harder lines
   rippleShadow: 0.67,   // how much the cells between the lines darken the card
   rippleWarm: 0.28,     // 0 = all cool blue light, 1 = all warm
+  enter: 1,             // the way in: 0 = all down in the tunnel's depths, 1 = in place
+  enterDepth: 2.4,      // how deep they start, in camera distances
+  enterTwist: 2.6,      // radians the tunnel turns as they come
   maxDpr: 2,
 };
 
 /** Options that can change while the scene runs (createSpiral(...).set). */
 export const LIVE_OPTIONS = [
   "dim", "tunnel", "cardSize", "speed", "spawnEvery", "spin", "drift", "pitch", "flutter", "blur",
-  "leaks", "rippleRound", "rippleAlong", "rippleSpeed", "rippleSharp", "rippleShadow", "rippleWarm",
+  "leaks", "rippleRound", "rippleAlong", "rippleSpeed", "rippleSharp", "rippleShadow", "rippleWarm", "enter",
 ];
 export const SPIRAL_DEFAULTS = DEFAULTS;
 
@@ -332,8 +336,12 @@ export function createSpiral(container, opts = {}) {
 
   function poseCard(c) {
     const { mesh, pic } = c;
-    const z0 = zNear - c.dist * D;                   // card centre depth
+    let z0 = zNear - c.dist * D;                     // card centre depth
     if (z0 < zFar) return true;                      // gone down the tube
+    // the way in: pushed back down the tube and turned, nearer cards furthest
+    const away = 1 - clamp(o.enter, 0, 1);
+    const awayC = away * (0.75 + 0.5 * hash(c.n + 0.9)); // each at its own pace
+    z0 -= awayC * awayC * o.enterDepth * D * (0.6 + 0.4 * smooth(zFar, zNear, z0));
     const w = cw * c.size;
     const h = w / Math.min(Math.max(pic.aspect, 0.7), 1.8);
     mesh.material.uniforms.uAspect.value = pic.aspect;
@@ -341,7 +349,7 @@ export function createSpiral(container, opts = {}) {
     mesh.renderOrder = Math.round(z0);               // far ones first
 
     const rad = R * c.radius;
-    const theta = c.angle + o.spin * (zNear - z0) / D + o.drift * clock;
+    const theta = c.angle + o.spin * (zNear - z0) / D + o.drift * clock + awayC * o.enterTwist;
     const lean = o.pitch * c.lean;
     const cb = Math.cos(lean), sb = Math.sin(lean);
     const pos = mesh.geometry.attributes.position;

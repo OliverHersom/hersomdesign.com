@@ -80,6 +80,22 @@ const shots = [
     <div class="cta_scene" data-cta-scene></div>
   </div>
 
+  <!-- The heading shown early, while the portal is still open: pinned to the
+       middle of the screen over the cards, dark on the white world, turning
+       white as the portal closes (cta.ts). Once the real heading below has
+       scrolled into this exact place, it takes over. -->
+  <div class="cta_early" data-cta-early inert aria-hidden="true">
+    <div class="cta_content">
+      <p class="cta_title">
+        {CTA_LINES.map((l, i) => <span class:list={['cta_line', i > 0 && 'cta_line--dim']} data-cta-early-item>{l}</span>)}
+      </p>
+      <div class="cta_actions" data-cta-early-item>
+        <Button href={url('/contact')} variant="primary">Start your Project</Button>
+        <Button href={url('/contact#call')} variant="secondary" icon={false}>Book a 30-Minute Call</Button>
+      </div>
+    </div>
+  </div>
+
   <!-- the overlap with the end of the portal section: the cards above show
        over its white world while it closes round them -->
   <div class="cta_lead" aria-hidden="true"></div>
@@ -121,6 +137,39 @@ const shots = [
 
   .cta_lead {
     height: var(--cta-lead);
+  }
+
+  /* the early heading: one screen pinned like the cards, centred exactly as
+     .cta_hold centres the real one */
+  .cta_early {
+    position: sticky;
+    top: 0;
+    display: grid;
+    place-items: center;
+    height: 100vh;
+    height: 100svh;
+    margin-bottom: -100vh;
+    margin-bottom: -100svh;
+    padding: 128px var(--page-margin);
+    visibility: hidden;
+  }
+
+  /* until the real heading arrives, only the early one shows (the footer's
+     copies are drawn over the real one's place on wide screens) */
+  :global(html.cta-early) .cta_early {
+    visibility: visible;
+  }
+
+  /* its outline button takes the heading's ink too, so it reads on the white */
+  .cta_early :global(.btn--secondary) {
+    --btn-border: color-mix(in srgb, currentColor 22%, transparent);
+    color: inherit;
+  }
+
+  :global(html.cta-early) .cta_hold,
+  :global(html.cta-early [data-footer-line]),
+  :global(html.cta-early [data-footer-actions]) {
+    visibility: hidden;
   }
 
   .cta_hold {
