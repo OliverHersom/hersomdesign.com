@@ -154,7 +154,7 @@ function initHeadlineTravel() {
       duration: 1.2,
       ease: 'hd.out',
       stagger: 0.12,
-      scrollTrigger: { trigger: cta, start: 'top 60%', once: true },
+      scrollTrigger: { trigger: cta.querySelector('[data-cta-content]') ?? cta, start: 'top 60%', once: true },
     });
 
     return () => {

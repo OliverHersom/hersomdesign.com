@@ -6,7 +6,7 @@
  * and the scene only animates while the section is on screen. The heading
  * and buttons rise in as the section arrives.
  */
-import { gsap, prefersReducedMotion } from './motion';
+import { gsap, ScrollTrigger, prefersReducedMotion } from './motion';
 
 type Burst = { play(): void; pause(): void; destroy(): void };
 
@@ -29,6 +29,7 @@ export function initCta(root: HTMLElement) {
   const host = root.querySelector<HTMLElement>('[data-cta-scene]');
   const shots: string[] = JSON.parse(root.dataset.ctaShots || '[]');
   initReveal(root);
+  initArrival(root);
   if (!host || !shots.length) return;
 
   let burst: Burst | null = null;
@@ -73,6 +74,24 @@ export function initCta(root: HTMLElement) {
   }).observe(root);
 }
 
+/** The section starts over the end of the portal section (Cta.astro): the
+ *  cards fade in over its white world once their layer reaches the top of the
+ *  screen, before the portal closes round them. */
+const ARRIVE = { over: '30%' }; // how much scrolling the fade takes, of the screen
+
+function initArrival(root: HTMLElement) {
+  const bg = root.querySelector<HTMLElement>('.cta_bg');
+  if (!bg) return;
+  gsap.set(bg, { opacity: 0 });
+  ScrollTrigger.create({
+    trigger: root,
+    start: 'top top',
+    end: `top -${ARRIVE.over}`,
+    onUpdate: (st) => gsap.set(bg, { opacity: st.progress }),
+    onRefresh: (st) => gsap.set(bg, { opacity: st.progress }),
+  });
+}
+
 function initReveal(root: HTMLElement) {
   if (prefersReducedMotion()) return;
   const items = root.querySelectorAll('[data-cta-reveal]');
@@ -82,6 +101,6 @@ function initReveal(root: HTMLElement) {
     duration: 1.2,
     ease: 'hd.out',
     stagger: 0.12,
-    scrollTrigger: { trigger: root, start: 'top 60%', once: true },
+    scrollTrigger: { trigger: root.querySelector('[data-cta-content]') ?? root, start: 'top 60%', once: true },
   });
 }
