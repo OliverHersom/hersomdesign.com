@@ -83,6 +83,10 @@ async function mount(btn: HTMLElement) {
       // fixed, not the screen's (tuned, 14 Dec 2026): the scene's effects are sized in
       // canvas pixels, so following devicePixelRatio drew a different picture on phones
       dpi: 1.5,
+      // always the Desktop breakpoint: the scene's Tablet and Mobile values
+      // (picked by the window's CSS width, so also by browser zoom) turn the
+      // button pink. The button is the same pill at every width.
+      breakpointWidth: 1440,
       scale: 1,
       fps: 60,
       lazyLoad: false,
