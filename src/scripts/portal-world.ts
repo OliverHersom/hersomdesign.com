@@ -30,7 +30,7 @@ import { url } from '@/lib/url';
 import logoSvg from '@/assets/icons/logo.svg?raw';
 import { gsap, getLenis } from './motion';
 import { OPEN_END, CLOSE_START, clamp01 } from './portal';
-import { atmosphere, glassStudio } from './portal-atmos';
+import { glassStudio } from './portal-atmos';
 
 // through url(): on the GitHub Pages preview the site sits under a subfolder
 const HAND_URL = url('/models/hand.glb');
@@ -970,9 +970,6 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   wash.position.set(0.6, 0.2, -4);
   scene.add(wash);
 
-  // a low glow behind it all, glints on the glass
-  const atmos = atmosphere(scene, reduced);
-
   // the hersom mark: a slim slab of glass in the logo's own outline, with
   // only a fine rounded edge, that bends what is behind it (the light) and
   // fills with colour from the bottom once the hand holds it
@@ -1263,16 +1260,6 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     mark.visible = !gone;
     hand.visible = !gone;
 
-    // the glints come with the mark
-    camera.updateMatrixWorld();
-    mark.updateMatrixWorld();
-    atmos.update({
-      t,
-      camera,
-      mark,
-      on: 1,
-      glint: appear * (1 - out) * held,
-    });
 
     // the light trail follows the mouse
     handRig?.place();
