@@ -2,8 +2,8 @@
  * The portal section's WebGL world, loaded on demand by portal.ts.
  *
  * One WebGL canvas fills the sticky stage. Each frame:
- *  1. the light 3D scene renders into a texture: a hand rises to the slim
- *     glass hersom mark (fingers flexing, then curling round it) and holds
+ *  1. the light 3D scene renders into a texture: a rigged hand rises to the
+ *     slim glass hersom mark (fingers flexing, then curling round it) and holds
  *     it over its palm, and the mark fills with colour from the bottom up;
  *     pastel colour and caustic light flow over the hand, caustics over the
  *     glass;
@@ -14,8 +14,8 @@
  *     the portal the canvas is clear, so the dark page shows.
  *
  * Kept light on purpose:
- *  - the hand is baked ahead of time (scripts/bake-hand.mjs → hand.bin):
- *    thinned, with normals, so loading it is a copy, not a parse;
+ *  - the hand is baked ahead of time from its .blend (scripts/bake-hand.py →
+ *    hand.glb): thinned, Draco-compressed, the decoder loaded with it;
  *  - building is split over several frames, and the shaders compile before
  *    the first frame needs them, so scrolling towards the section stays smooth;
  *  - the 3D scene renders at a capped resolution (QUALITY), and lower still
@@ -24,11 +24,14 @@
 import * as THREE from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import logoSvg from '@/assets/icons/logo.svg?raw';
 import { gsap, getLenis } from './motion';
 import { OPEN_END, CLOSE_START, clamp01 } from './portal';
 
-const HAND_URL = '/models/hand.bin';
+const HAND_URL = '/models/hand.glb';
+const DRACO_PATH = '/draco/'; // three's glTF Draco decoder, copied from three/examples/jsm/libs/draco/gltf
 
 /** How sharp the 3D scene renders. Its pixel count is capped at `budget`
  *  (megapixels; a 1440p screen at 1x is 3.7); the portal's rim pass on top
@@ -47,6 +50,31 @@ const LOOK = {
   bg: '#f3f3f1',
   mark: '#ececf0',
   exposure: 1.05,
+};
+
+/** The background: plain off-white, and a slim trail of light that follows
+ *  the mouse and drifts off like a nebula as it fades (after the "Hersom
+ *  Portal Mouse" Unicorn scene). It is drawn in screen space into a small
+ *  texture of its own, then laid on the backdrop plane far behind the mark,
+ *  so the glass bends it too.
+ *  width: the trail's half-width (fraction of the screen height); gain: how
+ *  much a move of one screen height lays down; life: seconds a full trail
+ *  takes to fade; drift: how far it flows on along its own direction;
+ *  wobble: the nebula's swirl as it fades; glow: how bright it lifts the
+ *  background; tint: its colour, from the direction of movement pulled
+ *  toward `ink` by `pull`; fringe: the rainbow split at its edges near
+ *  the cursor; res: the texture's size against the screen. */
+const TRAIL = {
+  width: 0.018,
+  gain: 12,
+  life: 1.6,
+  drift: 0.0035,
+  wobble: 0.0022,
+  glow: 1.1,
+  ink: '#6570fc',
+  pull: 0.6,
+  fringe: 0.012,
+  res: 0.5,
 };
 
 /** The portal's rim: a deep, fuzzy lens edge in a few colours, white inside
@@ -102,43 +130,50 @@ const CAUSTIC = {
   speed: 0.35,
 };
 
-/** The hand rises from below the screen in one unbroken move, turning as it
- *  comes, and ends palm up just below the mark, so the mark floats over it.
- *  Positions are where the palm's centre is (world units). `rest` is relative
- *  to the mark (x its size); `from` is relative to the rest point. `spin` is
- *  how far it turns about the vertical on the way up (radians), `arc` how far
- *  the path bows sideways. Phones (portrait) start from more directly below. */
+/** The hand rises straight up from below the screen, calm and steady, and
+ *  only near the end turns slowly onto its back (palm up) just below the
+ *  mark, so the mark floats over it.
+ *  Positions are where the palm's centre is (world units); `length` is the
+ *  hand's size, wrist to middle fingertip (the forearm trails behind it).
+ *  `rest` is relative to the mark (x its size); `from` is relative to the
+ *  rest point. `spin` is how far it is turned about the vertical on the way
+ *  up (radians), unwinding during the turn. Phones (portrait) start from
+ *  more directly below. */
 const HAND = {
-  scale: 12.5,
-  palm: new THREE.Vector3(0, 0.07, -0.012), // the palm's centre in the model, before scale
-  from: new THREE.Vector3(-0.5, -2.3, 0.4),
+  length: 2.35,
+  from: new THREE.Vector3(-0.4, -1.75, 0.35),
   rise: new THREE.Euler(0.1, -0.6, 0.35), // turned on the way up: fingers leading, towards the mark
-  rest: { below: new THREE.Vector3(0.3, -0.88, 0.25), rot: new THREE.Euler(1.45, -1.4, 0.12, 'YXZ') },
-  spin: 1.4,
-  arc: new THREE.Vector3(-0.45, 0, 0.4),
+  rest: { below: new THREE.Vector3(0.3, -1.1, 0.15), rot: new THREE.Euler(1.1, -1.4, 0.12, 'YXZ') },
+  spin: 0.9,
+  turn: 0.45, // the turn into the rest pose starts this far into the rise (0..1)
 };
 const HAND_PHONE = {
-  from: new THREE.Vector3(-0.1, -2.8, 0.4),
-  arc: new THREE.Vector3(-0.2, 0, 0.3),
+  from: new THREE.Vector3(-0.1, -2.2, 0.35),
 };
 
-/** The fingers, bent in the shader (the model has no bones). Measures are in
- *  the model's own units (the hand is ~0.21 long): knuckle is the height the
- *  fingers start bending at, axis the depth of the bend's centre line,
- *  thumbX where the thumb begins (it stays still).
- *  open / cradle: the curl on the way up (below 0 stretches the fingers out)
- *  and once the mark rests over the palm (radians, bent at the knuckles);
- *  breathe: a slow idle flex. */
+/** The hand's poses come from Blender: two actions on its rig, `start`
+ *  (on the way up) and `end` (holding the mark), each one keyed pose; the
+ *  hand moves from one to the other while it turns (scripts/bake-hand.py
+ *  exports them). Any bone can be posed. breathe and wave below add the
+ *  idle flex on top.
+ *
+ *  Without those actions in hand.glb, the fingers are bent from these
+ *  numbers instead. curl is in
+ *  radians at each knuckle, shared out along the finger by `joints`
+ *  (knuckle, middle, tip); 0 is the model's own relaxed, half-curled pose,
+ *  below 0 the fingers straighten out of it.
+ *  open / cradle: the curl on the way up and once the mark rests over the
+ *  palm; spread: how far they fan apart while open; thumb: its share of the
+ *  curl; breathe: a slow idle flex once the hand rests, one finger after
+ *  another (wave). On the way up the fingers hold still. */
 const FINGERS = {
-  knuckle: 0.092,
-  axis: 0.005,
-  bendLength: 0.035, // how much of each finger bends (the knuckle joints); the rest stays straight
-  thumbX: 0.028,
-  open: -0.35,
-  cradle: 0.75,
-  breathe: 0.12,
-  scrollFlex: 0.25, // how far they flex open and closed with scroll on the way up
-  scrollWaves: 3, // how many flexes over the rise
+  joints: [1, 1.15, 0.75],
+  open: -0.5,
+  cradle: 0.15,
+  spread: 0.14,
+  thumb: 0.45,
+  breathe: 0.1,
+  wave: 0.5, // radians of phase from one finger to the next
 };
 
 /** The hand turns a little towards the mouse (not on touch screens): yaw and
@@ -148,10 +183,16 @@ const POINTER = { yaw: 0.28, pitch: 0.18, ease: 0.05 };
 
 /** the mark it reaches for */
 /** At the end of the white part the hand and the mark fly up out of the
- *  screen (start → end of the section's progress, rise in world units), then
- *  the CTA's cards come in and the portal closes round them. The hand
+ *  screen (start → end of the section's progress, rise in world units),
+ *  easing out and gathering speed; they are gone before the CTA's cards
+ *  come in (from ~0.85) and the portal closes round them. The hand
  *  arrives under the mark by start - hold. */
-const EXIT = { start: 0.79, end: 0.87, rise: 6, hold: 0.03 };
+const EXIT = { start: 0.68, end: 0.83, rise: 6, hold: 0.03 };
+
+/** The mark isn't there at first: once the portal has opened it gathers
+ *  out of glinting particles (start → end of the section's progress),
+ *  rising and turning a little into place. */
+const MARK_IN = { start: 0.3, end: 0.5, rise: 0.35, turn: 0.9, glint: 1.2 };
 
 const MARK = { pos: new THREE.Vector3(0.2, 0.5, 0), size: 1.05, turn: -0.6 };
 const MARK_PHONE = { pos: new THREE.Vector3(0.1, 0.35, 0), size: 0.85 };
@@ -174,7 +215,7 @@ const PASTEL = {
   alpha: 1, // below 1 the hand turns a little see-through
 };
 
-function pastelHand(time: { value: number }, curl: { value: number }) {
+function pastelHand(time: { value: number }) {
   const cols = PASTEL.colors.map((c) => new THREE.Color(c)); // linear
   return new THREE.ShaderMaterial({
     transparent: true,
@@ -188,42 +229,23 @@ function pastelHand(time: { value: number }, curl: { value: number }) {
       uLook: { value: new THREE.Vector4(PASTEL.scale, PASTEL.flow, PASTEL.shade, PASTEL.rim) },
       uAlpha: { value: PASTEL.alpha },
       uMilk: { value: PASTEL.milk },
-      uCurl: curl,
-      uFinger: { value: new THREE.Vector4(FINGERS.knuckle, FINGERS.axis, FINGERS.bendLength, FINGERS.thumbX) },
       uCaus: { value: new THREE.Vector4(CAUSTIC.hand.scale, CAUSTIC.hand.light, CAUSTIC.hand.shade, CAUSTIC.hand.sharp) },
     },
     vertexShader: /* glsl */ `
-      uniform float uCurl;
-      uniform vec4 uFinger; // knuckle height, bend axis depth, bend length, thumb x
+      // skinned: the rig's bones bend the fingers
+      #include <common>
+      #include <skinning_pars_vertex>
       varying vec3 vPos;
       varying vec3 vNormal;
       void main() {
-        // The model has no bones, so the fingers bend as one: just above the
-        // knuckle line they wrap onto an arc curling towards the palm (-z),
-        // and beyond that short bend they are carried along rigidly, so the
-        // fingers keep their shape and their tips aren't squeezed. The curl
-        // is even across each finger (no twist); the thumb doesn't move.
-        vec3 p = position;
-        vec3 n = normal;
-        float h = p.y - uFinger.x;
-        float thumb = smoothstep(uFinger.w - 0.004, uFinger.w + 0.004, p.x);
-        float k = uCurl * (1.0 - thumb) / uFinger.z; // curvature: uCurl is the angle over the bend
-        if (h > 0.0 && abs(k) > 1e-4) {
-          // ease into the bend over the first few mm, so the knuckles don't crease
-          float hb = h - 0.01 + 0.01 * exp(-h / 0.01);
-          float sb = min(hb, uFinger.z);  // along the arc
-          float rest = hb - sb;           // straight on beyond it
-          float R = 1.0 / k;
-          float r = R + (p.z - uFinger.y);
-          float a = sb * k;
-          float s = sin(a), c = cos(a);
-          p.y = uFinger.x + (h - hb) + r * s + rest * c;
-          p.z = uFinger.y - R + r * c - rest * s;
-          n = vec3(n.x, n.y * c + n.z * s, -n.y * s + n.z * c);
-        }
-        vec4 wp = modelMatrix * vec4(p, 1.0);
+        #include <skinbase_vertex>
+        #include <beginnormal_vertex>
+        #include <skinnormal_vertex>
+        #include <begin_vertex>
+        #include <skinning_vertex>
+        vec4 wp = modelMatrix * vec4(transformed, 1.0);
         vPos = wp.xyz;
-        vNormal = normalize(mat3(modelMatrix) * n);
+        vNormal = normalize(mat3(modelMatrix) * objectNormal);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: /* glsl */ `
@@ -279,31 +301,142 @@ function pastelHand(time: { value: number }, curl: { value: number }) {
   });
 }
 
-/** the backdrop: the world's off-white with a few soft lavender, blue and
- *  peach glows; it fades to the plain off-white at its edges */
-function pastelWash() {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 320;
-  const g = c.getContext('2d')!;
-  g.fillStyle = LOOK.bg;
-  g.fillRect(0, 0, c.width, c.height);
-  const glows: [number, number, number, string][] = [
-    [0.62, 0.38, 0.22, 'rgba(196, 188, 246, 0.55)'],
-    [0.74, 0.58, 0.18, 'rgba(170, 200, 255, 0.5)'],
-    [0.5, 0.62, 0.2, 'rgba(255, 214, 196, 0.45)'],
-    [0.82, 0.3, 0.12, 'rgba(255, 255, 255, 0.9)'],
-  ];
-  for (const [x, y, r, col] of glows) {
-    const grad = g.createRadialGradient(x * c.width, y * c.height, 0, x * c.width, y * c.height, r * c.width);
-    grad.addColorStop(0, col);
-    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, c.width, c.height);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+/** The cursor's light trail: a pair of small half-float textures, each frame
+ *  read from one and written to the other. Each texel keeps the trail's
+ *  direction (rg) and strength (b): old trail flows on along its direction,
+ *  swirls, blurs and fades; the mouse's last move is drawn in as a soft
+ *  capsule, stronger the faster it went. */
+function lightTrail(renderer: THREE.WebGLRenderer) {
+  const make = () =>
+    new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  let read = make();
+  let write = make();
+  const step = new THREE.ShaderMaterial({
+    uniforms: {
+      uPrev: { value: read.texture },
+      uPx: { value: new THREE.Vector2(0.5, 0.5) },
+      uAsp: { value: 1 },
+      uA: { value: new THREE.Vector2() },
+      uB: { value: new THREE.Vector2() },
+      uAdd: { value: 0 },
+      uTime: { value: 0 },
+      uFade: { value: 0 },
+      uLook: { value: new THREE.Vector3(TRAIL.width, TRAIL.drift, TRAIL.wobble) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uPrev;
+      uniform vec2 uPx, uA, uB;
+      uniform float uAsp, uAdd, uTime, uFade;
+      uniform vec3 uLook; // width, drift, wobble
+      varying vec2 vUv;
+      void main() {
+        vec4 here = texture2D(uPrev, vUv);
+        float s0 = here.b;
+        // flow on along its own direction, and swirl as it thins
+        vec2 swirl = vec2(sin(vUv.y * 11.0 + uTime * 0.7), cos(vUv.x * 9.0 - uTime * 0.6));
+        vec2 uv = vUv - here.rg * uLook.y * s0 + swirl * uLook.z * (1.0 - s0);
+        vec4 c = texture2D(uPrev, uv) * 0.4
+          + (texture2D(uPrev, uv + vec2(uPx.x, 0.0)) + texture2D(uPrev, uv - vec2(uPx.x, 0.0))
+           + texture2D(uPrev, uv + vec2(0.0, uPx.y)) + texture2D(uPrev, uv - vec2(0.0, uPx.y))) * 0.15;
+        c.b = max(c.b - uFade, 0.0) * 0.995;
+        // the mouse's last move, a soft capsule from A to B
+        if (uAdd > 0.0) {
+          vec2 a = vec2(uA.x * uAsp, uA.y), b = vec2(uB.x * uAsp, uB.y), p = vec2(vUv.x * uAsp, vUv.y);
+          vec2 ab = b - a;
+          float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-8), 0.0, 1.0);
+          float d = length(p - a - ab * h);
+          float k = exp(-d * d / (uLook.x * uLook.x)) * uAdd;
+          vec2 dir = length(ab) > 1e-6 ? normalize(vec2(ab.x / uAsp, ab.y)) : vec2(0.0);
+          c.rg = mix(c.rg, dir, clamp(k * 1.5, 0.0, 1.0));
+          c.b = c.b + k * (1.0 - c.b);
+        }
+        gl_FragColor = vec4(c.rgb, 1.0);
+      }`,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), step);
+  quad.frustumCulled = false;
+  const scene = new THREE.Scene();
+  scene.add(quad);
+  const cam = new THREE.Camera();
+
+  // the backdrop plane: off-white, lifted toward a light tint by the trail
+  const material = new THREE.ShaderMaterial({
+    fog: false,
+    uniforms: {
+      uBg: { value: new THREE.Color(LOOK.bg) },
+      uTrail: { value: write.texture },
+      uView: { value: new THREE.Vector2(1, 1) },
+      uMouse: { value: new THREE.Vector2(0.5, 0.5) },
+      uInk: { value: new THREE.Color(TRAIL.ink) },
+      uLook: { value: new THREE.Vector3(TRAIL.glow, TRAIL.pull, TRAIL.fringe) },
+    },
+    vertexShader: /* glsl */ `
+      void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uBg, uInk, uLook; // glow, pull, fringe
+      uniform sampler2D uTrail;
+      uniform vec2 uView, uMouse;
+      vec3 hue(float h) { return clamp(abs(fract(h + vec3(0.0, 2.0, 1.0) / 3.0) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+      void main() {
+        vec2 uv = gl_FragCoord.xy / uView;
+        vec4 tr = texture2D(uTrail, uv);
+        // the rainbow split: each channel read a little apart, outward from
+        // the cursor, strongest near it
+        vec2 away = uv - uMouse;
+        float near = smoothstep(0.45, 0.0, length(away * vec2(uView.x / uView.y, 1.0)));
+        vec2 o = normalize(away + 1e-5) * uLook.z * near;
+        vec3 s = vec3(texture2D(uTrail, uv - o).b, tr.b, texture2D(uTrail, uv + o).b);
+        float ang = atan(tr.g, tr.r) / 6.28318530718;
+        vec3 tint = mix(hue(ang), uInk, uLook.y);
+        // light: lift toward white, coloured faintly by the tint
+        vec3 lift = mix(vec3(1.0), tint, 0.35);
+        vec3 col = uBg + (lift - uBg * 0.6) * (1.0 - exp(-s * 2.2)) * uLook.x;
+        gl_FragColor = vec4(min(col, vec3(1.0)), 1.0);
+      }`,
+  });
+
+  const last = new THREE.Vector2();
+  let has = false;
+  return {
+    material,
+    resize(w: number, h: number, viewW: number, viewH: number) {
+      const tw = Math.max(2, Math.round(w * TRAIL.res));
+      const th = Math.max(2, Math.round(h * TRAIL.res));
+      read.setSize(tw, th);
+      write.setSize(tw, th);
+      step.uniforms.uPx.value.set(1 / tw, 1 / th);
+      step.uniforms.uAsp.value = w / h;
+      material.uniforms.uView.value.set(viewW, viewH);
+    },
+    /** at: the mouse in screen uv (0..1, y up), or null; dt in seconds */
+    update(at: THREE.Vector2 | null, t: number, dt: number) {
+      const u = step.uniforms;
+      u.uTime.value = t;
+      u.uFade.value = dt / TRAIL.life;
+      u.uAdd.value = 0;
+      if (at) {
+        if (has) {
+          const moved = at.distanceTo(last);
+          u.uA.value.copy(last);
+          u.uB.value.copy(at);
+          u.uAdd.value = Math.min(1, moved * TRAIL.gain);
+        }
+        last.copy(at);
+        has = true;
+      }
+      u.uPrev.value = read.texture;
+      renderer.setRenderTarget(write);
+      renderer.render(scene, cam);
+      material.uniforms.uTrail.value = write.texture;
+      material.uniforms.uMouse.value.copy(last);
+      [read, write] = [write, read];
+    },
+  };
 }
 
 /** How the mark fills with colour: cells: how many particle cells across
@@ -350,6 +483,7 @@ function glassMark(
   look: CausticLook,
   fill: { value: number },
   yRange: THREE.Vector2,
+  appear: { value: number },
 ) {
   const uC = { value: new THREE.Vector4(look.scale, look.light, look.shade, look.sharp) };
   const cols = PASTEL.colors.map((c) => new THREE.Color(c));
@@ -357,6 +491,8 @@ function glassMark(
     sh.uniforms.uCTime = shared.uCTime;
     sh.uniforms.uC = uC;
     sh.uniforms.uFill = fill;
+    sh.uniforms.uAppear = appear;
+    sh.uniforms.uAppearGlint = { value: MARK_IN.glint };
     sh.uniforms.uFillLook = { value: new THREE.Vector4(FILL.cells, FILL.flow, FILL.stagger, FILL.glint) };
     sh.uniforms.uYRange = { value: yRange };
     sh.uniforms.uF0 = { value: cols[0] };
@@ -378,6 +514,8 @@ function glassMark(
         uniform float uCTime;
         uniform vec4 uC; // scale, light, shade, sharpness
         uniform float uFill;
+        uniform float uAppear; // 0 not there, 1 whole
+        uniform float uAppearGlint;
         uniform vec4 uFillLook; // particle cells across, flow, stagger, glint
         uniform vec2 uYRange;
         uniform vec3 uF0, uF1, uF2, uF3;
@@ -392,6 +530,14 @@ function glassMark(
       .replace(
         '#include <emissivemap_fragment>',
         /* glsl */ `#include <emissivemap_fragment>
+        {
+          // Appearing: the glass gathers out of tiny cells, each at its own
+          // moment, in soft drifting patches; the newest cells glint.
+          float grain = pNoise(vOPos.xy * 7.0 + vec2(uCTime * 0.4, 0.0)) * 0.55 + pHash(floor(vOPos.xy * 70.0)) * 0.45;
+          float edge = uAppear * 1.15 - 0.08;
+          if (grain > edge) discard;
+          totalEmissiveRadiance += vec3(1.0) * exp(-(edge - grain) * 40.0) * uAppearGlint * (1.0 - step(0.999, uAppear));
+        }
         {
           // The fill rises from the bottom, but not as a clean line: the front
           // is pushed around by drifting noise (fluid), and the glass is made
@@ -539,30 +685,132 @@ const frag = /* glsl */ `
 /** let the browser draw a frame before the next chunk of work */
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
-/** the baked hand (see scripts/bake-hand.mjs for the layout) */
+/** the baked, rigged hand (scripts/bake-hand.py) */
 async function loadHand(url: string) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  const buf = await res.arrayBuffer();
-  const [vCount, iCount] = new Uint32Array(buf, 0, 2);
-  let o = 8;
-  const pos = new Float32Array(buf, o, vCount * 3);
-  o += pos.byteLength;
-  const nLen = vCount * 3 + ((vCount * 3) % 2);
-  const nrm = new Int16Array(buf, o, nLen);
-  o += nrm.byteLength;
-  const idx = vCount < 65536 ? new Uint16Array(buf, o, iCount) : new Uint32Array(buf, o, iCount);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(nrm.subarray(0, vCount * 3), 3, true));
-  geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  geo.computeBoundingSphere();
-  return geo;
+  const draco = new DRACOLoader().setDecoderPath(DRACO_PATH);
+  const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(url);
+  draco.dispose();
+  return { model: gltf.scene, clips: gltf.animations };
+}
+
+type HandRig = {
+  root: THREE.Object3D;
+  /** close: 0 the start pose → 1 the end pose; breathe: an extra curl per
+   *  finger (index → pinky) and for the thumb, in radians */
+  pose(close: number, breathe: number[], thumbBreathe: number): void;
+  /** whether the poses come from Blender (the start / end actions) */
+  fromBlender: boolean;
+};
+
+/** each bone's rotation in an action's first keyframe */
+function readPose(clip: THREE.AnimationClip | undefined, model: THREE.Object3D) {
+  const pose = new Map<THREE.Object3D, THREE.Quaternion>();
+  for (const track of clip?.tracks ?? []) {
+    const { nodeName, propertyName } = THREE.PropertyBinding.parseTrackName(track.name);
+    const node = model.getObjectByName(nodeName);
+    if (node && propertyName === 'quaternion') pose.set(node, new THREE.Quaternion().fromArray(track.values, 0));
+  }
+  return pose;
+}
+
+/**
+ * Fit the loaded hand to the scene's conventions and wrap its finger bones.
+ * The model comes in however it was built: this turns it so the fingers
+ * point up (+y) and the palm faces -z, scales it to HAND.length (wrist to
+ * middle fingertip) and centres it on the palm, all measured from the bones.
+ */
+function rigHand(model: THREE.Object3D, clips: THREE.AnimationClip[], material: THREE.Material): HandRig | null {
+  const bone = (name: string) => model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name)) as THREE.Bone | undefined;
+  const names = ['index', 'middle', 'ring', 'pinky'];
+  const fingers = names.map((n) => [1, 2, 3].map((i) => bone(`f_${n}.0${i}.R`)));
+  const thumb = [1, 2, 3].map((i) => bone(`thumb.0${i}.R`));
+  const wristBone = bone('hand.R');
+  if (!wristBone || fingers.some((f) => f.some((b) => !b)) || thumb.some((b) => !b)) return null;
+
+  model.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) {
+      const m = o as THREE.SkinnedMesh;
+      m.material = material;
+      m.frustumCulled = false;
+    }
+  });
+  model.updateMatrixWorld(true);
+  const at = (b: THREE.Object3D) => b.getWorldPosition(new THREE.Vector3());
+  const wrist = at(wristBone);
+  const mid = fingers[1].map((b) => at(b!));
+  const tip = mid[2].clone().add(mid[2].clone().sub(mid[1]).multiplyScalar(0.7));
+  const knuckles = fingers.map((f) => at(f[0]!));
+  const centre = knuckles.reduce((a, k) => a.add(k), new THREE.Vector3()).multiplyScalar(1 / 4).lerp(wrist, 0.45);
+
+  // the hand's own frame: up along the fingers, palm the way they curl
+  const up = tip.clone().sub(wrist).normalize();
+  const curlDir = mid[2].clone().sub(mid[1]).sub(mid[1].clone().sub(mid[0]));
+  const palmN = curlDir.sub(up.clone().multiplyScalar(curlDir.dot(up))).normalize();
+  const z = palmN.clone().negate();
+  const x = new THREE.Vector3().crossVectors(up, z);
+  const frame = new THREE.Matrix4().makeBasis(x, up, z);
+  const turn = new THREE.Quaternion().setFromRotationMatrix(frame).invert();
+  const size = HAND.length / tip.distanceTo(wrist);
+
+  model.quaternion.copy(turn);
+  model.scale.setScalar(size);
+  model.position.copy(centre).applyQuaternion(turn).multiplyScalar(-size);
+  const root = new THREE.Group();
+  root.add(model);
+
+  // the Blender poses, if the file has them; bones keyed in only one of
+  // them keep their rest rotation in the other
+  const start = readPose(clips.find((c) => c.name === 'start'), model);
+  const end = readPose(clips.find((c) => c.name === 'end'), model);
+  const fromBlender = start.size + end.size > 0;
+  // every finger and thumb bone is set each frame (the breathing goes on top)
+  const own = fromBlender ? [...fingers.flat(), ...thumb].map((b) => b!) : [];
+  const posed = [...new Set<THREE.Object3D>([...start.keys(), ...end.keys(), ...own])].map((b) => ({
+    b,
+    a: start.get(b) ?? b.quaternion.clone(),
+    z: end.get(b) ?? b.quaternion.clone(),
+  }));
+
+  const rest = fingers.map((f) => f.map((b) => b!.quaternion.clone()));
+  const thumbRest = thumb.map((b) => b!.quaternion.clone());
+  const qa = new THREE.Quaternion();
+  const qb = new THREE.Quaternion();
+  const X = new THREE.Vector3(1, 0, 0);
+  const Z = new THREE.Vector3(0, 0, 1);
+  const fan = [-1, -0.3, 0.4, 1]; // index out one way, pinky the other
+
+  return {
+    root,
+    fromBlender,
+    pose(close, breathe, thumbBreathe) {
+      if (fromBlender) {
+        // the Blender poses, blended, with the breathing curled in on top
+        for (const p of posed) p.b.quaternion.slerpQuaternions(p.a, p.z, close);
+        fingers.forEach((f, j) => f.forEach((b, i) => b!.quaternion.multiply(qa.setFromAxisAngle(X, breathe[j] * FINGERS.joints[i]))));
+        thumb.forEach((b, i) => i > 0 && b!.quaternion.multiply(qa.setFromAxisAngle(X, thumbBreathe)));
+        return;
+      }
+      // no poses in the file: bend the fingers from FINGERS
+      const base = FINGERS.open + (FINGERS.cradle - FINGERS.open) * close;
+      const spread = FINGERS.spread * (1 - close);
+      fingers.forEach((f, j) =>
+        f.forEach((b, i) => {
+          qa.setFromAxisAngle(X, (base + breathe[j]) * FINGERS.joints[i]);
+          b!.quaternion.copy(rest[j][i]).multiply(qa);
+          if (i === 0) b!.quaternion.multiply(qb.setFromAxisAngle(Z, spread * fan[j]));
+        }),
+      );
+      thumb.forEach((b, i) => {
+        qa.setFromAxisAngle(X, (base * FINGERS.thumb + thumbBreathe) * FINGERS.joints[i] * (i === 0 ? 0.4 : 1));
+        b!.quaternion.copy(thumbRest[i]).multiply(qa);
+      });
+    },
+  };
 }
 
 export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, state: { p: number }, reduced: boolean) {
   // the hand downloads while the rest is built
-  const handGeo = loadHand(HAND_URL).catch((err) => {
+  const handModel = loadHand(HAND_URL).catch((err) => {
     console.warn('[portal] hand failed to load', err);
     return null;
   });
@@ -601,12 +849,11 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
 
   // caustic light over the surfaces, shared clock
   const caustic = { uCTime: { value: 0 } };
-  // how far the fingers are curled (radians at the tip; below 0 they open)
-  const fingerCurl = { value: 0 };
 
-  // a faint pastel wash far behind the mark: barely there on its own, but it
-  // gives the glass something to bend, so its refraction shows
-  const wash = new THREE.Mesh(new THREE.PlaneGeometry(16, 10), new THREE.MeshBasicMaterial({ map: pastelWash(), fog: false }));
+  // the plain backdrop far behind the mark, with the cursor's light trail
+  // on it; the glass bends it, so its refraction shows
+  const trail = lightTrail(renderer);
+  const wash = new THREE.Mesh(new THREE.PlaneGeometry(16, 10), trail.material);
   wash.position.set(0.6, 0.2, -4);
   scene.add(wash);
 
@@ -614,6 +861,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   // only a fine rounded edge, that bends what is behind it (the light) and
   // fills with colour from the bottom once the hand holds it
   const markFill = { value: 0 };
+  const markIn = { value: 0 }; // how far it has appeared
   const mark = new THREE.Group();
   {
     const data = new SVGLoader().parse(logoSvg);
@@ -651,22 +899,22 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
       iridescenceThicknessRange: [200, 600],
       envMapIntensity: 1.5,
     });
-    glassMark(mat, caustic, CAUSTIC.mark, markFill, yRange);
+    glassMark(mat, caustic, CAUSTIC.mark, markFill, yRange, markIn);
     mark.add(new THREE.Mesh(geo, mat));
     scene.add(mark);
   }
   await nextFrame();
 
   // the hand
+  let handRig: HandRig | null = null;
   const hand = new THREE.Group();
   scene.add(hand);
   {
-    const geo = await handGeo;
-    if (geo) {
-      const mesh = new THREE.Mesh(geo, pastelHand(caustic.uCTime, fingerCurl));
-      mesh.scale.setScalar(HAND.scale);
-      hand.add(mesh);
-    }
+    const loaded = await handModel;
+    const rig = loaded ? rigHand(loaded.model, loaded.clips, pastelHand(caustic.uCTime)) : null;
+    if (loaded && !rig) console.warn('[portal] hand rig not found');
+    if (rig) hand.add(rig.root);
+    handRig = rig;
   }
 
   const target = new THREE.WebGLRenderTarget(2, 2, { samples: 4 });
@@ -717,6 +965,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     // the 3D scene: no more than the budget, then the slow-frame scale
     const sceneDpr = Math.min(dpr, Math.sqrt((QUALITY.budget * 1e6) / Math.max(1, w * h))) * scale;
     target.setSize(Math.max(2, Math.round(w * sceneDpr)), Math.max(2, Math.round(h * sceneDpr)));
+    trail.resize(w, h, target.width, target.height);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     uniforms.uAsp.value.set(w / h, 1);
@@ -734,12 +983,14 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   const UP = new THREE.Vector3(0, 1, 0);
   const aStart = new THREE.Vector3();
   const aRest = new THREE.Vector3();
-  const bow = new THREE.Vector3();
   const anchor = new THREE.Vector3();
-  const palm = new THREE.Vector3();
+  const breathe = [0, 0, 0, 0];
   const markPos = new THREE.Vector3();
   // the mouse, -1..1 across the screen, and where the hand has turned to
-  const aim = { x: 0, y: 0, sx: 0, sy: 0 };
+  const aim = { x: 0, y: 0, sx: 0, sy: 0, seen: false };
+  // the mouse in screen uv, for the light trail
+  const trailAt = new THREE.Vector2();
+  let trailT = 0;
   const qAim = new THREE.Quaternion();
   const eAim = new THREE.Euler();
   if (!reduced) {
@@ -749,6 +1000,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
         if (e.pointerType !== 'mouse') return;
         aim.x = (e.clientX / window.innerWidth) * 2 - 1;
         aim.y = (e.clientY / window.innerHeight) * 2 - 1;
+        aim.seen = true;
       },
       { passive: true },
     );
@@ -811,50 +1063,58 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     markPos.lerpVectors(MARK_PHONE.pos, MARK.pos, wide);
     const size = MARK_PHONE.size + (MARK.size - MARK_PHONE.size) * wide;
     const bob = Math.sin(t * 0.8) * 0.06;
-    mark.scale.setScalar(size);
-    mark.position.set(markPos.x, markPos.y + bob, markPos.z);
+    // it gathers into being once the portal is open
+    const appear = reduced ? 1 : smooth(MARK_IN.start, MARK_IN.end, p);
+    markIn.value = appear;
+    const come = 1 - appear;
+    mark.scale.setScalar(size * (1 - come * come * 0.25));
+    mark.position.set(markPos.x, markPos.y + bob - come * come * MARK_IN.rise, markPos.z);
 
-    // the hand: one unbroken rise from below the screen to just under the
-    // mark, turning as it comes; u runs over the white part and m eases it,
-    // arriving gently but never pausing on the way
-    const u = smooth(OPEN_END * 0.5, EXIT.start - EXIT.hold, p);
+    // the hand: one straight, unbroken rise from below the screen to just
+    // under the mark; u runs over the white part and m eases it, arriving
+    // gently but never pausing on the way
+    const u = smooth(OPEN_END * 0.35, EXIT.start - EXIT.hold, p);
     const m = 1 - Math.pow(1 - u, 1.5);
     aRest.copy(HAND.rest.below).multiplyScalar(size).add(markPos);
     aStart.lerpVectors(HAND_PHONE.from, HAND.from, wide).add(aRest);
-    bow.lerpVectors(HAND_PHONE.arc, HAND.arc, wide).multiplyScalar(Math.sin(Math.PI * m));
-    anchor.lerpVectors(aStart, aRest, m).add(bow);
-    anchor.y += Math.sin(t * 0.9) * 0.03 + bob * m * 0.6; // the palm carries the mark's float
-    // turn from fingers-first to palm-up, spinning about the vertical on the way
-    qSpin.setFromAxisAngle(UP, HAND.spin * (1 - m));
-    hand.quaternion.slerpQuaternions(qRise, qRest, smooth(0.15, 1, m)).premultiply(qSpin);
+    anchor.lerpVectors(aStart, aRest, m);
+    anchor.y += (Math.sin(t * 0.9) * 0.03 + bob * 0.6) * m; // the palm carries the mark's float
+    // fingers first all the way up; only near the end it turns slowly onto
+    // its back, palm up, unwinding a turn about the vertical as it goes
+    const turn = smooth(HAND.turn, 1, m);
+    qSpin.setFromAxisAngle(UP, HAND.spin * (1 - turn));
+    hand.quaternion.slerpQuaternions(qRise, qRest, turn).premultiply(qSpin);
     // and a little towards the mouse, turning about the palm
     aim.sx += (aim.x - aim.sx) * POINTER.ease;
     aim.sy += (aim.y - aim.sy) * POINTER.ease;
     qAim.setFromEuler(eAim.set(aim.sy * POINTER.pitch, aim.sx * POINTER.yaw, 0));
     hand.quaternion.premultiply(qAim);
-    // place the hand so its palm's centre is at the anchor
-    palm.copy(HAND.palm).multiplyScalar(HAND.scale).applyQuaternion(hand.quaternion);
-    hand.position.copy(anchor).sub(palm);
+    // the model is centred on its palm, so the palm sits on the anchor
+    hand.position.copy(anchor);
 
     const held = smooth(0.6, 1, m); // the hand has arrived under the mark
-    mark.rotation.set(Math.sin(t * 0.6) * 0.08, MARK.turn + Math.sin(t * 0.4) * 0.25 + held * 0.4, Math.sin(t * 0.5) * 0.04);
+    mark.rotation.set(Math.sin(t * 0.6) * 0.08, MARK.turn + Math.sin(t * 0.4) * 0.25 + held * 0.4 - come * come * MARK_IN.turn, Math.sin(t * 0.5) * 0.04);
     caustic.uCTime.value = t * CAUSTIC.speed;
     // as the hand arrives under it, the mark fills with colour from the bottom
     markFill.value = smooth(0.7, 0.99, m);
-    // the fingers: stretched open on the way up and flexing as you scroll,
-    // then curling round under the mark, breathing there
-    const flex = Math.sin(u * FINGERS.scrollWaves * Math.PI * 2) * FINGERS.scrollFlex * (1 - held);
-    const breathe = Math.sin(t * 0.8) * FINGERS.breathe * (0.4 + 0.6 * held);
-    fingerCurl.value = FINGERS.open + (FINGERS.cradle - FINGERS.open) * held + flex + breathe;
+    // the fingers: held still and open on the way up, then curling round
+    // under the mark as the hand turns, breathing there one after another
+    const close = smooth(0.35, 1, turn);
+    for (let j = 0; j < 4; j++) breathe[j] = Math.sin(t * 0.8 - j * FINGERS.wave) * FINGERS.breathe * held;
+    handRig?.pose(close, breathe, Math.sin(t * 0.7) * 0.05 * held);
 
     // at the end both fly up and out, gathering speed, the hand a beat behind
     const out = smooth(EXIT.start, EXIT.end, p);
-    const outHand = smooth(EXIT.start + 0.01, EXIT.end, p);
-    mark.position.y += out * out * EXIT.rise;
-    hand.position.y += outHand * outHand * EXIT.rise;
+    const outHand = smooth(EXIT.start + 0.015, EXIT.end, p);
+    mark.position.y += Math.pow(out, 1.6) * EXIT.rise;
+    hand.position.y += Math.pow(outHand, 1.6) * EXIT.rise;
     const gone = out >= 1 && outHand >= 1;
     mark.visible = !gone;
     hand.visible = !gone;
+
+    // the light trail follows the mouse
+    trail.update(aim.seen ? trailAt.set((aim.x + 1) / 2, (1 - aim.y) / 2) : null, t, Math.min(0.05, Math.max(0, t - trailT)));
+    trailT = t;
 
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
