@@ -66,7 +66,11 @@ const shots = [
 ---
 
 <section class="cta" id="contact-cta" aria-label="Start a project" data-cta data-cta-shots={JSON.stringify(shots)}>
-  <div class="cta_bg" aria-hidden="true">
+  <!-- the cards' layer sticks to the screen inside this track, which runs the
+       section's full height, so it lets go as the section ends and scrolls up
+       with it (the footer follows below instead of sliding over it) -->
+  <div class="cta_track" aria-hidden="true">
+  <div class="cta_bg">
     <Picture
       src={still}
       alt=""
@@ -78,6 +82,7 @@ const shots = [
       decoding="async"
     />
     <div class="cta_scene" data-cta-scene></div>
+  </div>
   </div>
 
   <!-- The heading shown early, while the portal is still open: pinned to the
@@ -103,10 +108,12 @@ const shots = [
   <div class="cta_hold">
     <div class="cta_content" data-cta-content>
       <!-- Hold the headline's and buttons' place. On wide screens they stay
-           invisible and the footer's headline and buttons are drawn here, then
-           move down into the footer once it scrolls into view (scripts/footer.ts);
-           the footer's copies are the real ones. -->
-      <p class="cta_title" data-cta-title-slot data-cta-reveal aria-hidden="true">
+           invisible (hidden from screen readers too) and the footer's headline
+           and buttons are drawn here, then move down into the footer once it
+           scrolls into view (scripts/footer.ts). On phones, and with reduced
+           motion, nothing moves: these are the ones shown, and the footer
+           leaves its copies out (Footer.astro). -->
+      <p class="cta_title" data-cta-title-slot data-cta-reveal role="heading" aria-level="2">
         {CTA_LINES.map((l, i) => <span class:list={['cta_line', i > 0 && 'cta_line--dim']} data-cta-line>{l}</span>)}
       </p>
       <div class="cta_actions" data-cta-actions-slot data-cta-reveal>
@@ -126,9 +133,14 @@ const shots = [
   /* The section reaches back over the end of the portal section (--cta-lead):
      the cards' layer sticks to the screen from there, fading in over the
      portal's white world (cta.ts) while the portal closes round it, and
-     stays put until the heading below has scrolled into the middle. */
+     stays put until the heading below has scrolled into the middle, then
+     scrolls up with the section as the footer comes in.
+     --cta-rest: how much scrolling the finished scene holds still for, once
+     the portal has closed (the real heading rises behind the pinned one
+     meanwhile); 0 moves on at once. */
   .cta {
     --cta-lead: 200vh;
+    --cta-rest: 0vh;
 
     position: relative;
     margin-top: calc(-1 * var(--cta-lead));
@@ -173,6 +185,8 @@ const shots = [
   }
 
   .cta_hold {
+    /* overlaps the lead's last screen, less the rest */
+    margin-top: calc(var(--cta-rest) - 100vh);
     display: grid;
     place-items: center;
     min-height: 100vh;
@@ -183,13 +197,17 @@ const shots = [
   /* ---- background: transparent; the page shows through around the cards ----
      Figma's shading: the fade from the top is a mask, its 40% black is on the
      cards only (burst dim 0.6, the poster's brightness). */
+  .cta_track {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
   .cta_bg {
     position: sticky;
     top: 0;
     height: 100vh;
     height: 100svh;
-    margin-bottom: -100vh;
-    margin-bottom: -100svh;
     pointer-events: none;
     /* Figma fade at the top; a soft one at the bottom so the cards don't cut off at the footer */
     -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 32.654%, #000 82%, transparent 100%);

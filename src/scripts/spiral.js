@@ -45,7 +45,8 @@ const DEFAULTS = {
   rippleWarm: 0.28,     // 0 = all cool blue light, 1 = all warm
   enter: 1,             // the way in: 0 = all down in the tunnel's depths, 1 = in place
   enterDepth: 2.4,      // how deep they start, in camera distances
-  enterTwist: 2.6,      // radians the tunnel turns as they come
+  enterTwist: 2.6,      // radians the tunnel turns as they come: always the way it drifts
+                        // (counterclockwise), whether they come in or go back down
   maxDpr: 2,
 };
 
@@ -331,6 +332,8 @@ export function createSpiral(container, opts = {}) {
       lean: hash(n + 0.75) * 2 - 1,                // times o.pitch
       size: 0.8 + 0.4 * hash(n + 0.33),
       phase: hash(n + 0.25) * Math.PI * 2,
+      twist: 0,                                    // turned so far by the way in and out
+      away: null,                                  // how far down it was last frame
     });
   }
 
@@ -341,6 +344,9 @@ export function createSpiral(container, opts = {}) {
     // the way in: pushed back down the tube and turned, nearer cards furthest
     const away = 1 - clamp(o.enter, 0, 1);
     const awayC = away * (0.75 + 0.5 * hash(c.n + 0.9)); // each at its own pace
+    // every bit it moves in or out turns it on, the same way as the drift
+    if (c.away !== null) c.twist += Math.abs(awayC - c.away) * o.enterTwist;
+    c.away = awayC;
     z0 -= awayC * awayC * o.enterDepth * D * (0.6 + 0.4 * smooth(zFar, zNear, z0));
     const w = cw * c.size;
     const h = w / Math.min(Math.max(pic.aspect, 0.7), 1.8);
@@ -349,7 +355,7 @@ export function createSpiral(container, opts = {}) {
     mesh.renderOrder = Math.round(z0);               // far ones first
 
     const rad = R * c.radius;
-    const theta = c.angle + o.spin * (zNear - z0) / D + o.drift * clock + awayC * o.enterTwist;
+    const theta = c.angle + o.spin * (zNear - z0) / D + o.drift * clock + c.twist;
     const lean = o.pitch * c.lean;
     const cb = Math.cos(lean), sb = Math.sin(lean);
     const pos = mesh.geometry.attributes.position;

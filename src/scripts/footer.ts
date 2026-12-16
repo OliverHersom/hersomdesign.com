@@ -59,7 +59,10 @@ function docRect(el: HTMLElement) {
 /** the move from the CTA's centre to the footer's top left */
 const TRAVEL = {
   down: '95%', // scrolling down: goes once the footer's top edge is this far up the screen
-  up: '75%', // scrolling up: comes back once the block's bottom edge sinks this far down the screen
+  up: '55%', // scrolling up: comes back once the block's bottom edge sinks this far down the screen
+  // scrolling up fast, the way back is sped up (up to this many times) so it
+  // lands before the CTA's pinned heading takes over again
+  maxSpeedUp: 4,
   duration: 1.3,
   stagger: 0.08, // line one, line two, then the buttons
   ease: 'hd.inOut',
@@ -116,16 +119,44 @@ function initHeadlineTravel() {
       inFooter = true;
       tween.play();
     };
+    // the pinned heading takes over again once the footer's top edge sinks
+    // to the bottom of the screen: the way back must be over by then
+    // (checked every frame on the way back, as a flick speeds up). In GSAP
+    // the sign of timeScale is the direction: the way back runs at -speed.
+    let speedTrigger: ScrollTrigger | null = null;
+    const pace = () => {
+      if (inFooter || !tween.isActive()) {
+        gsap.ticker.remove(pace);
+        return;
+      }
+      const room = window.innerHeight - footer.getBoundingClientRect().top; // px left to scroll
+      if (room <= 0) {
+        tween.progress(0); // too late: it is hidden by now anyway
+        return;
+      }
+      const speed = Math.abs(speedTrigger?.getVelocity() ?? 0); // px per second
+      const needs = tween.totalTime(); // seconds of the way back left
+      const has = speed > 0 ? room / speed : Infinity;
+      const k = Math.min(TRAVEL.maxSpeedUp, Math.max(Math.abs(tween.timeScale()), (needs / has) * 1.2));
+      tween.timeScale(-k);
+    };
     const toCta = () => {
       if (!inFooter) return;
       inFooter = false;
-      tween.reverse();
+      tween.timeScale(-1); // backwards, at normal speed
+      tween.paused(false);
+      gsap.ticker.add(pace);
+    };
+    const toFooterAgain = () => {
+      gsap.ticker.remove(pace);
+      tween.timeScale(1);
+      toFooter();
     };
     // down: goes as the footer's top edge comes up past TRAVEL.down
     const down = ScrollTrigger.create({
       trigger: footer,
       start: `top ${TRAVEL.down}`,
-      onEnter: toFooter,
+      onEnter: toFooterAgain,
       onLeaveBack: toCta,
     });
     // up: comes back as soon as the bottom of the headline-and-buttons block
@@ -135,9 +166,11 @@ function initHeadlineTravel() {
     const up = ScrollTrigger.create({
       trigger: hero,
       start: `bottom ${TRAVEL.up}`,
-      onEnter: toFooter,
+      onEnter: toFooterAgain,
       onLeaveBack: toCta,
     });
+
+    speedTrigger = up;
 
     // on resize: measure again and settle on the side of the trigger it was on
     const remeasure = () => {
@@ -161,6 +194,7 @@ function initHeadlineTravel() {
       titleSlot.classList.remove('is-traveling');
       actionsSlot.classList.remove('is-traveling');
       ScrollTrigger.removeEventListener('refreshInit', remeasure);
+      gsap.ticker.remove(pace);
       down.kill();
       up.kill();
       tween.revert();

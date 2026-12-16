@@ -101,24 +101,34 @@ const RIM = {
  *  it begins (share of the half-diagonal); blur, split: how much at the
  *  corners; fade: how far it melts into the background there. */
 const EDGE = {
-  start: 0.42,
-  blur: 0.09,
-  split: 0.07,
-  fade: 0.35,
+  start: 0.3,
+  blur: 0.2,
+  split: 0.16,
+  fade: 0.22,
 };
 
-/** the glass mark */
+/** the glass mark: clear, colourless glass with crisp chamfered edges that
+ *  split the light apart, like a prism */
 const GLASS = {
-  depth: 2.6, // extrusion, in the logo SVG's units (the mark is ~39 wide)
-  bevel: 0.9, // the rounded edge, same units
-  thickness: 0.35, // how far light travels inside: more bends more
+  depth: 2.8, // extrusion, in the logo SVG's units (the mark is ~39 wide)
+  bevel: 1.1, // the chamfered edge, same units
+  facets: 2, // steps in that edge: few keep it crisp, so it catches the light in lines
+  thickness: 1.63, // how far light travels inside: more bends more
   ior: 1.5,
-  dispersion: 5, // rainbow split of what it bends
-  roughness: 0.03,
-  tint: '#e9ecff', // a faint cool glass colour, deepest where it is thick
-  tintDistance: 3,
-  iridescence: 0.35,
+  dispersion: 17.1, // rainbow split of what it bends
+  roughness: 0,
+  tint: '#f5f6f9', // the faintest cool glass colour, deepest where it is thick
+  tintDistance: 6,
+  iridescence: 0,
+  chroma: 0.86, // the chromatic split along the edges: red, green and blue bend apart
+  spread: 0.24, // how far apart the three colours fall at the edge
+  shade: 0.32, // how much the edges darken (thick glass bends darker light in)
 };
+
+/** Live adjustments to the mark, for the tuning panel (add ?tune to the
+ *  page address). size and width multiply its layout size; tilt, turn and
+ *  roll add to its rotation (degrees). */
+const MARK_TUNE = { size: 0.94, width: 1, tilt: 0, turn: -13, roll: 0 };
 
 /** Caustics: the network of light rippling water throws, laid faintly over
  *  the glass, as on the cards at the CTA.
@@ -126,7 +136,7 @@ const GLASS = {
  *  shade: how much the cells between them darken; sharp: line thinness. */
 const CAUSTIC = {
   hand: { scale: 0.85, light: 0.65, shade: 0.04, sharp: 10 },
-  mark: { scale: 0.85, light: 0.25, shade: 0, sharp: 12 },
+  mark: { scale: 0.85, light: 0.07, shade: 0, sharp: 14 },
   speed: 0.35,
 };
 
@@ -143,9 +153,14 @@ const HAND = {
   length: 2.35,
   from: new THREE.Vector3(-0.4, -1.75, 0.35),
   rise: new THREE.Euler(0.1, -0.6, 0.35), // turned on the way up: fingers leading, towards the mark
-  rest: { below: new THREE.Vector3(0.3, -1.1, 0.15), rot: new THREE.Euler(1.1, -1.4, 0.12, 'YXZ') },
-  spin: 0.9,
-  turn: 0.45, // the turn into the rest pose starts this far into the rise (0..1)
+  // where the palm rests under the mark (times the mark's size): close enough
+  // that the thumb sits behind the glass and shows through it
+  rest: { below: new THREE.Vector3(0.6, -0.66, 0.1), rot: new THREE.Euler(1.1, -1.4, 0.12, 'YXZ') },
+  spin: 1.15, // radians about its own long axis that the start pose is turned by: less shows more of its back
+  turn: 0, // the turn into the rest pose starts this far into the rise (0..1): 0, as soon as it shows
+  // from the start pose to the rest pose it turns the long way round, which
+  // reads as turning to the right; false takes the short way (to the left)
+  longWay: true,
 };
 const HAND_PHONE = {
   from: new THREE.Vector3(-0.1, -2.2, 0.35),
@@ -215,10 +230,36 @@ const PASTEL = {
   alpha: 1, // below 1 the hand turns a little see-through
 };
 
+/** Light glowing through the fingers (subsurface scattering): a warm
+ *  coral that gathers toward the fingertips, strongest at thin edges and
+ *  where the light comes from behind them.
+ *  color / deep: the glow, light and in its core; amount: how strongly it
+ *  takes over the pastel; from, to: where it starts and is fullest, as a
+ *  fraction of the hand's length above the wrist; edge: how much more the
+ *  thin edges glow; back: the extra glow with the light behind. */
+const GLOW = {
+  color: '#ff8a5c',
+  deep: '#f2522e',
+  amount: 0.75,
+  from: 0.55,
+  to: 1.05,
+  edge: 0.6,
+  back: 0.5,
+};
+
 function pastelHand(time: { value: number }) {
   const cols = PASTEL.colors.map((c) => new THREE.Color(c)); // linear
   return new THREE.ShaderMaterial({
-    transparent: true,
+    // drawn with the opaque things, since only those show through the glass
+    // mark (three.js renders them behind transmissive materials), but still
+    // blended, so its soft see-through rim stays: custom blending is kept
+    // where transparent: false would switch normal blending off
+    transparent: false,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.OneFactor,
+    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     uniforms: {
       uTime: time,
       uC0: { value: cols[0] },
@@ -230,6 +271,15 @@ function pastelHand(time: { value: number }) {
       uAlpha: { value: PASTEL.alpha },
       uMilk: { value: PASTEL.milk },
       uCaus: { value: new THREE.Vector4(CAUSTIC.hand.scale, CAUSTIC.hand.light, CAUSTIC.hand.shade, CAUSTIC.hand.sharp) },
+      uGlowA: { value: new THREE.Color(GLOW.color) },
+      uGlowB: { value: new THREE.Color(GLOW.deep) },
+      uGlow: { value: new THREE.Vector4(GLOW.amount, GLOW.from, GLOW.to, GLOW.edge) },
+      uGlowBack: { value: GLOW.back },
+      // set each frame from the rig: the wrist, the way the fingers point
+      // (its length is the hand's scale) and the hand's length
+      uWrist: { value: new THREE.Vector3() },
+      uUp: { value: new THREE.Vector3(0, 1, 0) },
+      uLen: { value: 1 },
     },
     vertexShader: /* glsl */ `
       // skinned: the rig's bones bend the fingers
@@ -255,6 +305,11 @@ function pastelHand(time: { value: number }) {
       uniform float uAlpha;
       uniform float uMilk;
       uniform vec4 uCaus; // caustic scale, light, shade, sharpness
+      uniform vec3 uGlowA, uGlowB;
+      uniform vec4 uGlow; // amount, from, to, edge
+      uniform float uGlowBack;
+      uniform vec3 uWrist, uUp;
+      uniform float uLen;
       varying vec3 vPos;
       varying vec3 vNormal;
 
@@ -293,8 +348,19 @@ function pastelHand(time: { value: number }) {
         col *= 1.0 - uCaus.z;
         col += causticTint(cp, uTime) * cs * uCaus.y * (0.35 + 0.65 * wrap);
 
+        // light glowing through the fingers: from the knuckles to the tips,
+        // more at thin edges and with the light behind them
+        float h = dot(vPos - uWrist, normalize(uUp)) / uLen;
+        float tip = smoothstep(uGlow.y, uGlow.z, h);
+        float thin = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+        float back = pow(clamp(dot(v, -normalize(L + n * 0.35)), 0.0, 1.0), 2.0);
+        float sss = tip * (1.0 - uGlow.w + uGlow.w * (0.4 + 0.6 * thin)) * (1.0 + back * uGlowBack);
+        vec3 glow = mix(uGlowA, uGlowB, smoothstep(0.55, 1.0, tip) * (1.0 - thin * 0.5));
+        col = mix(col, glow, clamp(sss * uGlow.x, 0.0, 1.0));
+
         // edges melt into white and thin out, like breath on glass
         float fres = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.2);
+        fres *= 1.0 - tip * 0.6; // the glowing fingers keep their colour to the edge
         col = mix(col, vec3(1.0), fres * uLook.w);
         gl_FragColor = vec4(col, uAlpha * (1.0 - fres * uLook.w * 0.55));
       }`,
@@ -444,6 +510,7 @@ function lightTrail(renderer: THREE.WebGLRenderer) {
  *  how far each cell's moment is scattered; glint: how bright the cells at
  *  the front flash. */
 const FILL = {
+  amount: 0, // 0 keeps the glass clear; up to 1 for the full pastel fill
   cells: 60,
   flow: 0.35,
   stagger: 0.3,
@@ -487,6 +554,8 @@ function glassMark(
 ) {
   const uC = { value: new THREE.Vector4(look.scale, look.light, look.shade, look.sharp) };
   const cols = PASTEL.colors.map((c) => new THREE.Color(c));
+  const chroma = { value: new THREE.Vector3(GLASS.chroma, GLASS.spread, GLASS.shade) };
+  mat.userData.chroma = chroma.value;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uCTime = shared.uCTime;
     sh.uniforms.uC = uC;
@@ -495,10 +564,21 @@ function glassMark(
     sh.uniforms.uAppearGlint = { value: MARK_IN.glint };
     sh.uniforms.uFillLook = { value: new THREE.Vector4(FILL.cells, FILL.flow, FILL.stagger, FILL.glint) };
     sh.uniforms.uYRange = { value: yRange };
+    sh.uniforms.uFillAmt = { value: FILL.amount };
+    sh.uniforms.uChroma = chroma;
     sh.uniforms.uF0 = { value: cols[0] };
     sh.uniforms.uF1 = { value: cols[2] };
     sh.uniforms.uF2 = { value: cols[3] };
     sh.uniforms.uF3 = { value: cols[1] };
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      /* glsl */ `
+      // the edges: a soft grey shade, as thick glass bends darker light in,
+      // carrying the rainbow, so the glass reads on the light world
+      float edge = dot(gSplit, vec3(1.0 / 3.0));
+      outgoingLight = outgoingLight * (1.0 - edge * uChroma.z) + (gSplit - edge) * uChroma.x * 2.0;
+      #include <opaque_fragment>`,
+    );
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCPos;\nvarying vec3 vOPos;')
       .replace(
@@ -519,6 +599,9 @@ function glassMark(
         uniform vec4 uFillLook; // particle cells across, flow, stagger, glint
         uniform vec2 uYRange;
         uniform vec3 uF0, uF1, uF2, uF3;
+        uniform float uFillAmt;
+        uniform vec3 uChroma; // strength, spread, shade
+        vec3 gSplit; // each colour's share of the edge at this point
         ${CAUSTIC_GLSL}
         float pHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float pNoise(vec2 p) {
@@ -557,8 +640,20 @@ function glassMark(
           vec3 tint = mix(uF0, uF1, smoothstep(0.0, 0.4, k));
           tint = mix(tint, uF2, smoothstep(0.35, 0.7, k));
           tint = mix(tint, uF3, smoothstep(0.65, 1.0, k));
-          diffuseColor.rgb = mix(diffuseColor.rgb, tint, below * 0.85);
-          totalEmissiveRadiance += tint * below * 0.22 + mix(tint, vec3(1.0), 0.5) * glint * uFillLook.w;
+          diffuseColor.rgb = mix(diffuseColor.rgb, tint, below * 0.85 * uFillAmt);
+          totalEmissiveRadiance += (tint * below * 0.22 + mix(tint, vec3(1.0), 0.5) * glint * uFillLook.w) * uFillAmt;
+
+          // chromatic refraction at the edges: red, green and blue bend by
+          // different amounts, so each reaches a different way into the edge,
+          // warm on one side, cool on the other (the side follows the edge's
+          // direction on screen, so the fringes slide as the mark turns)
+          vec3 vd = normalize(vViewPosition);
+          float graze = 1.0 - abs(dot(normal, vd));
+          float side = dot(normalize(normal.xy + 1e-4), vec2(0.6, 0.8));
+          // each colour starts at its own point in a narrow band at the edge
+          float at = 0.5;
+          float off = uChroma.y * 0.2 * side;
+          gSplit = smoothstep(vec3(at - off, at, at + off), vec3(at - off, at, at + off) + 0.3, vec3(graze));
 
           vec3 cp = vCPos * uC.x;
           float cs = clamp(causticN(vec2(cp.x + cp.z * 0.5, cp.y - cp.z * 0.35), uCTime, uC.w), 0.0, 1.6);
@@ -700,6 +795,8 @@ type HandRig = {
   pose(close: number, breathe: number[], thumbBreathe: number): void;
   /** whether the poses come from Blender (the start / end actions) */
   fromBlender: boolean;
+  /** tell the material where the wrist is (after the hand has moved) */
+  place(): void;
 };
 
 /** each bone's rotation in an action's first keyframe */
@@ -732,6 +829,7 @@ function rigHand(model: THREE.Object3D, clips: THREE.AnimationClip[], material: 
       const m = o as THREE.SkinnedMesh;
       m.material = material;
       m.frustumCulled = false;
+      m.renderOrder = 1; // after the backdrop, so its rim blends onto it
     }
   });
   model.updateMatrixWorld(true);
@@ -757,6 +855,9 @@ function rigHand(model: THREE.Object3D, clips: THREE.AnimationClip[], material: 
   model.position.copy(centre).applyQuaternion(turn).multiplyScalar(-size);
   const root = new THREE.Group();
   root.add(model);
+  root.updateMatrixWorld(true);
+  const wristAt = at(wristBone); // in the root's own space (it has no parent yet)
+  const uni = (material as THREE.ShaderMaterial).uniforms;
 
   // the Blender poses, if the file has them; bones keyed in only one of
   // them keep their rest rotation in the other
@@ -782,6 +883,13 @@ function rigHand(model: THREE.Object3D, clips: THREE.AnimationClip[], material: 
   return {
     root,
     fromBlender,
+    place() {
+      if (!uni?.uWrist) return;
+      root.updateWorldMatrix(true, false);
+      uni.uWrist.value.copy(wristAt).applyMatrix4(root.matrixWorld);
+      uni.uUp.value.setFromMatrixColumn(root.matrixWorld, 1);
+      uni.uLen.value = HAND.length * uni.uUp.value.length();
+    },
     pose(close, breathe, thumbBreathe) {
       if (fromBlender) {
         // the Blender poses, blended, with the breathing curled in on top
@@ -863,6 +971,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   const markFill = { value: 0 };
   const markIn = { value: 0 }; // how far it has appeared
   const mark = new THREE.Group();
+  let markMat: THREE.MeshPhysicalMaterial | null = null;
   {
     const data = new SVGLoader().parse(logoSvg);
     const shapes = data.paths.flatMap((p) => SVGLoader.createShapes(p));
@@ -872,7 +981,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
       bevelEnabled: true,
       bevelThickness: GLASS.bevel,
       bevelSize: GLASS.bevel * 0.6,
-      bevelSegments: 5,
+      bevelSegments: GLASS.facets,
       curveSegments: 40,
     });
     geo.center();
@@ -900,10 +1009,33 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
       envMapIntensity: 1.5,
     });
     glassMark(mat, caustic, CAUSTIC.mark, markFill, yRange, markIn);
+    markMat = mat;
     mark.add(new THREE.Mesh(geo, mat));
     scene.add(mark);
   }
   await nextFrame();
+
+  // the tuning panel for the mark (add ?tune to the page address)
+  if (markMat && new URLSearchParams(location.search).has('tune')) {
+    const m = markMat;
+    const ch = m.userData.chroma as THREE.Vector3;
+    import('./portal-tune').then(({ tunePanel }) =>
+      tunePanel('Glass logo', [
+        { label: 'Size', min: 0.4, max: 2, step: 0.01, get: () => MARK_TUNE.size, set: (v) => (MARK_TUNE.size = v), key: 'size' },
+        { label: 'Width', min: 0.5, max: 1.8, step: 0.01, get: () => MARK_TUNE.width, set: (v) => (MARK_TUNE.width = v), key: 'width' },
+        { label: 'Tilt °', min: -60, max: 60, step: 1, get: () => MARK_TUNE.tilt, set: (v) => (MARK_TUNE.tilt = v), key: 'tilt' },
+        { label: 'Turn °', min: -90, max: 90, step: 1, get: () => MARK_TUNE.turn, set: (v) => (MARK_TUNE.turn = v), key: 'turn' },
+        { label: 'Roll °', min: -45, max: 45, step: 1, get: () => MARK_TUNE.roll, set: (v) => (MARK_TUNE.roll = v), key: 'roll' },
+        { label: 'Chroma', min: 0, max: 2, step: 0.01, get: () => ch.x, set: (v) => (ch.x = v), key: 'chroma' },
+        { label: 'Split', min: 0, max: 1, step: 0.01, get: () => ch.y, set: (v) => (ch.y = v), key: 'spread' },
+        { label: 'Edge shade', min: 0, max: 1, step: 0.01, get: () => ch.z, set: (v) => (ch.z = v), key: 'shade' },
+        { label: 'Dispersion', min: 0, max: 20, step: 0.1, get: () => m.dispersion, set: (v) => (m.dispersion = v), key: 'dispersion' },
+        { label: 'Refraction', min: 0, max: 2, step: 0.01, get: () => m.thickness, set: (v) => (m.thickness = v), key: 'thickness' },
+        { label: 'Frost', min: 0, max: 0.6, step: 0.005, get: () => m.roughness, set: (v) => (m.roughness = v), key: 'roughness' },
+        { label: 'Iridescence', min: 0, max: 1, step: 0.01, get: () => m.iridescence, set: (v) => (m.iridescence = v), key: 'iridescence' },
+      ]),
+    );
+  }
 
   // the hand
   let handRig: HandRig | null = null;
@@ -979,8 +1111,14 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   let fast = 0; // smoothed scroll speed, 0..1
   const qRise = new THREE.Quaternion().setFromEuler(HAND.rise);
   const qRest = new THREE.Quaternion().setFromEuler(HAND.rest.rot);
-  const qSpin = new THREE.Quaternion();
   const UP = new THREE.Vector3(0, 1, 0);
+  // the start pose, and the one turn (about a fixed axis) that takes it to the rest pose
+  const qStart = qRise.clone().multiply(new THREE.Quaternion().setFromAxisAngle(UP, HAND.spin));
+  const qWay = qRest.clone().multiply(qStart.clone().invert());
+  if (qWay.w < 0) qWay.set(-qWay.x, -qWay.y, -qWay.z, -qWay.w); // the short way
+  const wayAngle = 2 * Math.acos(Math.min(1, qWay.w)) - (HAND.longWay ? Math.PI * 2 : 0);
+  const wayAxis = new THREE.Vector3(qWay.x, qWay.y, qWay.z).normalize();
+  const qTurn = new THREE.Quaternion();
   const aStart = new THREE.Vector3();
   const aRest = new THREE.Vector3();
   const anchor = new THREE.Vector3();
@@ -1067,7 +1205,8 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     const appear = reduced ? 1 : smooth(MARK_IN.start, MARK_IN.end, p);
     markIn.value = appear;
     const come = 1 - appear;
-    mark.scale.setScalar(size * (1 - come * come * 0.25));
+    mark.scale.setScalar(size * MARK_TUNE.size * (1 - come * come * 0.25));
+    mark.scale.x *= MARK_TUNE.width;
     mark.position.set(markPos.x, markPos.y + bob - come * come * MARK_IN.rise, markPos.z);
 
     // the hand: one straight, unbroken rise from below the screen to just
@@ -1079,11 +1218,10 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     aStart.lerpVectors(HAND_PHONE.from, HAND.from, wide).add(aRest);
     anchor.lerpVectors(aStart, aRest, m);
     anchor.y += (Math.sin(t * 0.9) * 0.03 + bob * 0.6) * m; // the palm carries the mark's float
-    // fingers first all the way up; only near the end it turns slowly onto
-    // its back, palm up, unwinding a turn about the vertical as it goes
+    // it turns slowly from the moment it shows, onto its back (palm up),
     const turn = smooth(HAND.turn, 1, m);
-    qSpin.setFromAxisAngle(UP, HAND.spin * (1 - turn));
-    hand.quaternion.slerpQuaternions(qRise, qRest, turn).premultiply(qSpin);
+    // in one steady turn about a fixed axis
+    hand.quaternion.copy(qTurn.setFromAxisAngle(wayAxis, wayAngle * turn)).multiply(qStart);
     // and a little towards the mouse, turning about the palm
     aim.sx += (aim.x - aim.sx) * POINTER.ease;
     aim.sy += (aim.y - aim.sy) * POINTER.ease;
@@ -1093,7 +1231,12 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     hand.position.copy(anchor);
 
     const held = smooth(0.6, 1, m); // the hand has arrived under the mark
-    mark.rotation.set(Math.sin(t * 0.6) * 0.08, MARK.turn + Math.sin(t * 0.4) * 0.25 + held * 0.4 - come * come * MARK_IN.turn, Math.sin(t * 0.5) * 0.04);
+    const deg = Math.PI / 180;
+    mark.rotation.set(
+      Math.sin(t * 0.6) * 0.08 + MARK_TUNE.tilt * deg,
+      MARK.turn + Math.sin(t * 0.4) * 0.25 + held * 0.4 - come * come * MARK_IN.turn + MARK_TUNE.turn * deg,
+      Math.sin(t * 0.5) * 0.04 + MARK_TUNE.roll * deg,
+    );
     caustic.uCTime.value = t * CAUSTIC.speed;
     // as the hand arrives under it, the mark fills with colour from the bottom
     markFill.value = smooth(0.7, 0.99, m);
@@ -1113,6 +1256,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     hand.visible = !gone;
 
     // the light trail follows the mouse
+    handRig?.place();
     trail.update(aim.seen ? trailAt.set((aim.x + 1) / 2, (1 - aim.y) / 2) : null, t, Math.min(0.05, Math.max(0, t - trailT)));
     trailT = t;
 

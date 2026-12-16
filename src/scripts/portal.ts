@@ -12,13 +12,23 @@
  *                     fade in over the white (Cta.astro overlaps this part)
  *   CLOSE – 1         the portal closes round the cards, the page is dark again
  */
-import { ScrollTrigger, prefersReducedMotion } from './motion';
+import { ScrollTrigger, getLenis, prefersReducedMotion } from './motion';
 
 /** where in the section's scroll the portal is fully open, and starts closing */
 export const OPEN_END = 0.3;
 export const CLOSE_START = 0.88;
 
 export const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+/** The portal is never left half open: once scrolling stops partway through
+ *  the opening, the page glides on until it is fully open (or, if the last
+ *  scroll was upwards, back to where it is shut). */
+const SETTLE = {
+  wait: 220, // ms without scrolling before it glides
+  duration: 1.8, // seconds for a full opening; shorter ones take their share
+  min: 0.6,
+  margin: 0.01, // this close to shut or open counts as there already
+};
 
 export function initPortal(section: HTMLElement) {
   const stage = section.querySelector<HTMLElement>('[data-portal-stage]');
@@ -36,6 +46,30 @@ export function initPortal(section: HTMLElement) {
     copy.style.transform = `translate3d(0, ${(-travel * t).toFixed(1)}px, 0)`;
   };
 
+  // gliding the rest of the way once scrolling stops in the opening
+  let idle = 0;
+  let gliding = false;
+  const settle = (st: ScrollTrigger, down: boolean) => {
+    const p = st.progress;
+    if (reduced || gliding || p <= SETTLE.margin || p >= OPEN_END - SETTLE.margin) return;
+    const to = down ? OPEN_END : 0;
+    const lenis = getLenis();
+    const y = st.start + to * (st.end - st.start);
+    const dur = Math.max(SETTLE.min, (SETTLE.duration * Math.abs(to - p)) / OPEN_END);
+    if (lenis) {
+      gliding = true;
+      lenis.scrollTo(y, {
+        duration: dur,
+        easing: (t) => 1 - Math.pow(1 - t, 3), // eases out, so it lands softly
+        onComplete: () => (gliding = false),
+      });
+      // the reader can take over at any time; free the glide again after it
+      window.setTimeout(() => (gliding = false), dur * 1000 + 100);
+    } else {
+      window.scrollTo({ top: y, behavior: 'smooth' });
+    }
+  };
+
   ScrollTrigger.create({
     trigger: section,
     start: 'top top',
@@ -43,6 +77,9 @@ export function initPortal(section: HTMLElement) {
     onUpdate: (st) => {
       state.p = st.progress;
       placeCopy();
+      const down = st.direction > 0;
+      window.clearTimeout(idle);
+      idle = window.setTimeout(() => settle(st, down), SETTLE.wait);
     },
     onRefresh: (st) => {
       state.p = st.progress;

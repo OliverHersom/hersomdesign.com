@@ -324,6 +324,15 @@ const year = 2027; // as in Figma
     .ft_group--3 { grid-column: 1 / 7; }
   }
 
+  /* where the headline doesn't travel here from the CTA (scripts/footer.ts),
+     it already stands over the cards just above: shown once, not twice */
+  @media (max-width: 860px), (prefers-reduced-motion: reduce) {
+    .ft_hero,
+    .ft_rule {
+      display: none;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .ft_line::before {
       transition: none;
