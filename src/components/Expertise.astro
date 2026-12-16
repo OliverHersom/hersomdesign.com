@@ -433,9 +433,9 @@ const sectors: Sector[] = [
     column-gap: 10px;
     align-items: center;
     width: 100%;
+    position: relative;
     padding: clamp(18px, 1.67vw, 30px) 0; /* 24 @ 1440 */
     border: 0;
-    border-top: 1px solid rgb(255 255 255 / 0.1);
     background: none;
     color: var(--ex-ink);
     font: inherit;
@@ -447,11 +447,32 @@ const sectors: Sector[] = [
 
   .ex_tab:first-child {
     padding-top: 0;
-    border-top: 0;
   }
 
-  .ex_tab:last-child {
-    padding-bottom: 0;
+  /* Each row's line runs under it (the last row has one too). While the
+     sectors play on their own, the open row's fills white from the left as
+     its time runs out (--ex-fill, set by expertise.ts). */
+  .ex_tab::after,
+  .ex_tab::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    pointer-events: none;
+  }
+
+  .ex_tab::after {
+    background: rgb(255 255 255 / 0.1);
+  }
+
+  .ex_tab::before {
+    z-index: 1;
+    background: var(--color-white);
+    opacity: var(--ex-fill-a, 1);
+    transform: scaleX(var(--ex-fill, 0));
+    transform-origin: left center;
   }
 
   .ex_tab[aria-selected='true'] {

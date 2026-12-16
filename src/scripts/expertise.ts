@@ -10,6 +10,11 @@
  *    is, copy that is still leaving finishes before it rises again.
  *  - Arrow keys / Home / End move through the tabs, the card arrows wrap.
  *  - Scroll entrance: frame settles in, heading and copy rise, rows follow.
+ *  - Autoplay: once revealed, the next sector opens every `AUTOPLAY` seconds
+ *    while the section is on screen. Any choice of the visitor's (a tab, the
+ *    card arrows, the arrow keys) stops it for good. Not with reduced motion.
+ *    The open row's line fills white from left to right as the time runs
+ *    out (eased), then fades as the next row's line starts filling.
  */
 import { gsap, ScrollTrigger, SplitText, CustomEase, prefersReducedMotion } from './motion';
 import { createGlass } from './glass';
@@ -31,6 +36,9 @@ const PULL_FLOOR = 0.35; // a pull that starts part-way is never shorter than th
 const LINE_PARK = 125; // a parked line sits a full mask (line + descender room) below / above its slot
 const THUMB_RATIO = 0.7;
 const Z_FRONT = 2;
+const AUTOPLAY = 4; // seconds per sector
+const FILL_EASE = 'sine.inOut'; // the timer line's fill
+const FILL_FADE = 0.6; // s: a full line fading once its sector hands over
 
 /** parallax travel per column, of the viewport height, either side of centre */
 const PARALLAX = { card: 0.04, head: 0.1, list: 0.18 };
@@ -285,9 +293,57 @@ export function initExpertise(root: HTMLElement) {
     thumbsTo(tl, j, d);
   }
 
+  // ---- autoplay (started by the scroll entrance below) ----
+  // The timer is the open row's line filling (--ex-fill 0 → 1, see the CSS).
+  let auto: gsap.core.Tween | null = null;
+  let autoOn = false; // until the visitor chooses
+  let inView = false;
+  /** a row's full line fades out, then sits empty again */
+  const fadeFill = (k: number) =>
+    gsap.to(tabs[k], {
+      '--ex-fill-a': 0,
+      duration: FILL_FADE,
+      ease: 'power2.out',
+      overwrite: true,
+      onComplete: () => gsap.set(tabs[k], { '--ex-fill': 0, '--ex-fill-a': 1 }),
+    });
+  const autoStart = () => {
+    const tab = tabs[active];
+    gsap.killTweensOf(tab, '--ex-fill,--ex-fill-a');
+    gsap.set(tab, { '--ex-fill': 0, '--ex-fill-a': 1 });
+    auto = gsap.to(tab, { '--ex-fill': 1, duration: AUTOPLAY, ease: FILL_EASE, onComplete: autoNext });
+  };
+  const autoNext = () => {
+    auto = null;
+    if (!autoOn) return;
+    // a hidden browser tab skips the change and counts again
+    if (inView && !document.hidden) {
+      fadeFill(active);
+      select((active + 1) % n, 1);
+    }
+    autoStart();
+  };
+  const autoRun = () => {
+    if (!autoOn) return;
+    if (auto) auto.resume();
+    else autoStart();
+  };
+  const autoStop = () => {
+    if (!autoOn) return;
+    autoOn = false;
+    auto?.kill();
+    auto = null;
+    fadeFill(active);
+  };
+  /** a change the visitor asked for: stops the autoplay first */
+  const choose = (j: number, dir?: number) => {
+    autoStop();
+    select(j, dir);
+  };
+
   // ---- events ----
   tabs.forEach((t, k) => {
-    t.addEventListener('click', () => select(k));
+    t.addEventListener('click', () => choose(k));
     t.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && hoverTo(k, 1));
     t.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && hoverTo(k, 0));
   });
@@ -303,11 +359,11 @@ export function initExpertise(root: HTMLElement) {
     if (j === null) return;
     e.preventDefault();
     tabs[j].focus();
-    select(j);
+    choose(j);
   });
 
-  prev?.addEventListener('click', () => select((active - 1 + n) % n, -1));
-  next?.addEventListener('click', () => select((active + 1) % n, 1));
+  prev?.addEventListener('click', () => choose((active - 1 + n) % n, -1));
+  next?.addEventListener('click', () => choose((active + 1) % n, 1));
 
   // ---- initial state ----
   syncTabs(active);
@@ -386,6 +442,22 @@ export function initExpertise(root: HTMLElement) {
           0.45,
         );
       if (arrows) tl.to(arrows, { autoAlpha: 1, y: 0, duration: 0.8 }, 0.9);
+      autoOn = true;
+      autoRun(); // the first change 4s after the section arrives
+    },
+  });
+
+  // the autoplay only counts while the section is on screen (off screen it
+  // waits, and carries on where it was when it comes back)
+  ScrollTrigger.create({
+    trigger: root,
+    start: 'top bottom',
+    end: 'bottom top',
+    onToggle: (self) => {
+      inView = self.isActive;
+      if (!autoOn) return;
+      if (inView) autoRun();
+      else auto?.pause();
     },
   });
 }
