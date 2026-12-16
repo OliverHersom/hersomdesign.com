@@ -154,6 +154,38 @@ const primary = variant === 'primary';
       rgb(255 255 255 / var(--btn-glow-a-hover));
   }
 
+  /* primary: the glow adds its light to the scene under it, so the button
+     brightens rather than going milky (blends inside the button, which is
+     isolated). On hover, light catches the bottom like a glass pill lit from
+     below: a thin bright edge hugging the bottom and thinning up the round
+     ends, a softer cool glow just inside it, and a little light spilling
+     out under the button. Same three shadows at rest (zeroed) so it eases. */
+  .btn--primary {
+    --btn-lit-edge: rgb(230 238 255 / 0.45); /* the bright bottom edge */
+    --btn-lit-inner: rgb(170 195 255 / 0.3); /* the glow just inside it */
+    --btn-lit-spill: rgb(140 170 255 / 0.4); /* the light under the button */
+  }
+
+  .btn--primary::after {
+    mix-blend-mode: plus-lighter;
+    box-shadow:
+      inset 0 calc(-1 * var(--btn-glow-y)) var(--btn-glow-blur) rgb(255 255 255 / var(--btn-glow-a)),
+      inset 0 0 0 0 rgb(170 195 255 / 0),
+      inset 0 0 0 0 rgb(230 238 255 / 0);
+  }
+
+  .btn--primary:is(:hover, :focus-visible)::after {
+    box-shadow:
+      inset 0 calc(-1 * var(--btn-glow-y-hover)) var(--btn-glow-blur-hover) rgb(255 255 255 / var(--btn-glow-a-hover)),
+      inset 0 -0.55em 0.75em -0.3em var(--btn-lit-inner),
+      inset 0 -1.5px 1px -0.5px var(--btn-lit-edge);
+  }
+
+  .btn--primary:is(:hover, :focus-visible) {
+    box-shadow: 0 0.55em 1.4em -0.55em var(--btn-lit-spill);
+  }
+
+
   /* ---- secondary: a glass outline over the page ---- */
   .btn--secondary {
     /* tuned with a slider panel, 10 Dec 2026 */

@@ -37,13 +37,23 @@ const sdRound = (px: number, py: number, bx: number, by: number, r: number) => {
 /** radius: corner radius in px, for a lens on a card; leave out for a pill */
 export type GlassParams = typeof NAV_GLASS & { radius?: number };
 
+/** The map is drawn at the screen's pixel density (up to this), so on a
+ *  high-DPI screen the bend changes in fine steps, not CSS-pixel ones. */
+const MAP_MAX_DPR = 2;
+
+/** feDisplacementMap doesn't smooth its samples: a sharp backdrop comes out
+ *  stair-stepped along the rim. It is always softened at least this much
+ *  (px) before it is bent; lenses with frosting of their own use theirs. */
+const MIN_SOFT = 0.6;
+
 /** displacement map for a w × h pill (css px): R/G = 0.5 ± pull along x/y */
 function buildMap(w: number, h: number, band: number, P: GlassParams) {
+  const s = Math.min(MAP_MAX_DPR, Math.max(1, window.devicePixelRatio || 1));
   const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
+  c.width = Math.round(w * s);
+  c.height = Math.round(h * s);
   const ctx = c.getContext('2d')!;
-  const img = ctx.createImageData(w, h);
+  const img = ctx.createImageData(c.width, c.height);
   const hx = w / 2;
   const hy = h / 2;
   // a pill is rounded all the way; a card (P.radius) only at its corners. The
@@ -51,10 +61,11 @@ function buildMap(w: number, h: number, band: number, P: GlassParams) {
   // contours don't crease along the diagonals.
   const rb = Math.min(hx, hy, Math.max(P.radius ?? Infinity, band));
   const e = 0.75;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const px = x + 0.5 - hx;
-      const py = y + 0.5 - hy;
+  for (let y = 0; y < c.height; y++) {
+    for (let x = 0; x < c.width; x++) {
+      // css px from the centre (the map's pixels are 1/s of one)
+      const px = (x + 0.5) / s - hx;
+      const py = (y + 0.5) / s - hy;
       const db = sdRound(px, py, hx, hy, rb);
       let nx = sdRound(px + e, py, hx, hy, rb) - sdRound(px - e, py, hx, hy, rb);
       let ny = sdRound(px, py + e, hx, hy, rb) - sdRound(px, py - e, hx, hy, rb);
@@ -65,7 +76,7 @@ function buildMap(w: number, h: number, band: number, P: GlassParams) {
       const circ = 1 - Math.sqrt(Math.max(1 - rim * rim, 0));
       const even = rim * rim * (3 - 2 * rim);
       const bend = circ + (even - circ) * P.soft;
-      const i = (y * w + x) * 4;
+      const i = (y * c.width + x) * 4;
       // sample further inside: offset = -n · bend (scale carries the px)
       img.data[i] = Math.round(255 * (0.5 - 0.5 * nx * bend));
       img.data[i + 1] = Math.round(255 * (0.5 - 0.5 * ny * bend));
@@ -148,7 +159,7 @@ export function mixGlass(filter: SVGFilterElement, t: number, A: GlassParams, B:
   const mixComp = filter.querySelector('feComposite');
   mixComp?.setAttribute('k2', String(1 - t));
   mixComp?.setAttribute('k3', String(t));
-  filter.querySelector('feGaussianBlur')?.setAttribute('stdDeviation', String(mix(A.blur, B.blur)));
+  filter.querySelector('feGaussianBlur')?.setAttribute('stdDeviation', String(Math.max(MIN_SOFT, mix(A.blur, B.blur))));
   const depth = mix(bandOf(A, H) * A.depth, bandOf(B, H) * B.depth);
   const disp = mix(A.dispersion, B.dispersion);
   const k = { r: 1 - disp, g: 1, b: 1 + disp };
