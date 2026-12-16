@@ -24,6 +24,27 @@ export const CLOSE_START = 0.88;
  *  the section is still sliding up into place */
 export const PORTAL_START = 'top 60%';
 
+/** Screens of extra scrolling the portal takes to close round the cards.
+ *  The section is this much longer (Portal.astro, --pt-close) and the CTA
+ *  reaches back over it by as much more (Cta.astro, --cta-lead), so all of
+ *  it goes to the closing: everything before keeps its place. */
+export const CLOSE_EXTRA = 1.1;
+
+/** the section's progress (0 → 1) at a scroll position: even up to
+ *  CLOSE_START, then the closing stretched over its extra screens */
+export function portalProgress(st: ScrollTrigger) {
+  const extra = CLOSE_EXTRA * window.innerHeight;
+  const base = Math.max(1, st.end - st.start - extra); // the length without it
+  const d = st.scroll() - st.start;
+  const closeAt = CLOSE_START * base;
+  if (d <= closeAt) return clamp01(d / base);
+  return clamp01(CLOSE_START + ((1 - CLOSE_START) * (d - closeAt)) / (base - closeAt + extra));
+}
+
+/** where in the scroll the section reaches progress p (before the closing) */
+const portalScrollAt = (st: ScrollTrigger, p: number) =>
+  st.start + p * Math.max(1, st.end - st.start - CLOSE_EXTRA * window.innerHeight);
+
 export const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /** The portal is never left half open: once scrolling stops partway through
@@ -56,11 +77,11 @@ export function initPortal(section: HTMLElement) {
   let idle = 0;
   let gliding = false;
   const settle = (st: ScrollTrigger, down: boolean) => {
-    const p = st.progress;
+    const p = portalProgress(st);
     if (reduced || gliding || p <= SETTLE.margin || p >= OPEN_END - SETTLE.margin) return;
     const to = down ? OPEN_END : 0;
     const lenis = getLenis();
-    const y = st.start + to * (st.end - st.start);
+    const y = portalScrollAt(st, to);
     const dur = Math.max(SETTLE.min, (SETTLE.duration * Math.abs(to - p)) / OPEN_END);
     if (lenis) {
       gliding = true;
@@ -82,14 +103,14 @@ export function initPortal(section: HTMLElement) {
     start: PORTAL_START,
     end: 'bottom bottom',
     onUpdate: (st) => {
-      state.p = st.progress;
+      state.p = portalProgress(st);
       placeCopy();
       const down = st.direction > 0;
       window.clearTimeout(idle);
       idle = window.setTimeout(() => settle(st, down), SETTLE.wait);
     },
     onRefresh: (st) => {
-      state.p = st.progress;
+      state.p = portalProgress(st);
       placeCopy();
     },
   });

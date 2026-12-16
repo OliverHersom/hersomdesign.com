@@ -29,6 +29,7 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import logoSvg from '@/assets/icons/logo.svg?raw';
 import { gsap, getLenis } from './motion';
 import { OPEN_END, CLOSE_START, clamp01 } from './portal';
+import { atmosphere, glassStudio } from './portal-atmos';
 
 const HAND_URL = '/models/hand.glb';
 const DRACO_PATH = '/draco/'; // three's glTF Draco decoder, copied from three/examples/jsm/libs/draco/gltf
@@ -50,6 +51,8 @@ const LOOK = {
   bg: '#f3f3f1',
   mark: '#ececf0',
   exposure: 1.05,
+  // the glass reflects a studio of bright strips (portal-atmos.ts); false: three's plain room
+  studio: true,
 };
 
 /** The background: plain off-white, and a slim trail of light that follows
@@ -939,7 +942,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   scene.background = new THREE.Color(LOOK.bg);
   scene.fog = new THREE.Fog(LOOK.bg, 9, 18);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = LOOK.studio ? glassStudio(renderer) : pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
   await nextFrame();
 
@@ -964,6 +967,9 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   const wash = new THREE.Mesh(new THREE.PlaneGeometry(16, 10), trail.material);
   wash.position.set(0.6, 0.2, -4);
   scene.add(wash);
+
+  // a low glow behind it all, glints on the glass
+  const atmos = atmosphere(scene, reduced);
 
   // the hersom mark: a slim slab of glass in the logo's own outline, with
   // only a fine rounded edge, that bends what is behind it (the light) and
@@ -1254,6 +1260,17 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     const gone = out >= 1 && outHand >= 1;
     mark.visible = !gone;
     hand.visible = !gone;
+
+    // the glints come with the mark
+    camera.updateMatrixWorld();
+    mark.updateMatrixWorld();
+    atmos.update({
+      t,
+      camera,
+      mark,
+      on: 1,
+      glint: appear * (1 - out) * held,
+    });
 
     // the light trail follows the mouse
     handRig?.place();

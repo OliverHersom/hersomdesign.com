@@ -55,8 +55,10 @@ const blocks = [
 
 <style>
   .pt {
-    /* how long the section holds: the stage sticks for this minus one screen */
-    --pt-length: 780vh;
+    /* how long the section holds: the stage sticks for this minus one screen,
+       plus the screens the closing gets on top (CLOSE_EXTRA in portal.ts) */
+    --pt-close: 110vh;
+    --pt-length: calc(780vh + var(--pt-close));
     --pt-ink: #16161a; /* the copy, on white */
 
     position: relative;
@@ -118,7 +120,7 @@ const blocks = [
 
   @media (max-width: 860px) {
     .pt {
-      --pt-length: 680vh;
+      --pt-length: calc(680vh + var(--pt-close));
     }
 
     .pt_copy {

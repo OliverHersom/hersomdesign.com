@@ -139,7 +139,8 @@ const shots = [
      the portal has closed (the real heading rises behind the pinned one
      meanwhile); 0 moves on at once. */
   .cta {
-    --cta-lead: 200vh;
+    /* two screens, and the portal's longer closing (CLOSE_EXTRA in portal.ts) */
+    --cta-lead: calc(200vh + 110vh);
     --cta-rest: 0vh;
 
     position: relative;

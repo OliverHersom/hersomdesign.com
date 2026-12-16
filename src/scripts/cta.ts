@@ -7,7 +7,7 @@
  * and buttons rise in as the section arrives.
  */
 import { gsap, ScrollTrigger, prefersReducedMotion } from './motion';
-import { CLOSE_START, PORTAL_START } from './portal';
+import { CLOSE_START, PORTAL_START, portalProgress } from './portal';
 
 type Burst = { play(): void; pause(): void; destroy(): void; set?(key: string, value: number): void };
 
@@ -144,7 +144,7 @@ function initArrival(root: HTMLElement) {
   ink(0);
   if (portal) {
     const follow = (st: ScrollTrigger) =>
-      ink(smooth(ARRIVE.ink[0], ARRIVE.ink[1], (st.progress - CLOSE_START) / (1 - CLOSE_START)));
+      ink(smooth(ARRIVE.ink[0], ARRIVE.ink[1], (portalProgress(st) - CLOSE_START) / (1 - CLOSE_START)));
     ScrollTrigger.create({ trigger: portal, start: PORTAL_START, end: 'bottom bottom', onUpdate: follow, onRefresh: follow });
   } else {
     ink(1);
