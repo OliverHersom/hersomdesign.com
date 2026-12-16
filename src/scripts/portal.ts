@@ -18,15 +18,21 @@ import { ScrollTrigger, getLenis, prefersReducedMotion } from './motion';
 export const OPEN_END = 0.3;
 export const CLOSE_START = 0.88;
 
+/** where the section's progress starts: its top this far down the screen,
+ *  which is where the services' gradient fades out (scene-backdrop.ts: the
+ *  services' bottom at 60%), so the portal opens as the gradient goes, while
+ *  the section is still sliding up into place */
+export const PORTAL_START = 'top 60%';
+
 export const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /** The portal is never left half open: once scrolling stops partway through
  *  the opening, the page glides on until it is fully open (or, if the last
  *  scroll was upwards, back to where it is shut). */
 const SETTLE = {
-  wait: 220, // ms without scrolling before it glides
-  duration: 1.8, // seconds for a full opening; shorter ones take their share
-  min: 0.6,
+  wait: 300, // ms without scrolling before it glides
+  duration: 3.2, // seconds for a full opening; shorter ones take their share
+  min: 1.4,
   margin: 0.01, // this close to shut or open counts as there already
 };
 
@@ -60,7 +66,8 @@ export function initPortal(section: HTMLElement) {
       gliding = true;
       lenis.scrollTo(y, {
         duration: dur,
-        easing: (t) => 1 - Math.pow(1 - t, 3), // eases out, so it lands softly
+        // starts gently and gathers pace, like leaning in, then lands softly
+        easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
         onComplete: () => (gliding = false),
       });
       // the reader can take over at any time; free the glide again after it
@@ -72,7 +79,7 @@ export function initPortal(section: HTMLElement) {
 
   ScrollTrigger.create({
     trigger: section,
-    start: 'top top',
+    start: PORTAL_START,
     end: 'bottom bottom',
     onUpdate: (st) => {
       state.p = st.progress;

@@ -44,7 +44,10 @@ const DEFAULTS = {
   rippleShadow: 0.67,   // how much the cells between the lines darken the card
   rippleWarm: 0.28,     // 0 = all cool blue light, 1 = all warm
   enter: 1,             // the way in: 0 = all down in the tunnel's depths, 1 = in place
-  enterDepth: 2.4,      // how deep they start, in camera distances
+  enterDepth: 1.3,      // how deep they start, in camera distances (deeper: a smaller ring)
+  enterFade: 2.6,       // seconds a new card takes to fade in while they are still coming:
+                        // pushed down the tube, it would show at once instead of
+                        // arriving from in front of the lens
   enterTwist: 2.6,      // radians the tunnel turns as they come: always the way it drifts
                         // (counterclockwise), whether they come in or go back down
   maxDpr: 2,
@@ -344,6 +347,8 @@ export function createSpiral(container, opts = {}) {
     // the way in: pushed back down the tube and turned, nearer cards furthest
     const away = 1 - clamp(o.enter, 0, 1);
     const awayC = away * (0.75 + 0.5 * hash(c.n + 0.9)); // each at its own pace
+    const fresh = 1 - smooth(0, o.enterFade, c.age);
+    const fadeIn = 1 - Math.min(1, away * 2.5) * fresh;  // new ones fade in while it is away
     // every bit it moves in or out turns it on, the same way as the drift
     if (c.away !== null) c.twist += Math.abs(awayC - c.away) * o.enterTwist;
     c.away = awayC;
@@ -379,7 +384,7 @@ export function createSpiral(container, opts = {}) {
         const k = row * (WSEG + 1) + col;
         pos.setXYZ(k, rr * Math.cos(th), rr * Math.sin(th), z);
         // fade in right in front of the lens, darken and fade far down the tube
-        const fade = smooth(zNear, zNear - D * 0.22, z) * (1 - smooth(zFar * 0.3, zFar * 0.85, z));
+        const fade = smooth(zNear, zNear - D * 0.22, z) * (1 - smooth(zFar * 0.3, zFar * 0.85, z)) * fadeIn;
         const shade = (0.88 + 0.22 * (lift / Math.max(1, wave))) * (1 - 0.7 * smooth(D * 0.1, zFar * 0.6, z));
         look.setXY(k, clamp(shade, 0.3, 1.1), fade);
       }
