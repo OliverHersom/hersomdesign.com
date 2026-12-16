@@ -1,9 +1,9 @@
 /**
  * Recent Work scroll choreography (produx-style):
  * - title letters sharpen out of a blur as the heading scrolls in (scrubbed)
- * - each image wipes open from its bottom-left corner (scrubbed clip-path)
- *   while the image inside drifts at 1.15 scale (parallax)
- * - caption lines rise out of a mask once the image is mostly open
+ * - the image inside drifts at 1.15 scale (parallax); as a card comes up over
+ *   the screen's bottom it bends and splits into colour (glass.ts, lens)
+ * - caption lines rise out of a mask as the card comes in
  * Liquid glass + hover smear: glass.ts.
  */
 import { gsap, ScrollTrigger, SplitText, prefersReducedMotion } from './motion';
@@ -13,22 +13,54 @@ import { createGlass } from './glass';
 const FOLLOW_X = 14;
 const FOLLOW_Y = 6; // little vertical room: the parallax already uses most of the overscan
 
-/** liquid glass + hover smear over the project image (see glass.ts) */
+/** liquid glass + hover smear over the project image (see glass.ts). The
+ *  canvas sits in a box a little larger than the card (`[data-work-bleed]`),
+ *  so the wave at the screen's bottom can swell the card past its edges. */
 function initWorkGlass(card: HTMLElement) {
   const media = card.querySelector<HTMLElement>('[data-work-media]');
+  const bleed = card.querySelector<HTMLElement>('[data-work-bleed]');
   const inner = card.querySelector<HTMLElement>('[data-work-inner]');
   const img = card.querySelector<HTMLImageElement>('img');
-  if (!media || !inner || !img) return;
+  if (!media || !bleed || !inner || !img) return;
   createGlass({
-    host: media,
-    // above the image, below the shade overlay
-    mount: (canvas) => inner.after(canvas),
+    host: bleed,
+    mount: (canvas) => bleed.append(canvas),
     source: () => img,
     box: () => inner,
+    // the card itself, inside the bleed box
+    shape: () => {
+      const b = bleed.getBoundingClientRect();
+      const m = media.getBoundingClientRect();
+      const scale = b.width / Math.max(1, bleed.offsetWidth);
+      const radius = parseFloat(getComputedStyle(media).borderTopLeftRadius) || 0;
+      return {
+        inset: [
+          (m.top - b.top) / scale,
+          (b.right - m.right) / scale,
+          (b.bottom - m.bottom) / scale,
+          (m.left - b.left) / scale,
+        ],
+        radius,
+        scale,
+      };
+    },
     smear: card,
     observe: card,
+    // swells and splits into colour while passing the screen's bottom;
+    // the rim's refraction only while hovered
+    lens: {},
+    glassOnHover: true,
   });
 }
+
+/**
+ * Card parallax (after orchestrated.nl): each card, caption and all, drifts
+ * up past the scroll at its own speed: from `DRIFT` × screen height below
+ * its place to as far above it while it crosses the screen. Small cards run
+ * fast, large ones nearly with the page. Phones: `DRIFT_PHONE` of it.
+ */
+const DRIFT: Record<string, number> = { a: 0.03, b: 0.15, c: 0.05, d: 0.17, e: 0.06 };
+const DRIFT_PHONE = 0.4;
 
 /** the heading pins behind the projects above Projects.astro's 860px (checked on load) */
 const pinnedLayout = () => window.matchMedia('(min-width: 861px)').matches;
@@ -150,8 +182,6 @@ export function initProjects(root: HTMLElement) {
       });
     return;
   }
-
-  const radius = () => getComputedStyle(root).getPropertyValue('--work-radius').trim() || '32px';
 
   // ---- title ----
   const title = root.querySelector<HTMLElement>('[data-work-title]');
@@ -301,22 +331,31 @@ export function initProjects(root: HTMLElement) {
     });
   });
 
-  // ---- image wipe + parallax ----
+  // ---- card parallax: each card at its own speed ----
+  cards.forEach((card) => {
+    const slot = card.closest<HTMLElement>('.work_card');
+    const key = [...(slot?.classList ?? [])].find((c) => c.startsWith('work_card--'))?.slice(11) ?? '';
+    const drift = DRIFT[key] ?? 0;
+    if (!slot || !drift) return;
+    const amount = () => drift * window.innerHeight * (pinnedLayout() ? 1 : DRIFT_PHONE);
+    gsap.fromTo(
+      card,
+      { y: () => amount() },
+      {
+        y: () => -amount(),
+        ease: 'none',
+        // the slot doesn't move, so the card's own drift can't feed back
+        scrollTrigger: { trigger: slot, start: 'top bottom', end: 'bottom top', scrub: true, invalidateOnRefresh: true },
+      },
+    );
+  });
+
+  // ---- parallax ----
   const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   cards.forEach((card) => {
     const media = card.querySelector<HTMLElement>('[data-work-media]');
     const inner = card.querySelector<HTMLElement>('[data-work-inner]');
     if (!media || !inner) return;
-
-    gsap.fromTo(
-      media,
-      { clipPath: () => `inset(100% 100% 0% 0% round ${radius()})` },
-      {
-        clipPath: () => `inset(0% 0% 0% 0% round ${radius()})`,
-        ease: 'power2.out',
-        scrollTrigger: { trigger: media, start: 'top 96%', end: 'top 30%', scrub: 0.4, invalidateOnRefresh: true },
-      },
-    );
 
     gsap.fromTo(
       inner,

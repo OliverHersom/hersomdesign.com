@@ -2,8 +2,9 @@
 import { url } from '@/lib/url';
 /**
  * Recent Work (Figma 213:28).
- * Scroll: the title de-blurs letter by letter, each image wipes open from its
- * bottom-left corner with a parallax image inside, captions rise line by line.
+ * Scroll: the title de-blurs letter by letter, each card bends and splits into
+ * colour as it comes up over the screen's bottom (glass.ts), with a parallax
+ * image inside, captions rise line by line.
  * Hover: the image smears chromatically along the pointer (WebGL, see
  * scripts/glass.ts) and the cursor reads "Explore Case Study".
  */
@@ -74,6 +75,7 @@ const count = rows.flat().length;
         {row.map((p) => (
           <article class={`work_card work_card--${p.slot}`}>
             <a class="work_link" href={url(`/projects/${p.slug}`)} data-work-card data-cursor="Explore Case Study">
+              <div class="work_frame">
               <div class="work_media" data-work-media style={`--work-aspect: ${p.image.width} / ${p.image.height}`}>
                 <div class="work_inner" data-work-inner>
                   <Picture
@@ -89,6 +91,8 @@ const count = rows.flat().length;
                   />
                 </div>
                 <span class="work_shade" aria-hidden="true" />
+              </div>
+              <div class="work_bleed" data-work-bleed aria-hidden="true" />
               </div>
               <div class="work_caption">
                 <h3 class="work_name" data-work-line>{p.name}</h3>
@@ -111,8 +115,10 @@ const count = rows.flat().length;
 
 <style>
   .work {
-    --work-radius: 32px;
-    --work-row-gap: clamp(72px, 10.4vw, 150px);
+    /* the cards' glass boxes reach past the screen's sides (see .work_bleed) */
+    overflow-x: clip;
+    --work-radius: 20px;
+    --work-row-gap: clamp(104px, 14.6vw, 210px);
     --work-title-size: var(--text-display);
     /* heading → first project */
     --work-head-gap: clamp(140px, 16vw, 260px);
@@ -289,6 +295,37 @@ const count = rows.flat().length;
     opacity: 1;
   }
 
+  /* the glass canvas's box: the card plus room round it, so the wave at the
+     screen's bottom can swell the card past its edges (see glass.ts) */
+  .work_frame {
+    position: relative;
+  }
+
+  .work_bleed {
+    position: absolute;
+    inset: -8px -64px -72px;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .work_bleed :global(canvas) {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+  }
+
+  .work_bleed :global(canvas.is-live) {
+    opacity: 1;
+  }
+
+  /* once the canvas draws the card, it is the card */
+  .work_frame:has(.work_bleed:global(.is-glass)) .work_media {
+    opacity: 0;
+  }
+
   .work_shade {
     position: absolute;
     inset: 0;
@@ -301,16 +338,16 @@ const count = rows.flat().length;
   }
 
   .work_name {
-    font-size: var(--text-h4);
+    font-size: var(--text-label);
     font-weight: 400;
     line-height: 1.12;
     letter-spacing: -0.01em;
   }
 
   .work_summary {
-    max-width: 23.1em; /* 416px @ 18px */
+    max-width: 26em; /* 416px @ 16px */
     margin-top: 10px;
-    font-size: var(--text-p-md);
+    font-size: var(--text-p-sm);
     line-height: 1.12;
     letter-spacing: -0.01em;
     opacity: 0.5;
@@ -361,8 +398,8 @@ const count = rows.flat().length;
 
   @media (max-width: 860px) {
     .work {
-      --work-radius: 22px;
-      --work-row-gap: 56px;
+      --work-radius: 16px;
+      --work-row-gap: 84px;
     }
 
     .work_row {

@@ -20,6 +20,18 @@
  * 3. Where the warp is strong, 32 jittered samples fan out away from the
  *    cursor; red, green and blue weight different ends of the fan.
  *
+ * Optional wave at the screen's bottom (`lens`, after orchestrated.nl's
+ * cases): a band along the bottom of the screen that panes pass through, like
+ * a lens lying there. Inside it a pane swells out sideways and is drawn down
+ * into it, more the lower it is, and its picture splits into colour (red and
+ * blue pulled apart along the swell, as on the CTA's spiral cards). It depends
+ * only on where a point is on screen, so every pane goes through the same
+ * wave and lies flat once it has risen above the band. The swell is glossy:
+ * a band of light lies across it, where its surface turns to reflect a light
+ * in front, arching with the swell towards the sides, in a softer sheen. To swell past its own
+ * edges the pane needs room in the host: use `shape` with an inset. With `glassOnHover` the rim's refraction shows only
+ * while the pane is hovered, easing in and out.
+ *
  * The canvas covers a fixed host box, so the rim stays put while the media
  * moves under it (parallax, mouse follow): the media's live rect is mapped
  * into the shader. A frame is only drawn when something changed (a new video
@@ -51,6 +63,24 @@ export const SMEAR = {
   velLerp: 0.5, // pointer velocity smoothing
   velIdle: 0.85, // velocity kept per frame when the pointer stops
   trail: false as boolean, // stamp fast moves along their path (see the flow pass)
+};
+
+/** the wave at the screen's bottom (option `lens`): `band`: how much of the
+ *  screen's height it covers, from the bottom edge; there a pane is `swell`
+ *  wider (share of its width), drawn down by `sink` px, split into colour by
+ *  `split` px and smeared over `blur` px, easing to nothing at the band's top.
+ *  `ease`: how fast the hover glass eases. */
+export const LENS = {
+  band: 0.42,
+  swell: 0.1,
+  sink: 48,
+  split: 10,
+  blur: 18,
+  shine: 0.34, // the light band's strength
+  shineAt: 0.84, // where it lies in the wave (0: its top, 1: the screen's bottom edge)
+  shineWidth: 0.08, // its width, in the same terms
+  sheen: 0.35, // the softer gloss round it, of the band's strength
+  ease: 0.12,
 };
 
 const VERT = `#version 300 es
@@ -102,7 +132,12 @@ uniform float uClear;   // 1: nothing outside the media (transparent renders)
 uniform vec4 uMatte;    // rgb: solid backdrop baked into the media, a: 1 to key it out
 uniform float uSoft;    // bevel profile, see GLASS.soft
 uniform float uRimBlur; // css px of blur at the very edge, see GLASS.rimBlur
+uniform float uGlassAmt; // how much of the rim's refraction shows (0: none)
+uniform vec4 uLens;     // host top on screen, screen height (host px), band (share of the screen), on
+uniform vec4 uLensLook; // swell (share wider at the bottom edge), sink (px), split (px), blur (px)
+uniform vec4 uLensShine; // strength, where in the wave (0-1), width, sheen
 const int N = 32;
+const int LT = 10;
 const int G = 12;
 
 // host uv (y up) → media texture uv (uploaded flipped, so y up too)
@@ -140,13 +175,37 @@ float sdRound(vec2 p, vec2 b, float r) {
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
+// how deep into the wave at the screen's bottom a point this far down the host is
+float waveAt(float y) {
+  float sy = uLens.x + y;
+  return smoothstep(uLens.y * (1.0 - uLens.z), uLens.y, sy);
+}
+
 void main() {
-  vec2 t0 = toImg(vUv);
+  // ---- lens at the screen's bottom: the pane narrows up from the edge ----
+  float kHere = 0.0;
+  vec2 pos = vUv;
+  vec2 splitDir = vec2(0.0, 1.0); // css px, y down
+  float side = 0.0; // -1 at the pane's left edge, 1 at its right
+  if (uLens.w > 0.0) {
+    vec2 px = vec2(vUv.x, 1.0 - vUv.y) * uSize;
+    kHere = waveAt(px.y);
+    float k2 = kHere * kHere; // eases in from the band's top
+    // swells out sideways round the pane's middle, and is drawn down into the wave
+    side = clamp((px.x - uShape.x) / max(uShape.z, 1.0), -1.4, 1.4);
+    px.x = uShape.x + (px.x - uShape.x) / (1.0 + uLensLook.x * k2);
+    px.y -= uLensLook.y * k2;
+    pos = vec2(px.x / uSize.x, 1.0 - px.y / uSize.y);
+    // colour splits along the swell: down, and out towards the sides
+    splitDir = normalize(vec2(side * 0.8, 1.0));
+  }
+
+  vec2 t0 = toImg(pos);
   gdx = dFdx(t0);
   gdy = dFdy(t0);
 
   // ---- glass geometry (css px, y down) ----
-  vec2 c = vec2(vUv.x, 1.0 - vUv.y) * uSize - uShape.xy;
+  vec2 c = vec2(pos.x, 1.0 - pos.y) * uSize - uShape.xy;
   vec2 hs = uShape.zw;
   float d = sdRound(c, hs, uRadius);
   // Depth into the rim band. Its contours start on the pane's own corner
@@ -170,24 +229,43 @@ void main() {
   // circular bevel profile: gentle at first, steep at the lip
   // (soft: eases towards an even ramp, so the bend reaches deep into the pane)
   float bend = mix(1.0 - sqrt(max(1.0 - rim * rim, 0.0)), rim * rim * (3.0 - 2.0 * rim), uSoft);
+  bend *= uGlassAmt;
   vec2 shiftPx = -n * uDepth * bend;                // look inwards
   vec2 shift = vec2(shiftPx.x / uSize.x, -shiftPx.y / uSize.y);
 
   // ---- smear warp ----
   vec2 s = uTexel * 1.5;
-  vec2 raw = texture(uFlow, vUv).xy * 0.5
+  vec2 raw = texture(uFlow, pos).xy * 0.5
     + (texture(uFlow, vUv + vec2(s.x, 0.0)).xy + texture(uFlow, vUv - vec2(s.x, 0.0)).xy
      + texture(uFlow, vUv + vec2(0.0, s.y)).xy + texture(uFlow, vUv - vec2(0.0, s.y)).xy) * 0.125;
   vec2 warp = raw * uWarp;
   float amount = clamp(length(warp) * 8.0, 0.0, 1.0);
-  vec2 uv = vUv - warp;
+  vec2 uv = pos - warp;
 
   // interleaved gradient noise: per-pixel jitter so the taps never band
   float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 
+  // the wave's colour split (none outside it): every path below uses it, so
+  // the hover rim fading in over a swollen pane leaves no seam
+  vec2 dir = vec2(splitDir.x / uSize.x, -splitDir.y / uSize.y);
+  float blur = uLens.w > 0.0 ? uLensLook.w * kHere : 0.0;
+  float split = uLens.w > 0.0 ? uLensLook.z * kHere * kHere : 0.0;
+
   // ---- glass: dispersed refraction along the rim ----
   vec4 glass;
-  if (bend < 1e-4) {
+  if (bend < 1e-4 && kHere > 0.002) {
+    // in the wave: red and blue pulled apart along the swell, a little soft
+    vec4 acc = vec4(0.0);
+    for (int i = 0; i < LT; i++) {
+      float t = (float(i) + ign) / float(LT) - 0.5;
+      vec2 q = uv + dir * t * blur;
+      vec4 cr = samp(q - dir * split);
+      vec4 cg = samp(q);
+      vec4 cb = samp(q + dir * split);
+      acc += vec4(cr.r, cg.g, cb.b, max(cr.a, max(cg.a, cb.a)));
+    }
+    glass = acc / float(LT);
+  } else if (bend < 1e-4) {
     glass = samp(uv);
   } else {
     vec4 acc = vec4(0.0);
@@ -202,7 +280,9 @@ void main() {
       float ang = (float(i) + ign) * 2.39996;
       vec2 diskPx = vec2(cos(ang), sin(ang)) * sqrt((float(i) + 0.5) / float(G)) * blurPx;
       vec2 disk = vec2(diskPx.x / uSize.x, -diskPx.y / uSize.y);
-      vec4 cs = samp(uv + shift * k + disk);
+      // and the wave's split: red end one way, blue the other, smeared a little
+      vec2 lens = dir * ((t - 0.5) * 2.0 * split + (fract(t * 7.31 + ign) - 0.5) * blur);
+      vec4 cs = samp(uv + shift * k + disk + lens);
       vec3 w = exp(-pow((vec3(t) - vec3(0.0, 0.5, 1.0)) * 2.2, vec3(2.0)));
       acc += vec4(cs.rgb * w, cs.a * w.g);
       wsum += w;
@@ -231,13 +311,28 @@ void main() {
   }
   col.rgb = min(col.rgb, vec3(col.a)); // stay premultiplied
 
+  // ---- gloss on the wave's swell: a band of reflected light ----
+  if (uLens.w > 0.0 && kHere > 0.002 && uLensShine.x > 0.0) {
+    // where the surface faces the light: at a set depth into the wave, lower
+    // towards the sides where the swell rounds away (so the band arches)
+    float at = uLensShine.y + 0.1 * side * side;
+    float wd = uLensShine.z;
+    // a little dispersion at the band's edges, as on the CTA's cards
+    vec3 band = exp(-pow((vec3(kHere) - (at + vec3(0.18, 0.0, -0.18) * wd)) / wd, vec3(2.0)));
+    float sheen = exp(-pow((kHere - at) / (wd * 3.5), 2.0)) * uLensShine.w;
+    float fall = 1.0 - 0.45 * min(side * side, 1.0); // dimmer where it faces away
+    vec3 light = (band * vec3(1.0, 0.97, 1.0) + sheen * vec3(0.92, 0.9, 1.0)) * uLensShine.x * fall;
+    // over the picture only (alpha), added as light
+    col.rgb += light * col.a;
+  }
+
   // ---- light on the lip: brightest where the edge faces the top-left ----
   vec2 L = normalize(vec2(-0.6, -1.0));
   float facing = max(dot(n, L), 0.0);
   float lip = pow(rim, 5.0);
-  vec3 spec = vec3(uSpec * lip * (0.35 + 0.65 * facing * facing));
+  vec3 spec = vec3(uSpec * uGlassAmt * lip * (0.35 + 0.65 * facing * facing));
   // a faint cooler sheen on the far side
-  spec += uSpec * 0.35 * lip * pow(max(dot(n, -L), 0.0), 2.0) * vec3(0.75, 0.85, 1.0);
+  spec += uSpec * uGlassAmt * 0.35 * lip * pow(max(dot(n, -L), 0.0), 2.0) * vec3(0.75, 0.85, 1.0);
   col.rgb += spec;
   col.a = min(1.0, col.a + max(spec.r, max(spec.g, spec.b)));
 
@@ -281,6 +376,10 @@ export type GlassOptions = {
   tune?: Partial<typeof GLASS>;
   /** per-use overrides of the smear (read live; `grid` only at setup) */
   smearTune?: Partial<typeof SMEAR>;
+  /** bend and colour split while crossing the screen's bottom (see top) */
+  lens?: Partial<typeof LENS>;
+  /** the rim's refraction only while `smear` is hovered (fine pointers) */
+  glassOnHover?: boolean;
 };
 
 function compile(gl: WebGL2RenderingContext, frag: string) {
@@ -476,6 +575,8 @@ export function createGlass(opts: GlassOptions) {
   const vel = { x: 0, y: 0 };
   let hovering = false;
   let heat = 0;
+  let glassK = opts.glassOnHover ? 0 : 1; // how much of the rim's refraction shows
+  let lensTop = NaN; // the host's top on screen at the last drawn frame
   let fresh = true;
   const map = [0, 0, 1, 1];
   // per pane: inset top, right, bottom, left, radius, scale
@@ -537,6 +638,25 @@ export function createGlass(opts: GlassOptions) {
 
     if (measure(el)) dirty = true;
     if (readShape()) dirty = true;
+    // the hover glass eases in and out
+    if (opts.glassOnHover) {
+      const to = hovering ? 1 : 0;
+      if (Math.abs(to - glassK) > 0.002) {
+        glassK += (to - glassK) * (1 - Math.pow(1 - (opts.lens?.ease ?? LENS.ease), k));
+        dirty = true;
+      } else if (glassK !== to) {
+        glassK = to;
+        dirty = true;
+      }
+    }
+    // the wave depends on where the host is on screen
+    if (opts.lens) {
+      const top = host.getBoundingClientRect().top;
+      if (Math.abs(top - lensTop) > 0.25) {
+        lensTop = top;
+        dirty = true;
+      }
+    }
 
     let stirring = false;
     // where the pointer was last frame: a trail is stamped from there to here
@@ -620,6 +740,31 @@ export function createGlass(opts: GlassOptions) {
     gl.uniform1f(drawProg.loc('uSpec'), P.specular);
     gl.uniform1f(drawProg.loc('uSoft'), P.soft);
     gl.uniform1f(drawProg.loc('uRimBlur'), P.rimBlur);
+    gl.uniform1f(drawProg.loc('uGlassAmt'), glassK);
+    if (opts.lens) {
+      const L = { ...LENS, ...opts.lens };
+      // in the host's own px (the host may be scaled, e.g. the hover focus)
+      const r = host.getBoundingClientRect();
+      const s = r.height / Math.max(1, h);
+      gl.uniform4f(drawProg.loc('uLens'), r.top / s, window.innerHeight / s, L.band, 1);
+      // The swell may not reach past the screen's sides or the host's box (both
+      // clip it to a straight edge): less on panes near the edge.
+      let swell = L.swell;
+      const vw = document.documentElement.clientWidth;
+      for (let p = 0; p < shapeNow.length; p += 6) {
+        const [, ir, , il] = shapeNow.slice(p, p + 4);
+        const half = ((w - il - ir) / 2) * s;
+        const left = r.left + il * s;
+        const right = r.right - ir * s;
+        const room = Math.min(left, vw - right, il * s, ir * s) - 2;
+        swell = Math.min(swell, Math.max(0, room / Math.max(1, half)));
+      }
+      gl.uniform4f(drawProg.loc('uLensLook'), swell, L.sink, L.split, L.blur);
+      gl.uniform4f(drawProg.loc('uLensShine'), L.shine, L.shineAt, L.shineWidth, L.sheen);
+    } else {
+      gl.uniform4f(drawProg.loc('uLens'), 0, 1, 0, 0);
+      gl.uniform4f(drawProg.loc('uLensShine'), 0, 0, 1, 0);
+    }
     gl.uniform1f(drawProg.loc('uClear'), opts.transparent ? 1 : 0);
     const matte = opts.matte?.() ?? null;
     gl.uniform4f(drawProg.loc('uMatte'), matte?.[0] ?? 0, matte?.[1] ?? 0, matte?.[2] ?? 0, matte ? 1 : 0);
@@ -637,7 +782,8 @@ export function createGlass(opts: GlassOptions) {
       const bevel = Math.max(1, bevelScreen / scale);
       const x0 = Math.floor((il - 2) * sx);
       const y0 = Math.floor((h - it - ph - 2) * sy);
-      gl.scissor(x0, y0, Math.ceil((pw + 4) * sx), Math.ceil((ph + 4) * sy));
+      if (opts.lens) gl.scissor(0, 0, canvas.width, canvas.height);
+      else gl.scissor(x0, y0, Math.ceil((pw + 4) * sx), Math.ceil((ph + 4) * sy));
       gl.uniform4f(drawProg.loc('uShape'), il + pw / 2, it + ph / 2, pw / 2, ph / 2);
       gl.uniform1f(drawProg.loc('uRadius'), Math.min(radius, pw / 2, ph / 2));
       gl.uniform1f(drawProg.loc('uBevel'), bevel);
