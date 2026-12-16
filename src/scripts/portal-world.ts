@@ -26,13 +26,15 @@ import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { url } from '@/lib/url';
 import logoSvg from '@/assets/icons/logo.svg?raw';
 import { gsap, getLenis } from './motion';
 import { OPEN_END, CLOSE_START, clamp01 } from './portal';
 import { atmosphere, glassStudio } from './portal-atmos';
 
-const HAND_URL = '/models/hand.glb';
-const DRACO_PATH = '/draco/'; // three's glTF Draco decoder, copied from three/examples/jsm/libs/draco/gltf
+// through url(): on the GitHub Pages preview the site sits under a subfolder
+const HAND_URL = url('/models/hand.glb');
+const DRACO_PATH = url('/draco/'); // three's glTF Draco decoder, copied from three/examples/jsm/libs/draco/gltf
 
 /** How sharp the 3D scene renders. Its pixel count is capped at `budget`
  *  (megapixels; a 1440p screen at 1x is 3.7); the portal's rim pass on top

@@ -19,12 +19,10 @@ export const SUN = { pos: new THREE.Vector3(3.2, -0.9, -3.7), size: 5.5, color: 
 /** star flares on the mark's edges: where on its outline (share of its box,
  *  x and y from the lower left), size (world units), colour of the halo */
 export const GLINTS = {
-  at: [
-    [0.97, 0.96],
-    [0.06, 0.22],
-  ] as [number, number][],
+  // (the one on the top edge was taken out: it read as a stray star)
+  at: [[0.06, 0.22]] as [number, number][],
   size: 0.75,
-  halo: ['#ffc2a8', '#c2b4ff'],
+  halo: ['#c2b4ff'],
 };
 
 const lin = (hex: string) => new THREE.Color(hex); // three converts sRGB hex to the linear working colours
