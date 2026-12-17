@@ -1,0 +1,36 @@
+---
+/**
+ * A second fixed, full-screen Unicorn scene over the page backdrop. It fades
+ * in as "Explore All" takes over the projects, stays (fixed) through the
+ * sectors and Services, and fades out just before the portal opens.
+ * Paused while hidden; behaviour in scripts/explore-scene.ts.
+ */
+import UnicornScene from './UnicornScene.astro';
+
+interface Props {
+  projectId: string;
+}
+
+const { projectId } = Astro.props;
+---
+
+<div class="xs" aria-hidden="true" data-explore-scene>
+  <UnicornScene projectId={projectId} />
+</div>
+
+<script>
+  import '@/scripts/explore-scene';
+</script>
+
+<style>
+  .xs {
+    position: fixed;
+    inset: 0;
+    z-index: -1; /* after the backdrop in the DOM, so drawn over it */
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+  }
+</style>

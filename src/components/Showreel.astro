@@ -4,7 +4,16 @@
  *
  * One <video>: it lives in the big frame, and at scroll 0 a transform maps it
  * onto the hero's [data-reel-anchor] slot (small, bottom right). Scrolling
- * scrubs it up to full size. Muted autoplay loop; click plays it with sound.
+ * scrubs it up to full size (phones: full width at 16:9, then up to 3:4).
+ * Muted autoplay loop; click plays it with sound.
+ *
+ * Layers in the frame (scripts/showreel.ts):
+ *  - pane: the visible player, clipped by the scroll's clip-path; holds the
+ *    video (the fallback picture) and the full-size click target
+ *  - bleed: the liquid-glass canvas, in a box larger than the frame so the
+ *    flag wave can lift the player past its edges
+ *  - ui: once the player reaches its full width, a glass play button (the
+ *    nav's lens)
  */
 import { getImage } from 'astro:assets';
 import poster from '@/assets/hero/showreel-poster.png';
@@ -18,28 +27,43 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
 ---
 
 <section id="showreel" class="reel" data-reel>
-  <div class="reel_frame" data-reel-frame data-cursor="Play Showreel" data-cursor-active="Mute">
-    <div class="reel_media" data-reel-intro>
-      <video
-        class="reel_video"
-        data-reel-video
-        src={src}
-        poster={posterImg.src}
-        crossorigin="anonymous"
-        muted
-        loop
-        playsinline
-        autoplay
-        preload="metadata"
-        disablepictureinpicture
-        aria-label="hersom design showreel"
-      >
-      </video>
-      <span class="reel_tint" aria-hidden="true"></span>
+  <div class="reel_frame" data-reel-frame data-reel-intro>
+    <div class="reel_bleed" data-reel-bleed aria-hidden="true"></div>
+    <div class="reel_pane" data-reel-pane>
+      <div class="reel_media" data-reel-media>
+        <video
+          class="reel_video"
+          data-reel-video
+          src={src}
+          poster={posterImg.src}
+          crossorigin="anonymous"
+          muted
+          loop
+          playsinline
+          autoplay
+          preload="metadata"
+          disablepictureinpicture
+          aria-label="hersom design showreel"
+        >
+        </video>
+        <span class="reel_tint" aria-hidden="true"></span>
+      </div>
+      <button class="reel_toggle" type="button" data-reel-toggle aria-pressed="false">
+        <span class="sr-only">Play showreel with sound</span>
+      </button>
     </div>
-    <button class="reel_toggle" type="button" data-reel-toggle aria-pressed="false">
-      <span class="sr-only">Play showreel with sound</span>
-    </button>
+    <div class="reel_ui" data-reel-ui aria-hidden="true">
+      <span class="reel_play">
+        <span class="reel_glass" data-reel-glass></span>
+        <svg class="reel_icon reel_icon--play" viewBox="0 0 24 24" width="24" height="24">
+          <path d="M5.2 12V4.73141C5.2 3.96175 6.03306 3.48061 6.69972 3.86522L13 7.5L20.0589 11.1097C20.7852 11.481 20.7852 12.5189 20.0589 12.8903L13 16.5L6.69972 20.1348C6.03305 20.5194 5.2 20.0382 5.2 19.2686V12Z" fill="currentColor"></path>
+        </svg>
+        <svg class="reel_icon reel_icon--mute" viewBox="0 0 24 24" width="24" height="24">
+          <rect x="6.2" y="4" width="4.2" height="16" rx="1.2" fill="currentColor"></rect>
+          <rect x="13.6" y="4" width="4.2" height="16" rx="1.2" fill="currentColor"></rect>
+        </svg>
+      </span>
+    </div>
   </div>
 </section>
 
@@ -54,10 +78,23 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
     z-index: 2;
     /* 146px gap under the 900px hero @ 1440 */
     padding: clamp(40px, 10.1vw, 146px) var(--page-margin) 0;
+    /* the glass's room round the player (the wave swells it past its sides)
+       must not widen the page */
+    overflow-x: clip;
   }
 
   .reel_frame {
-    --reel-radius: 50px;
+    /* the project cards' radius */
+    --reel-radius: 20px;
+    /* the play pill (Figma's Player Btn, tuned with ?tune-reel) */
+    --reel-play-w: 138px;
+    --reel-play-h: 87px;
+    --reel-play-icon: 31px;
+    --reel-play-nudge: 0.5px; /* the triangle sits a touch right of centre */
+    --reel-play-hover: 1.11;
+    --reel-play-tint: 0.05; /* dark tint in the glass */
+    --reel-play-rim: 0.53; /* light along its edge */
+    --reel-shade: 0; /* the soft shade behind it (0: none) */
 
     position: relative;
     /* full width, but never taller than the viewport so it can sit centred;
@@ -66,15 +103,19 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
     aspect-ratio: 16 / 9;
     margin-inline: auto;
     transform-origin: 50% 50%;
+    will-change: transform;
+  }
+
+  .reel_pane {
+    position: absolute;
+    inset: 0;
     clip-path: inset(0 0 0 0 round var(--reel-radius));
-    will-change: transform, clip-path;
-    cursor: none;
+    will-change: clip-path;
   }
 
   .reel_media,
   .reel_video,
-  .reel_tint,
-  .reel_media :global(canvas) {
+  .reel_tint {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -86,29 +127,46 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
     background: #111;
   }
 
-  /* liquid glass over the video (scripts/glass.ts); the video stays under it */
-  .reel_media :global(canvas) {
-    display: block;
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  .reel_media :global(canvas.is-live) {
-    opacity: 1;
-  }
-
   .reel_tint {
     background: rgb(0 0 0 / 0.05);
     pointer-events: none;
   }
 
-  /* Full-size invisible button: keyboard + screen-reader access to sound */
+  /* the glass canvas's box: the frame plus room round it, for the flag
+     wave to lift and drop the player past its edges (see glass.ts) */
+  .reel_bleed {
+    position: absolute;
+    inset: -64px -48px;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .reel_bleed :global(canvas) {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+  }
+
+  .reel_bleed :global(canvas.is-live) {
+    opacity: 1;
+  }
+
+  /* once the canvas draws the player, it is the player */
+  .reel_frame:has(.reel_bleed:global(.is-glass)) .reel_media {
+    opacity: 0;
+  }
+
+  /* Full-size invisible button: click, keyboard and screen readers */
   .reel_toggle {
     position: absolute;
     inset: 0;
+    z-index: 3;
     width: 100%;
     height: 100%;
-    cursor: none;
+    cursor: pointer;
   }
 
   .reel_toggle:focus-visible {
@@ -117,16 +175,122 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
     border-radius: var(--reel-radius);
   }
 
-  @media (hover: none), (pointer: coarse) {
-    .reel_frame,
-    .reel_toggle {
-      cursor: pointer;
-    }
+  /* ---- play button + label, shown once the player is centred ---- */
+  .reel_ui {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 18px;
+    pointer-events: none;
+    color: var(--color-white);
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  /* a soft shade behind the controls, so they read over light footage */
+  .reel_ui::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: calc(var(--reel-play-w) * 3.6);
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgb(0 0 0 / 0.32), rgb(0 0 0 / 0.12) 55%, transparent);
+    opacity: var(--reel-shade, 1);
+    pointer-events: none;
+  }
+
+  .reel_play {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--reel-play-w);
+    height: var(--reel-play-h);
+    border-radius: 1000px;
+    transform: scale(var(--reel-play-k, 1));
+    transition: transform 0.5s var(--ease-out);
+  }
+
+  /* the nav's lens (scripts/showreel.ts); frosted where it can't run */
+  .reel_glass {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: rgb(16 16 18 / 0.18);
+    backdrop-filter: blur(16px) saturate(1.4);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / var(--reel-play-rim, 0.22)),
+      inset 0 0 0 1px rgb(255 255 255 / calc(var(--reel-play-rim, 0.22) * 0.36));
+  }
+
+  .reel_glass:global(.is-liquid) {
+    background: rgb(16 16 18 / var(--reel-play-tint, 0.08));
+    backdrop-filter: var(--reel-lens);
+    -webkit-backdrop-filter: var(--reel-lens);
+  }
+
+  .reel_icon {
+    position: relative;
+    width: var(--reel-play-icon, 24px);
+    height: var(--reel-play-icon, 24px);
+    translate: var(--reel-play-nudge, 0px) 0;
+    transition:
+      opacity 0.3s var(--ease-out),
+      transform 0.3s var(--ease-out);
+  }
+
+  .reel_icon--mute {
+    position: absolute;
+    opacity: 0;
+  }
+
+
+
+
+  .reel_frame:global(.is-active) .reel_icon--play {
+    opacity: 0;
+  }
+
+  .reel_frame:global(.is-active) .reel_icon--mute {
+    opacity: 1;
+  }
+
+  /* playing with sound: the controls step back until hovered */
+  .reel_frame:global(.is-active) .reel_ui {
+    --reel-ui-dim: 0.35;
+  }
+
+  .reel_ui > * {
+    opacity: var(--reel-ui-dim, 1);
+    transition: opacity 0.4s var(--ease-out);
+  }
+
+  .reel_frame:global(.is-hover) {
+    --reel-play-k: var(--reel-play-hover, 1.08);
+  }
+
+  .reel_frame:global(.is-hover) .reel_ui > * {
+    opacity: 1;
   }
 
   @media (max-width: 860px) {
     .reel_frame {
-      --reel-radius: 24px;
+      --reel-radius: 16px;
+      --reel-play-w: 110px;
+      --reel-play-h: 69px;
+      --reel-play-icon: 25px;
+
+      /* phones: the player ends up portrait, 3:4 (showreel.ts opens it
+         from a full-width 16:9 band) */
+      width: min(100%, (100svh - 120px) * 3 / 4);
+      aspect-ratio: 3 / 4;
     }
+
   }
 </style>

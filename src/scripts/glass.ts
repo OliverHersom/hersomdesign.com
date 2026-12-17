@@ -83,6 +83,14 @@ export const LENS = {
   ease: 0.12,
 };
 
+/** a flag wave over the pane (option `flag`), read every frame: `amp` px
+ *  the pane lifts and drops (0: flat), pinned at its left edge and free at
+ *  its right; `length` px from crest to crest, running across; `phase`
+ *  radians, moves the folds along; `shade`: light and shadow on the folds. */
+export type GlassFlag = { amp: number; length: number; phase: number; shade: number; warp?: number };
+// `warp`: the top edge this much wider than the bottom (0.08: 8%), the rows
+// in between eased from one to the other, as if the top half grew first
+
 const VERT = `#version 300 es
 in vec2 aPos;
 out vec2 vUv;
@@ -136,6 +144,8 @@ uniform float uGlassAmt; // how much of the rim's refraction shows (0: none)
 uniform vec4 uLens;     // host top on screen, screen height (host px), band (share of the screen), on
 uniform vec4 uLensLook; // swell (share wider at the bottom edge), sink (px), split (px), blur (px)
 uniform vec4 uLensShine; // strength, where in the wave (0-1), width, sheen
+uniform vec4 uFlag;     // flag: amp px, crest-to-crest px, phase, shade
+uniform float uKeystone;   // flag: the top edge this much wider than the bottom
 const int N = 32;
 const int LT = 10;
 const int G = 12;
@@ -198,6 +208,39 @@ void main() {
     pos = vec2(px.x / uSize.x, 1.0 - px.y / uSize.y);
     // colour splits along the swell: down, and out towards the sides
     splitDir = normalize(vec2(side * 0.8, 1.0));
+  }
+
+  // ---- warp: the top half leads as the pane grows ----
+  if (uKeystone > 0.0) {
+    vec2 px = vec2(pos.x, 1.0 - pos.y) * uSize;
+    float v = clamp((px.y - uShape.y) / max(uShape.w, 1.0), -1.0, 1.0); // -1 top → 1 bottom
+    float up = 0.5 - 0.5 * v; // 1 at the top, 0 at the bottom
+    // wider towards the top, eased, so the top half does most of the growing
+    float grow = 1.0 + uKeystone * (up * up * (3.0 - 2.0 * up) - 0.5);
+    px.x = uShape.x + (px.x - uShape.x) / grow;
+    // and the top half stretches a little taller than the bottom
+    px.y = uShape.y + (px.y - uShape.y) / (1.0 + uKeystone * 0.5 * (up - 0.5));
+    pos = vec2(px.x / uSize.x, 1.0 - px.y / uSize.y);
+  }
+
+  // ---- flag: the pane waves like cloth, pinned at its left edge ----
+  float fold = 0.0; // the folds' slope, for their light and shadow
+  if (uFlag.x > 0.0) {
+    vec2 px = vec2(pos.x, 1.0 - pos.y) * uSize;
+    float u = clamp((px.x - uShape.x + uShape.z) / max(2.0 * uShape.z, 1.0), 0.0, 1.0);
+    float free = u * sqrt(u); // pinned on the left, loose on the right
+    float v = (px.y - uShape.y) / max(uShape.w, 1.0); // -1 top → 1 bottom
+    float k = 6.2831853 / max(uFlag.y, 1.0);
+    // two waves running across, the second shorter and a little slanted, so
+    // the folds twist instead of moving as one stiff sheet
+    float a1 = px.x * k - uFlag.z;
+    float a2 = px.x * k * 1.9 + v * 1.3 - uFlag.z * 1.6 + 1.7;
+    float lift = (sin(a1) + 0.35 * sin(a2)) * free;
+    px.y += uFlag.x * lift;
+    // where it lifts, the cloth is drawn in a little from the free edge
+    px.x += uFlag.x * 0.35 * free * (1.0 - cos(a1)) * 0.5;
+    pos = vec2(px.x / uSize.x, 1.0 - px.y / uSize.y);
+    fold = (cos(a1) + 0.66 * cos(a2)) * free;
   }
 
   vec2 t0 = toImg(pos);
@@ -326,6 +369,12 @@ void main() {
     col.rgb += light * col.a;
   }
 
+  // ---- flag: light on the folds facing up, shadow in the ones turned away ----
+  if (uFlag.x > 0.0) {
+    float sh = uFlag.w * clamp(uFlag.x / 40.0, 0.0, 1.0) * fold;
+    col.rgb = max(col.rgb + col.a * sh * 0.22, 0.0) * (1.0 - max(-sh, 0.0) * 0.25);
+  }
+
   // ---- light on the lip: brightest where the edge faces the top-left ----
   vec2 L = normalize(vec2(-0.6, -1.0));
   float facing = max(dot(n, L), 0.0);
@@ -380,6 +429,8 @@ export type GlassOptions = {
   lens?: Partial<typeof LENS>;
   /** the rim's refraction only while `smear` is hovered (fine pointers) */
   glassOnHover?: boolean;
+  /** waves the pane like a flag (see GlassFlag); null or amp 0: flat */
+  flag?: () => GlassFlag | null;
 };
 
 function compile(gl: WebGL2RenderingContext, frag: string) {
@@ -577,6 +628,7 @@ export function createGlass(opts: GlassOptions) {
   let heat = 0;
   let glassK = opts.glassOnHover ? 0 : 1; // how much of the rim's refraction shows
   let lensTop = NaN; // the host's top on screen at the last drawn frame
+  let flagDrawn = 0; // the flag's amp at the last drawn frame
   let fresh = true;
   const map = [0, 0, 1, 1];
   // per pane: inset top, right, bottom, left, radius, scale
@@ -657,6 +709,11 @@ export function createGlass(opts: GlassOptions) {
         dirty = true;
       }
     }
+
+    // a waving flag moves every frame; once more when it lies flat again
+    const flagNow = opts.flag?.() ?? null;
+    const flagAmp = flagNow?.amp ?? 0;
+    if (flagAmp > 0.01 || flagDrawn > 0.01) dirty = true;
 
     let stirring = false;
     // where the pointer was last frame: a trail is stamped from there to here
@@ -765,6 +822,10 @@ export function createGlass(opts: GlassOptions) {
       gl.uniform4f(drawProg.loc('uLens'), 0, 1, 0, 0);
       gl.uniform4f(drawProg.loc('uLensShine'), 0, 0, 1, 0);
     }
+    const fl = opts.flag?.() ?? null;
+    flagDrawn = fl && fl.amp > 0.01 ? fl.amp : 0;
+    gl.uniform4f(drawProg.loc('uFlag'), flagDrawn, fl?.length ?? 1, fl?.phase ?? 0, fl?.shade ?? 0);
+    gl.uniform1f(drawProg.loc('uKeystone'), fl && fl.amp > 0.01 ? (fl.warp ?? 0) : 0);
     gl.uniform1f(drawProg.loc('uClear'), opts.transparent ? 1 : 0);
     const matte = opts.matte?.() ?? null;
     gl.uniform4f(drawProg.loc('uMatte'), matte?.[0] ?? 0, matte?.[1] ?? 0, matte?.[2] ?? 0, matte ? 1 : 0);
@@ -782,7 +843,7 @@ export function createGlass(opts: GlassOptions) {
       const bevel = Math.max(1, bevelScreen / scale);
       const x0 = Math.floor((il - 2) * sx);
       const y0 = Math.floor((h - it - ph - 2) * sy);
-      if (opts.lens) gl.scissor(0, 0, canvas.width, canvas.height);
+      if (opts.lens || opts.flag) gl.scissor(0, 0, canvas.width, canvas.height);
       else gl.scissor(x0, y0, Math.ceil((pw + 4) * sx), Math.ceil((ph + 4) * sy));
       gl.uniform4f(drawProg.loc('uShape'), il + pw / 2, it + ph / 2, pw / 2, ph / 2);
       gl.uniform1f(drawProg.loc('uRadius'), Math.min(radius, pw / 2, ph / 2));

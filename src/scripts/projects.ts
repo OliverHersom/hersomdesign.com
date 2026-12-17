@@ -277,7 +277,9 @@ export function initProjects(root: HTMLElement) {
           gsap.to(
             cta,
             show
-              ? { autoAlpha: 1, y: 0, filter: 'blur(0px)', duration: 0.6, ease: 'power2.out', overwrite: true }
+              ? // the filter is dropped once it lands: even blur(0px) on a parent cuts the
+                // button's glass off from the page behind it (button-glass.ts)
+                { autoAlpha: 1, y: 0, filter: 'blur(0px)', duration: 0.6, ease: 'power2.out', overwrite: true, clearProps: 'filter' }
               : { ...ctaHidden, duration: 0.35, ease: 'power2.in', overwrite: true },
           );
         }

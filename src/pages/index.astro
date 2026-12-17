@@ -1,6 +1,7 @@
 ---
 import Base from '@/layouts/Base.astro';
 import SceneBackdrop from '@/components/SceneBackdrop.astro';
+import ExploreScene from '@/components/ExploreScene.astro';
 import Hero from '@/components/Hero.astro';
 import Showreel from '@/components/Showreel.astro';
 import Intro from '@/components/Intro.astro';
@@ -16,11 +17,14 @@ import Cta from '@/components/Cta.astro';
 // sits in the Services ring) and backdropBlur. The old embed, without them:
 // uEla0mJrXc6pKRJgw4Tc.
 const UNICORN_PROJECT = 'KwLalWFrvYAad491pSQp';
+// fades in behind "Explore All" and stays to just before the portal
+const EXPLORE_PROJECT = 'sbsFFmPZB6Bit7v6NiOZ';
 ---
 
 <!-- the footer comes from the layout (Base.astro) -->
 <Base>
   <SceneBackdrop projectId={UNICORN_PROJECT} />
+  <ExploreScene projectId={EXPLORE_PROJECT} />
 
   <Hero />
   <Showreel />
@@ -28,7 +32,7 @@ const UNICORN_PROJECT = 'KwLalWFrvYAad491pSQp';
   <Projects />
 
   <Expertise />
-  <!-- the scene's gradient + glass logo come back behind Services -->
+  <!-- behind Services: the Explore scene (ExploreScene) -->
   <Services />
   {/* <TechStack /> hidden for now: the portal follows the services */}
   <!-- a portal opens into a light world: the studio, then dark again -->

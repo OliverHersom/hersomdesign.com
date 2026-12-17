@@ -8,10 +8,7 @@
  *     a fallback fades the shapes that expose a live opacity uniform and
  *     hides the rest once faded.
  *
- *  2. Liquid Logo: hidden (layer visibility off) until a [data-liquid-logo]
- *     section scrolls in, then its glass optics tween up from 0. The layer is
- *     drawn by its optics, not its opacity: opacity on an SDF pass fades the
- *     whole composite.
+ *  2. Liquid Logo: no longer used; the layer is kept hidden.
  */
 import { gsap, ScrollTrigger } from './motion';
 
@@ -37,14 +34,6 @@ type UnicornScene = {
 const LIQUID_LOGO_ID = '327ff1a5-1052-44e4-95c0-25a953bd6016';
 const HERO_LAYERS_VAR = 'heroLayers';
 
-// Editor values = fully visible logo. Update here if you retune the layer.
-// (Its size is the logoScale variable, set by the Services ring.)
-const LOGO_VISIBLE = {
-  refraction: 0.01,
-  curvature: 0.74,
-  dispersion: 0.77,
-  magnify: 0.45,
-};
 
 /* ---------- 1. Hero layers ---------- */
 
@@ -69,18 +58,17 @@ function heroLayerSetter(scene: UnicornScene): (p: number) => void {
 }
 
 /**
- * The gradient shapes show while the hero is up, come back with the Liquid
- * Logo section (Figma "Services": the logo floats in the gradient) and again
- * for the footer. All drive one value: whichever wants more of it wins.
+ * The gradient shapes show while the hero is up and again for the footer.
+ * Both drive one value: whichever wants more of it wins.
  */
-const layers = { hero: 1, section: 0, footer: 0 };
+const layers = { hero: 1, footer: 0 };
 let applyLayers: () => void = () => {};
 
 /**
  * Footer glow: the shapes are authored in the top part of the frame; for the
  * footer each one is mirrored to the bottom (top -> 1 - top - height) and
  * rises into place as it fades in. They are only moved while the footer is
- * the one asking for them, so the hero and Services keep their layout.
+ * the one asking for them, so the hero keeps its layout.
  */
 const FOOTER_RISE = 0.25; // of the frame: how far below its spot a shape starts
 const FOOTER_REACH = 0.18; // how high the glow reaches, of the mirrored layout (1 = full mirror)
@@ -121,7 +109,7 @@ function initHeroLayers(scene: UnicornScene) {
   const set = heroLayerSetter(scene);
   const placeShapes = footerShapes(scene);
   applyLayers = () => {
-    const other = Math.max(layers.hero, layers.section);
+    const other = layers.hero;
     placeShapes(layers.footer, layers.footer > other);
     set(Math.max(other, layers.footer * FOOTER_STRENGTH));
   };
@@ -142,135 +130,15 @@ function initHeroLayers(scene: UnicornScene) {
   });
 }
 
-/* ---------- 2. Liquid Logo ---------- */
+/* ---------- 2. Liquid Logo (retired) ---------- */
 
-function applyLogo(scene: UnicornScene, p: number) {
-  const v = LOGO_VISIBLE;
-  // size: the scene's logoScale variable, fitted to the Services ring
-  scene.setProp(LIQUID_LOGO_ID, 'refraction', v.refraction * p);
-  scene.setProp(LIQUID_LOGO_ID, 'curvature', v.curvature * p);
-  scene.setProp(LIQUID_LOGO_ID, 'dispersion', v.dispersion * p);
-  scene.setProp(LIQUID_LOGO_ID, 'magnify', v.magnify * p);
-}
-
-function setLogoVisible(scene: UnicornScene, visible: boolean) {
+/** The scene still has the Liquid Logo layer; it stays hidden. Behind
+ *  Services the Explore scene (explore-scene.ts) now takes over. */
+function hideLiquidLogo(scene: UnicornScene) {
   const layer = scene.getLayer(LIQUID_LOGO_ID);
-  if (!layer || layer.visible === visible) return;
-  layer.visible = visible;
+  if (!layer || !layer.visible) return;
+  layer.visible = false;
   scene.applyLayerVisibility();
-}
-
-/**
- * Where the logo sits: the Services ring sends its centre every frame
- * (services.ts, `hd:services-ring`, viewport fractions). The scene's
- * `logoPos` variable takes canvas fractions; the backdrop fills the viewport.
- * The blur on the gradient rises while the section is up (`backdropBlur`).
- * Both are variables of the published scene; an older embed without them
- * keeps the logo centred and the blur as it is.
- */
-const LOGO_POS_VAR = 'logoPos';
-const BLUR_VAR = 'backdropBlur';
-const BLUR_REST = 3.5; // the editor value: the hero look
-const BLUR_SERVICES = 9;
-
-// The logo's scale; services.ts works it out with the layout, as it places
-// the ring and the copy round the logo.
-const LOGO_SCALE_VAR = 'logoScale';
-
-// The section sets the blur (--sv-blur in Services.astro): it
-// arrives with the ring's centre.
-let servicesBlur = BLUR_SERVICES;
-let applyBlur: () => void = () => {};
-
-type RingDetail = { x: number; y: number; scale: number; blur?: number };
-
-function initLogoPosition(scene: UnicornScene) {
-  if (!scene.getVariableDefinition?.(LOGO_POS_VAR)) return;
-  const set = (name: string, v: unknown) => (scene.setVariable as (n: string, v: unknown) => UnicornScene).call(scene, name, v);
-  const hasScale = !!scene.getVariableDefinition?.(LOGO_SCALE_VAR);
-  let lx = -1;
-  let ly = -1;
-  let ls = -1;
-  window.addEventListener('hd:services-ring', (e) => {
-    const { x, y, scale: s, blur } = (e as CustomEvent<RingDetail>).detail;
-    if (Math.abs(x - lx) > 0.0005 || Math.abs(y - ly) > 0.0005) {
-      lx = x;
-      ly = y;
-      set(LOGO_POS_VAR, { type: 'Vec2', _x: x, _y: y });
-    }
-    if (blur !== undefined && blur !== servicesBlur) {
-      servicesBlur = blur;
-      applyBlur();
-    }
-    if (hasScale && Math.abs(s - ls) > 0.001) {
-      ls = s;
-      set(LOGO_SCALE_VAR, s);
-    }
-  });
-}
-
-function initLiquidLogo(scene: UnicornScene) {
-  applyLogo(scene, 0);
-  setLogoVisible(scene, false);
-  initLogoPosition(scene);
-  const hasBlur = !!scene.getVariableDefinition?.(BLUR_VAR);
-
-  const section = document.querySelector<HTMLElement>('[data-liquid-logo]');
-  if (!section) return;
-
-  const state = { p: 0 };
-  applyBlur = () => {
-    if (hasBlur) scene.setVariable(BLUR_VAR, BLUR_REST + (servicesBlur - BLUR_REST) * state.p);
-  };
-  const tween = gsap.to(state, {
-    p: 1,
-    duration: 1.6,
-    ease: 'hd.out',
-    easeReverse: true,
-    paused: true,
-    onStart: () => setLogoVisible(scene, true),
-    onUpdate: () => {
-      applyLogo(scene, state.p);
-      applyBlur();
-    },
-    onReverseComplete: () => setLogoVisible(scene, false),
-  } as gsap.TweenVars);
-
-  const start = section.dataset.liquidLogoStart ?? 'top 40%';
-  ScrollTrigger.create({
-    trigger: section,
-    // the stage pins for a full screen: in as it arrives, out as it leaves
-    start,
-    end: 'bottom 60%',
-    onEnter: () => tween.play(),
-    onEnterBack: () => tween.play(),
-    onLeave: () => tween.reverse(),
-    onLeaveBack: () => tween.reverse(),
-  });
-
-  // The gradient comes in with the logo but stays on after it, through the
-  // section marked [data-gradient-hold] (Tech Stack), and fades out as that
-  // one leaves.
-  const hold = document.querySelector<HTMLElement>('[data-gradient-hold]') ?? section;
-  const gradient = gsap.to(layers, {
-    section: 1,
-    duration: 1.6,
-    ease: 'hd.out',
-    easeReverse: true,
-    paused: true,
-    onUpdate: () => applyLayers(),
-  } as gsap.TweenVars);
-
-  ScrollTrigger.create({
-    trigger: section,
-    start,
-    endTrigger: hold,
-    end: 'bottom 60%',
-    onEnter: () => gradient.play(),
-    onEnterBack: () => gradient.play(),
-    onLeave: () => gradient.reverse(),
-    onLeaveBack: () => gradient.reverse(),
-  });
 }
 
 /* ---------- 3. Footer glow ---------- */
@@ -415,7 +283,7 @@ function initExploreSwirl(scene: UnicornScene) {
 
 function boot(scene: UnicornScene) {
   initHeroLayers(scene);
-  initLiquidLogo(scene);
+  hideLiquidLogo(scene);
   initFooterGlow();
   initExploreSwirl(scene);
 }
@@ -426,7 +294,7 @@ window.addEventListener(
     // The button scenes (scripts/button-scene.ts) share the runtime and can
     // start first, so pick the backdrop by its element, never by order.
     const scenes = (e as CustomEvent<UnicornScene[]>).detail ?? [];
-    const scene = scenes.find((s) => s.element?.closest('[data-unicorn-wrap]'));
+    const scene = scenes.find((s) => s.element?.closest('[data-backdrop]'));
     if (scene) boot(scene);
   },
   { once: true },
