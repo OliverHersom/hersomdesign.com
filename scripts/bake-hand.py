@@ -1,64 +1,86 @@
 """
 Bake the portal section's rigged hand for the web: public/models/hand.glb.
 
-Run it with Blender on the hand's .blend (the file itself is not changed):
+The hand is "Female Right Hand Rigged Low-poly" (sarojit, CGTrader,
+royalty-free): a right hand and forearm, ~1.8k quads, with a control rig.
+Run Blender on its .blend (the file itself is not changed):
 
-  blender -b path/to/Hand.blend --python scripts/bake-hand.py -- [ratio] [out.glb]
+  blender -b blend_4.2_right_hand_rigged.blend --python scripts/bake-hand.py -- [subdiv] [out.glb]
 
-It thins the mesh (ratio of triangles kept, default 0.38: ~106k → ~40k),
-before the armature in the stack so the bone weights carry over, and
-exports only the hand mesh and its rig: skin, normals, no materials or
-textures, Draco-compressed.
-
-The poses: two actions on the rig, named `start` (the hand on its way up)
-and `end` (holding the mark), each with one keyed pose. The site moves
-from one to the other as the hand turns (src/scripts/portal-world.ts).
-Give both actions a fake user (the shield icon) so Blender keeps them when
-they aren't assigned. Without them the site bends the fingers from numbers,
-so the bone names matter: hand.R, f_index / f_middle / f_ring /
-f_pinky.0N.R, thumb.0N.R.
+What it does:
+  - drops the preview wireframe and applies the subdivision (default
+    level 2, ~58k triangles) before the armature, so the weights carry over;
+  - drops the file's own animations and its control rig: the site poses
+    the fingers itself (POSES in src/scripts/portal-world.ts), from the
+    model's straight rest pose;
+  - removes the constraints (three.js has none) and renames the bones to
+    the names the site looks for: hand.R, f_index / f_middle / f_ring /
+    f_pinky.0N.R, thumb.0N.R;
+  - exports only the deforming bones and the skinned mesh: skin, normals,
+    no materials or textures, Draco-compressed.
 """
 import os
 import sys
 
 import bpy
+from mathutils import Matrix
 
-MESH = "Group40266"
-RIG = "Hand_Rig"
-
+MESH = "hand"
+RIG = "Armature"
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-ratio = float(argv[0]) if argv else 0.38
+subdiv = int(argv[0]) if argv else 2
 out = os.path.abspath(argv[1] if len(argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "public", "models", "hand.glb"))
-POSES = ("start", "end")
 
+scene = bpy.context.scene
 mesh = bpy.data.objects[MESH]
 rig = bpy.data.objects[RIG]
+# ---- the rig as three.js will see it ----
+for pb in rig.pose.bones:
+    for c in list(pb.constraints):
+        pb.constraints.remove(c)
+    pb.rotation_mode = "QUATERNION"
+    pb.matrix_basis = Matrix.Identity(4)
 
+
+def site_name(name):
+    for f in ("index", "middle", "ring", "pinky"):
+        for i in (1, 2, 3):
+            if name == f"{f}_{i}.R":
+                return f"f_{f}.0{i}.R"
+    for i in (1, 2, 3):
+        if name == f"thumb_{i}.R":
+            return f"thumb.0{i}.R"
+    return name
+
+
+renamed = {}
+for b in rig.data.bones:
+    new = site_name(b.name)
+    if new != b.name:
+        renamed[b.name] = new
+        b.name = new  # vertex groups follow
+# ---- the mesh: no wireframe, subdivision applied before the armature ----
 for o in bpy.context.view_layer.objects:
     o.select_set(False)
 bpy.context.view_layer.objects.active = mesh
 mesh.select_set(True)
+for m in list(mesh.modifiers):
+    if m.type == "WIREFRAME":
+        mesh.modifiers.remove(m)
+for m in list(mesh.modifiers):
+    if m.type == "SUBSURF":
+        m.levels = subdiv
+        bpy.ops.object.modifier_move_to_index(modifier=m.name, index=0)
+        bpy.ops.object.modifier_apply(modifier=m.name)
 
-dec = mesh.modifiers.new("bake_decimate", "DECIMATE")
-dec.ratio = ratio
-dec.use_collapse_triangulate = True
-bpy.ops.object.modifier_move_to_index(modifier=dec.name, index=0)
-bpy.ops.object.modifier_apply(modifier=dec.name)
-
-# only the two pose actions go along, as one keyframe each
-poses = [a for a in bpy.data.actions if a.name in POSES]
-for a in list(bpy.data.actions):
-    if a.name not in POSES:
-        bpy.data.actions.remove(a)
+# no animations go along
 if rig.animation_data:
     rig.animation_data.action = None
-for a in poses:
-    a.use_fake_user = True
-    a.use_frame_range = True
-    first = min((k.co.x for fc in getattr(a, "fcurves", []) for k in fc.keyframe_points), default=1.0)
-    a.frame_start = a.frame_end = first
+for a in list(bpy.data.actions):
+    bpy.data.actions.remove(a)
 
 rig.select_set(True)
+bpy.context.view_layer.objects.active = rig
 bpy.ops.export_scene.gltf(
     filepath=out,
     export_format="GLB",
@@ -66,11 +88,8 @@ bpy.ops.export_scene.gltf(
     export_yup=True,
     export_apply=False,
     export_skins=True,
-    export_animations=bool(poses),
-    export_animation_mode="ACTIONS",
-    export_frame_range=False,
-    export_force_sampling=True,
-    export_optimize_animation_size=False,
+    export_def_bones=True,
+    export_animations=False,
     export_reset_pose_bones=True,
     export_morph=False,
     export_materials="NONE",
@@ -84,5 +103,4 @@ bpy.ops.export_scene.gltf(
 )
 
 tris = sum(len(p.vertices) - 2 for p in mesh.data.polygons)
-found = ", ".join(a.name for a in poses) or "none (the site bends the fingers from numbers)"
-print(f"[bake-hand] {tris} triangles, poses: {found} → {out} ({os.path.getsize(out) // 1024} KB)")
+print(f"[bake-hand] {tris} triangles, subdiv {subdiv}, renamed {len(renamed)} bones → {out} ({os.path.getsize(out) // 1024} KB)")

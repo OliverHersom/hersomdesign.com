@@ -31,6 +31,7 @@ import logoSvg from '@/assets/icons/logo.svg?raw';
 import { gsap, getLenis } from './motion';
 import { OPEN_END, CLOSE_START, clamp01 } from './portal';
 import { glassStudio } from './portal-atmos';
+import type { TuneControl } from './portal-tune';
 
 // through url(): on the GitHub Pages preview the site sits under a subfolder
 const HAND_URL = url('/models/hand.glb');
@@ -157,12 +158,14 @@ const CAUSTIC = {
 const HAND = {
   length: 2.35,
   from: new THREE.Vector3(-0.4, -1.75, 0.35),
-  rise: new THREE.Euler(0.1, -0.6, 0.35), // turned on the way up: fingers leading, towards the mark
+  // on the way up: the back of the hand to the viewer, fingers up, leaning a
+  // little to the left (identity is fingers up, palm away from the viewer)
+  rise: new THREE.Euler(0, 0, 0.15),
   // where the palm rests under the mark (times the mark's size): close enough
   // that the thumb sits behind the glass and shows through it
   rest: { below: new THREE.Vector3(0.6, -0.66, 0.1), rot: new THREE.Euler(1.1, -1.4, 0.12, 'YXZ') },
-  spin: 1.15, // radians about its own long axis that the start pose is turned by: less shows more of its back
-  turn: 0, // the turn into the rest pose starts this far into the rise (0..1): 0, as soon as it shows
+  spin: 0, // radians about its own long axis that the start pose is turned by: 0 shows its back square on
+  turn: 0.25, // the turn into the rest pose starts this far into the rise (0..1), so the start pose reads first
   // from the start pose to the rest pose it turns the long way round, which
   // reads as turning to the right; false takes the short way (to the left)
   longWay: true,
@@ -171,30 +174,54 @@ const HAND_PHONE = {
   from: new THREE.Vector3(-0.1, -2.2, 0.35),
 };
 
-/** The hand's poses come from Blender: two actions on its rig, `start`
- *  (on the way up) and `end` (holding the mark), each one keyed pose; the
- *  hand moves from one to the other while it turns (scripts/bake-hand.py
- *  exports them). Any bone can be posed. breathe and wave below add the
- *  idle flex on top.
+/** The hand's two poses: `start` as it rises from the bottom of the screen
+ *  (after the reference: the back of the hand, thumb relaxed out to the
+ *  left, index stretched up, middle and ring curled a little, pinky up with
+ *  a slight kink) and `end` once it holds the mark. As the hand turns it
+ *  moves from one to the other.
  *
- *  Without those actions in hand.glb, the fingers are bent from these
- *  numbers instead. curl is in
- *  radians at each knuckle, shared out along the finger by `joints`
- *  (knuckle, middle, tip); 0 is the model's own relaxed, half-curled pose,
- *  below 0 the fingers straighten out of it.
- *  open / cradle: the curl on the way up and once the mark rests over the
- *  palm; spread: how far they fan apart while open; thumb: its share of the
- *  curl; breathe: a slow idle flex once the hand rests, one finger after
- *  another (wave). On the way up the fingers hold still. */
-const FINGERS = {
-  joints: [1, 1.15, 0.75],
-  open: -0.5,
-  cradle: 0.15,
-  spread: 0.14,
-  thumb: 0.45,
-  breathe: 0.1,
-  wave: 0.5, // radians of phase from one finger to the next
+ *  All in radians, from the model's own rest pose (fingers straight):
+ *  curl: at the knuckle, the middle joint and the tip, + towards the palm;
+ *  side: the finger's fan at its knuckle, + towards the pinky side (for the
+ *  thumb: + across the palm, - out to the side); kink (optional): a sideways
+ *  bend at each joint, the same way as side, for a crook seen from behind;
+ *  wrist: bend, + towards the
+ *  palm (- tips the hand back), side, + towards the pinky. */
+type FingerPose = { curl: [number, number, number]; side: number; kink?: [number, number, number] };
+type HandPose = { wrist: { bend: number; side: number } } & Record<(typeof DIGITS)[number], FingerPose>;
+const DIGITS = ['index', 'middle', 'ring', 'pinky', 'thumb'] as const;
+const POSES: { start: HandPose; end: HandPose } = {
+  start: {
+    // relaxed (tuned in the ?tune panel, 17 Dec 2026)
+    wrist: { bend: -0.04, side: -0.14 },
+    index: { curl: [0.22, 0.31, 0.03], side: 0.04, kink: [0.02, -0.02, -0.03] },
+    middle: { curl: [0.36, 0.64, 1.06], side: -0.01, kink: [0.02, -0.09, 0] },
+    ring: { curl: [0.44, 0.5, 1.09], side: -0.04 },
+    pinky: { curl: [-0.12, 0.74, 0.11], side: -0.08, kink: [-0.02, 0, 0] },
+    thumb: { curl: [0.03, 0.02, 0.22], side: 0.18, kink: [-0.27, 0.18, 0.71] },
+  },
+  end: {
+    // tuned in the ?tune panel, 17 Dec 2026
+    wrist: { bend: -0.44, side: 0.18 },
+    index: { curl: [0.48, 0.58, 0.72], side: -0.05, kink: [0, 0, -0.09] },
+    middle: { curl: [0.96, 0.31, 0.53], side: 0.13, kink: [0.08, 0, 0] },
+    ring: { curl: [0.88, 0.98, 0.35], side: 0.05, kink: [0, 0, 0.02] },
+    pinky: { curl: [0.46, 0.54, 0.77], side: 0.12, kink: [-0.01, 0, -0.08] },
+    thumb: { curl: [0.08, 0.25, 0.22], side: -0.71, kink: [0.96, 0.1, -0.09] },
+  },
 };
+
+/** The fingers breathe: a slow flex, one finger after another, from about
+ *  halfway up and on while the hand holds the mark. amount: radians of
+ *  extra curl, shared along the finger by joints (knuckle, middle, tip);
+ *  wave: radians of phase from one finger to the next; speed: radians a
+ *  second; thumb: its own, smaller flex. */
+const BREATHE = { amount: 0.21, joints: [1, 0.9, 0.6], wave: 1.27, speed: 0.47, thumb: 0.04 };
+
+/** The ?tune panel's hand controls: which pose its sliders edit, and how the
+ *  hand is shown: 0 as the scroll moves it, 1 held in the edited pose where
+ *  the scroll puts it, 2 held upright with its back to the camera. */
+const HAND_TUNE = { edit: 'start' as 'start' | 'end', view: 0 };
 
 /** The hand turns a little towards the mouse (not on touch screens): yaw and
  *  pitch are the most it turns (radians) at the screen's edges, ease how
@@ -790,7 +817,7 @@ async function loadHand(url: string) {
   const draco = new DRACOLoader().setDecoderPath(DRACO_PATH);
   const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(url);
   draco.dispose();
-  return { model: gltf.scene, clips: gltf.animations };
+  return gltf.scene;
 }
 
 type HandRig = {
@@ -798,22 +825,9 @@ type HandRig = {
   /** close: 0 the start pose → 1 the end pose; breathe: an extra curl per
    *  finger (index → pinky) and for the thumb, in radians */
   pose(close: number, breathe: number[], thumbBreathe: number): void;
-  /** whether the poses come from Blender (the start / end actions) */
-  fromBlender: boolean;
   /** tell the material where the wrist is (after the hand has moved) */
   place(): void;
 };
-
-/** each bone's rotation in an action's first keyframe */
-function readPose(clip: THREE.AnimationClip | undefined, model: THREE.Object3D) {
-  const pose = new Map<THREE.Object3D, THREE.Quaternion>();
-  for (const track of clip?.tracks ?? []) {
-    const { nodeName, propertyName } = THREE.PropertyBinding.parseTrackName(track.name);
-    const node = model.getObjectByName(nodeName);
-    if (node && propertyName === 'quaternion') pose.set(node, new THREE.Quaternion().fromArray(track.values, 0));
-  }
-  return pose;
-}
 
 /**
  * Fit the loaded hand to the scene's conventions and wrap its finger bones.
@@ -821,7 +835,7 @@ function readPose(clip: THREE.AnimationClip | undefined, model: THREE.Object3D) 
  * point up (+y) and the palm faces -z, scales it to HAND.length (wrist to
  * middle fingertip) and centres it on the palm, all measured from the bones.
  */
-function rigHand(model: THREE.Object3D, clips: THREE.AnimationClip[], material: THREE.Material): HandRig | null {
+function rigHand(model: THREE.Object3D, material: THREE.Material): HandRig | null {
   const bone = (name: string) => model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name)) as THREE.Bone | undefined;
   const names = ['index', 'middle', 'ring', 'pinky'];
   const fingers = names.map((n) => [1, 2, 3].map((i) => bone(`f_${n}.0${i}.R`)));
@@ -845,14 +859,38 @@ function rigHand(model: THREE.Object3D, clips: THREE.AnimationClip[], material: 
   const knuckles = fingers.map((f) => at(f[0]!));
   const centre = knuckles.reduce((a, k) => a.add(k), new THREE.Vector3()).multiplyScalar(1 / 4).lerp(wrist, 0.45);
 
-  // the hand's own frame: up along the fingers, palm the way they curl
+  // the hand's own frame: up along the fingers, x across the knuckles from
+  // the index to the pinky. For a right hand, fingers up and the back of the
+  // hand to the viewer, the pinky is on the right, so the palm faces -z.
+  // (Read from the knuckles, not from how the fingers curl: a rig whose rest
+  // pose has straight fingers gives no curl to read.)
   const up = tip.clone().sub(wrist).normalize();
-  const curlDir = mid[2].clone().sub(mid[1]).sub(mid[1].clone().sub(mid[0]));
-  const palmN = curlDir.sub(up.clone().multiplyScalar(curlDir.dot(up))).normalize();
-  const z = palmN.clone().negate();
-  const x = new THREE.Vector3().crossVectors(up, z);
+  const across = knuckles[3].clone().sub(knuckles[0]);
+  const x = across.sub(up.clone().multiplyScalar(across.dot(up))).normalize();
+  const z = new THREE.Vector3().crossVectors(x, up);
   const frame = new THREE.Matrix4().makeBasis(x, up, z);
   const turn = new THREE.Quaternion().setFromRotationMatrix(frame).invert();
+
+  // each joint's axes, measured on the rest pose and kept in the bone's own
+  // space: curl about the line across the finger (towards the palm), side
+  // about the palm's normal
+  const palmN = z.clone().negate();
+  const qw = new THREE.Quaternion();
+  const toLocal = (b: THREE.Object3D, v: THREE.Vector3) => v.clone().applyQuaternion(b.getWorldQuaternion(qw).invert()).normalize();
+  type Joint = { b: THREE.Bone; rest: THREE.Quaternion; curl: THREE.Vector3; side: THREE.Vector3 };
+  const joint = (b: THREE.Bone, dir: THREE.Vector3): Joint => ({
+    b,
+    rest: b.quaternion.clone(),
+    curl: toLocal(b, new THREE.Vector3().crossVectors(dir, palmN)),
+    side: toLocal(b, palmN),
+  });
+  const chain = (bones: THREE.Bone[]) =>
+    bones.map((b, i) => {
+      const dir = i < bones.length - 1 ? at(bones[i + 1]).sub(at(b)) : at(b).sub(at(bones[i - 1]));
+      return joint(b, dir.normalize());
+    });
+  const digits = [...fingers, thumb].map((f) => chain(f.map((b) => b!)));
+  const wristJoint = joint(wristBone, up.clone());
   const size = HAND.length / tip.distanceTo(wrist);
 
   model.quaternion.copy(turn);
@@ -864,30 +902,14 @@ function rigHand(model: THREE.Object3D, clips: THREE.AnimationClip[], material: 
   const wristAt = at(wristBone); // in the root's own space (it has no parent yet)
   const uni = (material as THREE.ShaderMaterial).uniforms;
 
-  // the Blender poses, if the file has them; bones keyed in only one of
-  // them keep their rest rotation in the other
-  const start = readPose(clips.find((c) => c.name === 'start'), model);
-  const end = readPose(clips.find((c) => c.name === 'end'), model);
-  const fromBlender = start.size + end.size > 0;
-  // every finger and thumb bone is set each frame (the breathing goes on top)
-  const own = fromBlender ? [...fingers.flat(), ...thumb].map((b) => b!) : [];
-  const posed = [...new Set<THREE.Object3D>([...start.keys(), ...end.keys(), ...own])].map((b) => ({
-    b,
-    a: start.get(b) ?? b.quaternion.clone(),
-    z: end.get(b) ?? b.quaternion.clone(),
-  }));
-
-  const rest = fingers.map((f) => f.map((b) => b!.quaternion.clone()));
-  const thumbRest = thumb.map((b) => b!.quaternion.clone());
   const qa = new THREE.Quaternion();
   const qb = new THREE.Quaternion();
-  const X = new THREE.Vector3(1, 0, 0);
-  const Z = new THREE.Vector3(0, 0, 1);
-  const fan = [-1, -0.3, 0.4, 1]; // index out one way, pinky the other
+  const setJoint = (J: Joint, curl: number, side: number) => {
+    J.b.quaternion.copy(J.rest).multiply(qa.setFromAxisAngle(J.side, side)).multiply(qb.setFromAxisAngle(J.curl, curl));
+  };
 
   return {
     root,
-    fromBlender,
     place() {
       if (!uni?.uWrist) return;
       root.updateWorldMatrix(true, false);
@@ -896,27 +918,17 @@ function rigHand(model: THREE.Object3D, clips: THREE.AnimationClip[], material: 
       uni.uLen.value = HAND.length * uni.uUp.value.length();
     },
     pose(close, breathe, thumbBreathe) {
-      if (fromBlender) {
-        // the Blender poses, blended, with the breathing curled in on top
-        for (const p of posed) p.b.quaternion.slerpQuaternions(p.a, p.z, close);
-        fingers.forEach((f, j) => f.forEach((b, i) => b!.quaternion.multiply(qa.setFromAxisAngle(X, breathe[j] * FINGERS.joints[i]))));
-        thumb.forEach((b, i) => i > 0 && b!.quaternion.multiply(qa.setFromAxisAngle(X, thumbBreathe)));
-        return;
-      }
-      // no poses in the file: bend the fingers from FINGERS
-      const base = FINGERS.open + (FINGERS.cradle - FINGERS.open) * close;
-      const spread = FINGERS.spread * (1 - close);
-      fingers.forEach((f, j) =>
-        f.forEach((b, i) => {
-          qa.setFromAxisAngle(X, (base + breathe[j]) * FINGERS.joints[i]);
-          b!.quaternion.copy(rest[j][i]).multiply(qa);
-          if (i === 0) b!.quaternion.multiply(qb.setFromAxisAngle(Z, spread * fan[j]));
+      const S = POSES.start;
+      const E = POSES.end;
+      const mix = (a: number, b: number) => a + (b - a) * close;
+      setJoint(wristJoint, mix(S.wrist.bend, E.wrist.bend), mix(S.wrist.side, E.wrist.side));
+      DIGITS.forEach((name, j) =>
+        digits[j].forEach((J, i) => {
+          const flex = (j < 4 ? breathe[j] : thumbBreathe) * BREATHE.joints[i];
+          const kink = mix(S[name].kink?.[i] ?? 0, E[name].kink?.[i] ?? 0);
+          setJoint(J, mix(S[name].curl[i], E[name].curl[i]) + flex, (i === 0 ? mix(S[name].side, E[name].side) : 0) + kink);
         }),
       );
-      thumb.forEach((b, i) => {
-        qa.setFromAxisAngle(X, (base * FINGERS.thumb + thumbBreathe) * FINGERS.joints[i] * (i === 0 ? 0.4 : 1));
-        b!.quaternion.copy(thumbRest[i]).multiply(qa);
-      });
     },
   };
 }
@@ -1048,10 +1060,73 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   scene.add(hand);
   {
     const loaded = await handModel;
-    const rig = loaded ? rigHand(loaded.model, loaded.clips, pastelHand(caustic.uCTime)) : null;
+    const rig = loaded ? rigHand(loaded, pastelHand(caustic.uCTime)) : null;
     if (loaded && !rig) console.warn('[portal] hand rig not found');
     if (rig) hand.add(rig.root);
     handRig = rig;
+  }
+
+  // the tuning panel for the hand's poses (add ?tune to the page address)
+  if (handRig && new URLSearchParams(location.search).has('tune')) {
+    const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o));
+    const saved = clone({ POSES, BREATHE });
+    import('./portal-tune').then(({ tunePanel }) => {
+      const P = () => POSES[HAND_TUNE.edit];
+      const slider = (label: string, key: string, min: number, max: number, get: () => number, set: (v: number) => void): TuneControl => ({
+        label,
+        key,
+        min,
+        max,
+        step: 0.01,
+        get,
+        set,
+      });
+      const controls: TuneControl[] = [
+        {
+          label: 'Edit pose',
+          options: ['Start', 'End'],
+          get: () => (HAND_TUNE.edit === 'start' ? 0 : 1),
+          set: (i) => {
+            HAND_TUNE.edit = i ? 'end' : 'start';
+            panel.refresh();
+          },
+        },
+        { label: 'Show', options: ['Scroll', 'Hold', 'Upright'], get: () => HAND_TUNE.view, set: (i) => (HAND_TUNE.view = i) },
+        { heading: 'Wrist' },
+        slider('Bend (+ to the palm)', 'wrist.bend', -1, 1, () => P().wrist.bend, (v) => (P().wrist.bend = v)),
+        slider('Lean (+ to the pinky)', 'wrist.side', -1, 1, () => P().wrist.side, (v) => (P().wrist.side = v)),
+      ];
+      const joints = ['knuckle', 'middle', 'tip'];
+      for (const d of DIGITS) {
+        controls.push({ heading: d });
+        joints.forEach((j, i) =>
+          controls.push(slider(`Curl ${j}`, `${d}.curl${i}`, -0.5, 2, () => P()[d].curl[i], (v) => (P()[d].curl[i] = v))),
+        );
+        controls.push(slider('Side (+ to the pinky)', `${d}.side`, -1, 1, () => P()[d].side, (v) => (P()[d].side = v)));
+        joints.forEach((j, i) =>
+          controls.push(
+            slider(`Kink ${j}`, `${d}.kink${i}`, -1, 1, () => P()[d].kink?.[i] ?? 0, (v) => ((P()[d].kink ??= [0, 0, 0])[i] = v)),
+          ),
+        );
+      }
+      controls.push(
+        { heading: 'Breathing' },
+        slider('Amount', 'breathe.amount', 0, 0.3, () => BREATHE.amount, (v) => (BREATHE.amount = v)),
+        slider('Speed', 'breathe.speed', 0, 3, () => BREATHE.speed, (v) => (BREATHE.speed = v)),
+        slider('Wave (finger to finger)', 'breathe.wave', 0, 2, () => BREATHE.wave, (v) => (BREATHE.wave = v)),
+      );
+      const round = (_k: string, v: unknown) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
+      const panel = tunePanel('Hand', controls, {
+        left: true,
+        copy: () => JSON.stringify({ POSES, BREATHE }, round, 2),
+        reset: () => {
+          const o = clone(saved);
+          POSES.start = o.POSES.start;
+          POSES.end = o.POSES.end;
+          Object.assign(BREATHE, o.BREATHE);
+        },
+      });
+    });
   }
 
   const target = new THREE.WebGLRenderTarget(2, 2, { samples: 4 });
@@ -1234,6 +1309,11 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     hand.quaternion.premultiply(qAim);
     // the model is centred on its palm, so the palm sits on the anchor
     hand.position.copy(anchor);
+    if (HAND_TUNE.view === 2) {
+      // (the ?tune panel) upright, its back to the camera, in front of it
+      hand.quaternion.identity();
+      hand.position.set(0, -0.2, -1.5);
+    }
 
     const held = smooth(0.6, 1, m); // the hand has arrived under the mark
     const deg = Math.PI / 180;
@@ -1245,11 +1325,13 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     caustic.uCTime.value = t * CAUSTIC.speed;
     // as the hand arrives under it, the mark fills with colour from the bottom
     markFill.value = smooth(0.7, 0.99, m);
-    // the fingers: held still and open on the way up, then curling round
-    // under the mark as the hand turns, breathing there one after another
-    const close = smooth(0.35, 1, turn);
-    for (let j = 0; j < 4; j++) breathe[j] = Math.sin(t * 0.8 - j * FINGERS.wave) * FINGERS.breathe * held;
-    handRig?.pose(close, breathe, Math.sin(t * 0.7) * 0.05 * held);
+    // the fingers: the start pose on the way up, the end pose as the hand
+    // turns under the mark, breathing one after another from halfway up
+    // (the ?tune panel can hold the pose it edits, without breathing)
+    const close = HAND_TUNE.view ? (HAND_TUNE.edit === 'end' ? 1 : 0) : smooth(0.35, 1, turn);
+    const alive = HAND_TUNE.view ? 0 : smooth(0.25, 0.85, m);
+    for (let j = 0; j < 4; j++) breathe[j] = Math.sin(t * BREATHE.speed - j * BREATHE.wave) * BREATHE.amount * alive;
+    handRig?.pose(close, breathe, Math.sin(t * BREATHE.speed * 0.9) * BREATHE.thumb * alive);
 
     // at the end both fly up and out, gathering speed, the hand a beat behind
     const out = smooth(EXIT.start, EXIT.end, p);

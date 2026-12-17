@@ -5,7 +5,8 @@
  * back into the code (or into a chat).
  */
 
-export type TuneControl = {
+/** a slider */
+export type TuneSlider = {
   label: string;
   /** the name the value is copied under */
   key: string;
@@ -15,14 +16,28 @@ export type TuneControl = {
   get(): number;
   set(v: number): void;
 };
+/** a row of buttons, one of them chosen (get / set: its index) */
+export type TuneChoice = { label: string; options: string[]; get(): number; set(i: number): void };
+/** a small heading between groups of controls */
+export type TuneHeading = { heading: string };
+export type TuneControl = TuneSlider | TuneChoice | TuneHeading;
 
-export function tunePanel(title: string, controls: TuneControl[]) {
+/** left: put the panel on the left (so two panels sit side by side);
+ *  copy: the text "Copy values" copies (default: every slider by key);
+ *  reset: what "Reset" does (default: every slider back to its value at the start) */
+export type TuneOptions = { left?: boolean; copy?: () => string; reset?: () => void };
+
+const isSlider = (c: TuneControl): c is TuneSlider => 'min' in c;
+const isChoice = (c: TuneControl): c is TuneChoice => 'options' in c;
+
+/** returns refresh(): show the current values again (after they were changed elsewhere) */
+export function tunePanel(title: string, controls: TuneControl[], opts: TuneOptions = {}) {
   const box = document.createElement('div');
   box.setAttribute('data-lenis-prevent', '');
   box.style.cssText = [
     'position:fixed',
     'top:16px',
-    'right:16px',
+    opts.left ? 'left:16px' : 'right:16px',
     'z-index:2147483000',
     'width:260px',
     'max-height:calc(100vh - 32px)',
@@ -56,12 +71,53 @@ export function tunePanel(title: string, controls: TuneControl[]) {
     hide.textContent = body.hidden ? '+' : '–';
   });
 
-  const defaults = controls.map((c) => c.get());
+  const sliders = controls.filter(isSlider);
+  const defaults = sliders.map((c) => c.get());
   const inputs: HTMLInputElement[] = [];
-  const outs: HTMLOutputElement[] = [];
+  const refreshers: (() => void)[] = [];
   const digits = (step: number) => Math.max(0, Math.ceil(-Math.log10(step)));
 
-  controls.forEach((c, i) => {
+  for (const c of controls) {
+    if ('heading' in c) {
+      const h = document.createElement('div');
+      h.textContent = c.heading;
+      h.style.cssText = 'margin:12px 0 6px;font-weight:600;font-size:11px;letter-spacing:0.04em;text-transform:uppercase;opacity:0.55';
+      body.append(h);
+      continue;
+    }
+    if (isChoice(c)) {
+      const row = document.createElement('div');
+      row.style.cssText = 'margin-bottom:10px';
+      const name = document.createElement('div');
+      name.textContent = c.label;
+      name.style.cssText = 'margin-bottom:4px';
+      const group = document.createElement('div');
+      group.style.cssText = 'display:flex;gap:4px';
+      const buttons = c.options.map((text, k) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = text;
+        b.style.cssText = 'flex:1;padding:5px 0;border:1px solid rgba(20,20,40,0.15);border-radius:7px;font:inherit;cursor:pointer';
+        b.addEventListener('click', () => {
+          c.set(k);
+          paint();
+        });
+        group.append(b);
+        return b;
+      });
+      const paint = () =>
+        buttons.forEach((b, k) => {
+          const on = k === c.get();
+          b.style.background = on ? '#6570fc' : '#fff';
+          b.style.color = on ? '#fff' : 'inherit';
+        });
+      paint();
+      refreshers.push(paint);
+      row.append(name, group);
+      body.append(row);
+      continue;
+    }
+    const n = inputs.length;
     const row = document.createElement('label');
     row.style.cssText = 'display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin-bottom:8px';
     const name = document.createElement('span');
@@ -82,16 +138,20 @@ export function tunePanel(title: string, controls: TuneControl[]) {
     });
     // double-click a slider to put it back
     input.addEventListener('dblclick', () => {
-      input.value = String(defaults[i]);
-      c.set(defaults[i]);
+      input.value = String(defaults[n]);
+      c.set(defaults[n]);
       show();
     });
     show();
+    refreshers.push(() => {
+      input.value = String(c.get());
+      show();
+    });
     row.append(name, out, input);
     body.append(row);
     inputs.push(input);
-    outs.push(out);
-  });
+  }
+  const refresh = () => refreshers.forEach((r) => r());
 
   const actions = document.createElement('div');
   actions.style.cssText = 'display:flex;gap:8px;margin-top:6px';
@@ -109,8 +169,8 @@ export function tunePanel(title: string, controls: TuneControl[]) {
   body.append(actions);
 
   copy.addEventListener('click', async () => {
-    const values = Object.fromEntries(controls.map((c, i) => [c.key, Number(Number(inputs[i].value).toFixed(digits(c.step)))]));
-    const text = JSON.stringify(values, null, 2);
+    const values = Object.fromEntries(sliders.map((c, i) => [c.key, Number(Number(inputs[i].value).toFixed(digits(c.step)))]));
+    const text = opts.copy ? opts.copy() : JSON.stringify(values, null, 2);
     try {
       await navigator.clipboard.writeText(text);
       copy.textContent = 'Copied';
@@ -121,12 +181,11 @@ export function tunePanel(title: string, controls: TuneControl[]) {
     setTimeout(() => (copy.textContent = 'Copy values'), 1400);
   });
   reset.addEventListener('click', () => {
-    controls.forEach((c, i) => {
-      inputs[i].value = String(defaults[i]);
-      c.set(defaults[i]);
-      outs[i].textContent = Number(defaults[i]).toFixed(digits(c.step));
-    });
+    if (opts.reset) opts.reset();
+    else sliders.forEach((c, i) => c.set(defaults[i]));
+    refresh();
   });
 
   document.body.append(box);
+  return { refresh };
 }
