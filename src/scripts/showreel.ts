@@ -40,8 +40,13 @@ const WARP = 0.08;
  *  of rim at a 54px-high pill (scaled with the pill), `depth` how far the rim
  *  pulls in, `dispersion` colour split, `soft` 0 round → 1 even ramp,
  *  `blur` px of frosting. The pill's size, tint and icon are CSS variables
- *  in Showreel.astro; add ?tune-reel to the address for sliders. */
+ *  in Showreel.astro. */
 const PLAY_LENS = { bevel: 15, depth: 0.85, dispersion: 0.46, soft: 0.46, blur: 3.4 };
+
+/** the play button leans towards the pointer over the player: `pull` of the
+ *  pointer's offset from the button's centre, at most `max` px, catching up
+ *  over `time` s */
+const MAGNET = { pull: 0.06, max: 18, time: 0.7 };
 
 /** gliding on once scrolling stops part way: after `wait` ms still, to the
  *  end it was heading for, unless it had gone less than `hold` of the way
@@ -142,11 +147,15 @@ export function initShowreel(root: HTMLElement) {
     const show = progress >= UI_AT;
     if (show === uiShown) return;
     uiShown = show;
+    // fades a CSS variable the glass and icons read, not the layer's opacity:
+    // a faded parent would cut the glass off from the video until it ends
+    if (show) ui.style.visibility = 'visible';
     gsap.to(ui, show
-      ? { autoAlpha: 1, scale: 1, duration: 0.6, ease: 'power2.out', overwrite: true }
-      : { autoAlpha: 0, scale: 0.92, duration: 0.3, ease: 'power2.in', overwrite: true });
+      ? { '--reel-ui-a': 1, scale: 1, duration: 0.6, ease: 'power2.out', overwrite: true }
+      : { '--reel-ui-a': 0, scale: 0.92, duration: 0.3, ease: 'power2.in', overwrite: true,
+          onComplete: () => void (ui.style.visibility = 'hidden') });
   };
-  gsap.set(ui, { scale: 0.92 });
+  gsap.set(ui, { scale: 0.92, '--reel-ui-a': 0 });
 
   if (anchor && !reduce) {
     ScrollTrigger.addEventListener('refreshInit', () => (geo = measure()));
@@ -242,6 +251,8 @@ export function initShowreel(root: HTMLElement) {
     box: () => frame,
     observe: frame,
     flag,
+    // warm and cool light washing over the folds, like holographic foil
+    sheen: true,
     // the rim's refraction only while the player is hovered, as on the cards
     // (the hover only: no smear)
     smear: frame,
@@ -270,62 +281,6 @@ export function initShowreel(root: HTMLElement) {
 
   let fitLens = () => {};
 
-  // sliders for the play button (add ?tune-reel to the page address)
-  function tunePlay() {
-    const css = getComputedStyle(frame);
-    const px = (name: string, d: number) => parseFloat(css.getPropertyValue(name)) || d;
-    const num = (name: string, d: number) => {
-      const v = parseFloat(css.getPropertyValue(name));
-      return Number.isFinite(v) ? v : d;
-    };
-    const V = {
-      width: px('--reel-play-w', 120),
-      height: px('--reel-play-h', 70),
-      icon: px('--reel-play-icon', 24),
-      nudge: num('--reel-play-nudge', 0),
-      tint: num('--reel-play-tint', 0.08),
-      rim: num('--reel-play-rim', 0.22),
-      shade: num('--reel-shade', 1),
-      hover: num('--reel-play-hover', 1.08),
-    };
-    const unit: Record<string, string> = { width: 'px', height: 'px', icon: 'px', nudge: 'px' };
-    const vars: Record<string, string> = {
-      width: '--reel-play-w', height: '--reel-play-h', icon: '--reel-play-icon', nudge: '--reel-play-nudge',
-      tint: '--reel-play-tint', rim: '--reel-play-rim', shade: '--reel-shade', hover: '--reel-play-hover',
-    };
-    const put = (k: keyof typeof V) => frame.style.setProperty(vars[k], V[k] + (unit[k] ?? ''));
-    const css1 = (label: string, key: keyof typeof V, min: number, max: number, step: number) => ({
-      label, key, min, max, step, get: () => V[key], set: (v: number) => { V[key] = v; put(key); },
-    });
-    const lens = (label: string, key: keyof typeof PLAY_LENS, min: number, max: number, step: number) => ({
-      label, key: 'lens.' + key, min, max, step, get: () => PLAY_LENS[key], set: (v: number) => { PLAY_LENS[key] = v; fitLens(); },
-    });
-    let pinned = false;
-    import('./portal-tune').then(({ tunePanel }) =>
-      tunePanel('Play button', [
-        { label: 'Show', options: ['On scroll', 'Always'], get: () => (pinned ? 1 : 0), set: (i: number) => {
-          pinned = i === 1;
-          gsap.set(ui, pinned ? { autoAlpha: 1, scale: 1 } : { autoAlpha: uiShown ? 1 : 0, scale: uiShown ? 1 : 0.92 });
-        } },
-        { heading: 'Pill' },
-        css1('Width', 'width', 60, 220, 1),
-        css1('Height', 'height', 40, 140, 1),
-        css1('Hover scale', 'hover', 1, 1.3, 0.01),
-        { heading: 'Icon' },
-        css1('Size', 'icon', 12, 48, 1),
-        css1('Nudge right', 'nudge', -6, 6, 0.5),
-        { heading: 'Glass' },
-        lens('Rim width', 'bevel', 4, 40, 0.5),
-        lens('Rim pull', 'depth', 0, 1.5, 0.01),
-        lens('Colour split', 'dispersion', 0, 1.5, 0.01),
-        lens('Rim softness', 'soft', 0, 1, 0.01),
-        lens('Frosting', 'blur', 0, 10, 0.1),
-        css1('Dark tint', 'tint', 0, 0.6, 0.01),
-        css1('Edge light', 'rim', 0, 0.8, 0.01),
-        css1('Shade behind', 'shade', 0, 2, 0.01),
-      ]),
-    );
-  }
 
   const glass = ui.querySelector<HTMLElement>('[data-reel-glass]');
   if (glass && supportsNavGlass() && !reduce) {
@@ -355,12 +310,31 @@ export function initShowreel(root: HTMLElement) {
       fitLens();
     }).observe(glass);
   }
-  if (new URLSearchParams(location.search).has('tune-reel')) tunePlay();
 
-  // hover over the player lifts the button
+  // hover over the player lifts the button, and it leans towards the pointer
+  const play = ui.querySelector<HTMLElement>('.reel_play');
   if (window.matchMedia('(hover: hover)').matches) {
+    const lean = { x: 0, y: 0 };
+    const place = () => play && (play.style.translate = `${lean.x.toFixed(2)}px ${lean.y.toFixed(2)}px`);
+    const leanTo = (x: number, y: number, time = MAGNET.time) =>
+      gsap.to(lean, { x, y, duration: time, ease: 'power3.out', overwrite: true, onUpdate: place });
     toggle.addEventListener('pointerenter', () => frame.classList.add('is-hover'));
-    toggle.addEventListener('pointerleave', () => frame.classList.remove('is-hover'));
+    toggle.addEventListener('pointermove', (e) => {
+      if (!play || reduce) return;
+      const r = play.getBoundingClientRect();
+      let x = (e.clientX - (r.left + r.width / 2) - lean.x) * MAGNET.pull;
+      let y = (e.clientY - (r.top + r.height / 2) - lean.y) * MAGNET.pull;
+      const len = Math.hypot(x, y);
+      if (len > MAGNET.max) {
+        x *= MAGNET.max / len;
+        y *= MAGNET.max / len;
+      }
+      leanTo(x, y);
+    }, { passive: true });
+    toggle.addEventListener('pointerleave', () => {
+      frame.classList.remove('is-hover');
+      leanTo(0, 0, MAGNET.time * 1.4);
+    });
   }
   toggle.addEventListener('focus', () => frame.classList.add('is-hover'));
   toggle.addEventListener('blur', () => frame.classList.remove('is-hover'));

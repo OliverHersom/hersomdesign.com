@@ -86,7 +86,7 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
   .reel_frame {
     /* the project cards' radius */
     --reel-radius: 20px;
-    /* the play pill (Figma's Player Btn, tuned with ?tune-reel) */
+    /* the play pill (Figma's Player Btn, as tuned) */
     --reel-play-w: 138px;
     --reel-play-h: 87px;
     --reel-play-icon: 31px;
@@ -175,7 +175,23 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
     border-radius: var(--reel-radius);
   }
 
-  /* ---- play button + label, shown once the player is centred ---- */
+  /* ---- play button, shown once the player reaches full width ----
+     It fades through --reel-ui-a (showreel.ts) and dims through
+     --reel-ui-dim, set on the glass and icons themselves: opacity on a
+     parent would cut the glass off from the video behind it until the fade
+     ends (backdrop-filter only sees inside its nearest faded parent). */
+  @property --reel-ui-dim {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 1;
+  }
+
+  @property --reel-icon-on {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 1;
+  }
+
   .reel_ui {
     position: absolute;
     inset: 0;
@@ -186,8 +202,9 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
     gap: 18px;
     pointer-events: none;
     color: var(--color-white);
-    opacity: 0;
+    --reel-ui-a: 0;
     visibility: hidden;
+    transition: --reel-ui-dim 0.4s var(--ease-out);
   }
 
   /* a soft shade behind the controls, so they read over light footage */
@@ -201,7 +218,7 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
     translate: -50% -50%;
     border-radius: 50%;
     background: radial-gradient(closest-side, rgb(0 0 0 / 0.32), rgb(0 0 0 / 0.12) 55%, transparent);
-    opacity: var(--reel-shade, 1);
+    opacity: calc(var(--reel-shade, 1) * var(--reel-ui-a) * var(--reel-ui-dim));
     pointer-events: none;
   }
 
@@ -214,6 +231,7 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
     border-radius: 1000px;
     transform: scale(var(--reel-play-k, 1));
     transition: transform 0.5s var(--ease-out);
+    /* translate: the magnetic pull towards the pointer (showreel.ts) */
   }
 
   /* the nav's lens (scripts/showreel.ts); frosted where it can't run */
@@ -221,6 +239,7 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
     position: absolute;
     inset: 0;
     border-radius: inherit;
+    opacity: calc(var(--reel-ui-a) * var(--reel-ui-dim));
     background: rgb(16 16 18 / 0.18);
     backdrop-filter: blur(16px) saturate(1.4);
     -webkit-backdrop-filter: blur(16px) saturate(1.4);
@@ -240,25 +259,21 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
     width: var(--reel-play-icon, 24px);
     height: var(--reel-play-icon, 24px);
     translate: var(--reel-play-nudge, 0px) 0;
-    transition:
-      opacity 0.3s var(--ease-out),
-      transform 0.3s var(--ease-out);
+    opacity: calc(var(--reel-ui-a) * var(--reel-ui-dim) * var(--reel-icon-on));
+    transition: --reel-icon-on 0.3s var(--ease-out);
   }
 
   .reel_icon--mute {
     position: absolute;
-    opacity: 0;
+    --reel-icon-on: 0;
   }
 
-
-
-
   .reel_frame:global(.is-active) .reel_icon--play {
-    opacity: 0;
+    --reel-icon-on: 0;
   }
 
   .reel_frame:global(.is-active) .reel_icon--mute {
-    opacity: 1;
+    --reel-icon-on: 1;
   }
 
   /* playing with sound: the controls step back until hovered */
@@ -266,17 +281,12 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
     --reel-ui-dim: 0.35;
   }
 
-  .reel_ui > * {
-    opacity: var(--reel-ui-dim, 1);
-    transition: opacity 0.4s var(--ease-out);
-  }
-
   .reel_frame:global(.is-hover) {
     --reel-play-k: var(--reel-play-hover, 1.08);
   }
 
-  .reel_frame:global(.is-hover) .reel_ui > * {
-    opacity: 1;
+  .reel_frame:global(.is-hover) .reel_ui {
+    --reel-ui-dim: 1;
   }
 
   @media (max-width: 860px) {

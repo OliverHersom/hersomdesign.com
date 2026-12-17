@@ -50,6 +50,8 @@ function initWorkGlass(card: HTMLElement) {
     // the rim's refraction only while hovered
     lens: {},
     glassOnHover: true,
+    // warm and cool light washing over the bends, like holographic foil
+    sheen: true,
   });
 }
 

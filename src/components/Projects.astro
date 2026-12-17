@@ -235,11 +235,22 @@ const count = rows.flat().length;
     align-items: flex-start;
   }
 
-  .work_card--a { width: calc(782 / 1360 * 100%); }
+  /* Dynamis and Jacando sit closer under coneva: half the usual gap
+     (phones keep the full one, the cards are stacked there) */
+  @media (min-width: 861px) {
+    .work_row + .work_row--3 {
+      margin-top: calc(var(--work-row-gap) / 2);
+    }
+  }
+
+  /* Voltara sits higher than 21 Bitcoin (the row lines up at the bottom),
+     so the two only partly overlap side by side */
+  .work_card--a { width: calc(782 / 1360 * 100%); margin-bottom: calc(220 / 1360 * 100%); }
   .work_card--b { width: calc(426 / 1360 * 100%); margin-right: calc(28 / 1360 * 100%); }
   .work_card--c { width: calc(1071 / 1360 * 100%); margin-left: calc(145 / 1360 * 100%); }
   .work_card--d { width: calc(423 / 1360 * 100%); margin-left: calc(37 / 1360 * 100%); }
-  .work_card--e { width: calc(738 / 1360 * 100%); margin-left: calc(109 / 1360 * 100%); }
+  /* Jacando, the last card, drops below Dynamis (the row lines up at the top) */
+  .work_card--e { width: calc(738 / 1360 * 100%); margin-left: calc(109 / 1360 * 100%); margin-top: calc(260 / 1360 * 100%); }
 
   /* ---- card ---- */
   .work_link {

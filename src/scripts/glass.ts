@@ -87,6 +87,18 @@ export const LENS = {
  *  the pane lifts and drops (0: flat), pinned at its left edge and free at
  *  its right; `length` px from crest to crest, running across; `phase`
  *  radians, moves the folds along; `shade`: light and shadow on the folds. */
+/** a warm and a cool tone washing over the surface where it bends, like
+ *  light on a holographic foil (option `sheen`): `amount` overall (0: off),
+ *  `bands` how many warm/cool bands a bend shows, `lines` fine ridges along
+ *  the folds (0: none, 1: strong), `warm` / `cool` the two tones (0-1 rgb) */
+export const SHEEN = {
+  amount: 0.62,
+  bands: 1.6,
+  lines: 0,
+  warm: [1, 0.62, 0.34] as [number, number, number],
+  cool: [0.42, 0.62, 1] as [number, number, number],
+};
+
 export type GlassFlag = { amp: number; length: number; phase: number; shade: number; warp?: number };
 // `warp`: the top edge this much wider than the bottom (0.08: 8%), the rows
 // in between eased from one to the other, as if the top half grew first
@@ -145,6 +157,9 @@ uniform vec4 uLens;     // host top on screen, screen height (host px), band (sh
 uniform vec4 uLensLook; // swell (share wider at the bottom edge), sink (px), split (px), blur (px)
 uniform vec4 uLensShine; // strength, where in the wave (0-1), width, sheen
 uniform vec4 uFlag;     // flag: amp px, crest-to-crest px, phase, shade
+uniform vec4 uSheen;    // sheen: amount, bands, lines, on
+uniform vec3 uSheenWarm;
+uniform vec3 uSheenCool;
 uniform float uKeystone;   // flag: the top edge this much wider than the bottom
 const int N = 32;
 const int LT = 10;
@@ -191,6 +206,13 @@ float waveAt(float y) {
   return smoothstep(uLens.y * (1.0 - uLens.z), uLens.y, sy);
 }
 
+// the sheen's colour at a phase: warm on one side of each bend, cool on the
+// other, with a neutral gap between them
+vec3 sheenAt(float ph) {
+  float w = sin(ph);
+  return uSheenWarm * pow(max(w, 0.0), 1.4) + uSheenCool * pow(max(-w, 0.0), 1.4);
+}
+
 void main() {
   // ---- lens at the screen's bottom: the pane narrows up from the edge ----
   float kHere = 0.0;
@@ -225,6 +247,7 @@ void main() {
 
   // ---- flag: the pane waves like cloth, pinned at its left edge ----
   float fold = 0.0; // the folds' slope, for their light and shadow
+  float flagLift = 0.0; // how far the cloth is lifted here, -1 → 1
   if (uFlag.x > 0.0) {
     vec2 px = vec2(pos.x, 1.0 - pos.y) * uSize;
     float u = clamp((px.x - uShape.x + uShape.z) / max(2.0 * uShape.z, 1.0), 0.0, 1.0);
@@ -237,6 +260,7 @@ void main() {
     float a2 = px.x * k * 1.9 + v * 1.3 - uFlag.z * 1.6 + 1.7;
     float lift = (sin(a1) + 0.35 * sin(a2)) * free;
     px.y += uFlag.x * lift;
+    flagLift = lift;
     // where it lifts, the cloth is drawn in a little from the free edge
     px.x += uFlag.x * 0.35 * free * (1.0 - cos(a1)) * 0.5;
     pos = vec2(px.x / uSize.x, 1.0 - px.y / uSize.y);
@@ -375,6 +399,39 @@ void main() {
     col.rgb = max(col.rgb + col.a * sh * 0.22, 0.0) * (1.0 - max(-sh, 0.0) * 0.25);
   }
 
+  // ---- sheen: warm and cool light washing over the bends ----
+  if (uSheen.w > 0.0 && uSheen.x > 0.0) {
+    vec2 hp = vec2(vUv.x, 1.0 - vUv.y) * uSize; // host px, y down
+    float B = uSheen.y;
+    vec3 tint = vec3(0.0);
+    // the flag's folds: the bands roll over each crest; ridges run down the folds
+    if (uFlag.x > 0.0) {
+      float amt = clamp(uFlag.x / 30.0, 0.0, 1.0) * clamp(0.35 * abs(flagLift) + 0.75 * abs(fold), 0.0, 1.0);
+      float ridge = 0.5 + 0.5 * sin(hp.x * 0.55 + flagLift * 9.0 + sin(hp.y * 0.013) * 3.0);
+      tint += sheenAt((fold * 1.1 + flagLift * 0.8) * B + 0.6) * amt * mix(1.0, ridge, uSheen.z);
+    }
+    // the cards' wave at the screen's bottom: bands arch across the swell
+    if (uLens.w > 0.0 && kHere > 0.002) {
+      float amt = smoothstep(0.0, 0.3, kHere) * (1.0 - 0.4 * kHere);
+      float ridge = 0.5 + 0.5 * sin(hp.y * 0.5 + kHere * 14.0 + side * 2.0);
+      tint += sheenAt((kHere * 2.4 + side * side * 0.5) * B * 1.6 - 0.8) * amt * mix(1.0, ridge, uSheen.z);
+    }
+    // the hover smear: the stirred surface turns warm one way, cool the other
+    if (amount > 1e-3) {
+      vec2 wd = normalize(warp + 1e-6);
+      tint += sheenAt((amount * 2.2 + dot(wd, vec2(0.8, -0.6)) * 1.4) * B) * amount;
+    }
+    // the lit parts take on the tone (as light on foil: white goes warm or
+    // cool, not brighter); the dark parts catch a softer glow of it
+    float a = max(col.a, 1e-3);
+    float lum = dot(col.rgb / a, vec3(0.299, 0.587, 0.114));
+    float k = clamp(max(tint.r, max(tint.g, tint.b)) * uSheen.x, 0.0, 1.0);
+    vec3 hue = tint / max(max(tint.r, max(tint.g, tint.b)), 1e-3);
+    col.rgb *= mix(vec3(1.0), hue * 1.2, k * (0.4 + 0.6 * lum));
+    col.rgb += tint * uSheen.x * 0.45 * (1.0 - lum) * col.a;
+    col.rgb = min(col.rgb, vec3(col.a));
+  }
+
   // ---- light on the lip: brightest where the edge faces the top-left ----
   vec2 L = normalize(vec2(-0.6, -1.0));
   float facing = max(dot(n, L), 0.0);
@@ -431,6 +488,9 @@ export type GlassOptions = {
   glassOnHover?: boolean;
   /** waves the pane like a flag (see GlassFlag); null or amp 0: flat */
   flag?: () => GlassFlag | null;
+  /** warm and cool light over the bends (see SHEEN); true: the defaults.
+   *  Read every frame, so it can be tuned live */
+  sheen?: true | Partial<typeof SHEEN>;
 };
 
 function compile(gl: WebGL2RenderingContext, frag: string) {
@@ -825,6 +885,12 @@ export function createGlass(opts: GlassOptions) {
     const fl = opts.flag?.() ?? null;
     flagDrawn = fl && fl.amp > 0.01 ? fl.amp : 0;
     gl.uniform4f(drawProg.loc('uFlag'), flagDrawn, fl?.length ?? 1, fl?.phase ?? 0, fl?.shade ?? 0);
+    if (opts.sheen) {
+      const H = opts.sheen === true ? SHEEN : { ...SHEEN, ...opts.sheen };
+      gl.uniform4f(drawProg.loc('uSheen'), H.amount, H.bands, H.lines, 1);
+      gl.uniform3f(drawProg.loc('uSheenWarm'), ...H.warm);
+      gl.uniform3f(drawProg.loc('uSheenCool'), ...H.cool);
+    } else gl.uniform4f(drawProg.loc('uSheen'), 0, 1, 0, 0);
     gl.uniform1f(drawProg.loc('uKeystone'), fl && fl.amp > 0.01 ? (fl.warp ?? 0) : 0);
     gl.uniform1f(drawProg.loc('uClear'), opts.transparent ? 1 : 0);
     const matte = opts.matte?.() ?? null;
