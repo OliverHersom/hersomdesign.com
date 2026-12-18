@@ -1,104 +1,110 @@
 ---
 /**
- * Services — "Services We Excel In" as a ring.
+ * Services — "Services We Excel In".
  *
- * The section is tall and its stage sticks for a full screen while it scrolls
- * through. On the stage:
- *  - left: the services on a ring, each set radially from its inner edge, so
- *    the half facing the copy reads outward. Scrolling turns the ring: one
- *    service after the other passes the point facing the copy (3 o'clock),
- *    where it is brightest, largest and marked; the rows fade out towards
- *    the back of the ring (scripts/services.ts).
- *  - in the ring's centre: the scene's glass logo. The page steers it there
- *    every frame through the scene's `logoPos` variable, and blurs the
- *    scene's gradient more while the section is up (scene-backdrop.ts).
- *  - right: heading, paragraph and button, centred on the screen's height.
+ * 1. The intro: the heading, large, sharpens in letter by letter as it
+ *    scrolls up (scrubbed); the paragraph and the button sit to its right,
+ *    on its baseline, and rise in once it is in.
+ * 2. The wheel (after Annnimate "Project Wheel"): the services sit on the
+ *    rim of a big wheel at the left that turns as the page scrolls. The one
+ *    on the centre line lights up and swaps the picture on the right. A few
+ *    core services carry the logo mark and the accent colour. The wheel can
+ *    be dragged and thrown with the mouse, and a click turns it to a title
+ *    (scripts/services.ts).
  *
- * Without JS (or with reduced motion) the ring holds still with the first
- * service at the front.
+ * Without JS or with reduced motion the titles rest on the arc and a click
+ * or keyboard focus picks one.
  */
+import { Image } from 'astro:assets';
 import { url } from '@/lib/url';
 import Button from './Button.astro';
 
+// one Dribbble shot per service (dribbble.com/hersom)
+import flagships from '@/assets/services/flagships.webp';
+import creativeDirection from '@/assets/services/creative-direction.webp';
+import brandStrategy from '@/assets/services/brand-strategy.webp';
+import kinetic from '@/assets/services/kinetic-identities.webp';
+import designSystems from '@/assets/services/design-systems.webp';
+import interactive from '@/assets/services/interactive.webp';
+import creativeDev from '@/assets/services/creative-dev.webp';
+import webflow from '@/assets/services/webflow.webp';
+import storytelling from '@/assets/services/storytelling.webp';
+import realtime from '@/assets/services/realtime-3d.webp';
+import motionShot from '@/assets/services/motion.webp';
+import productVisuals from '@/assets/services/product-visuals.webp';
+import prototyping from '@/assets/services/prototyping.webp';
+import ecommerce from '@/assets/services/ecommerce.webp';
+import launch from '@/assets/services/launch.webp';
+
+// the services on the wheel; `core` ones carry the logo mark and the accent
 const services = [
-  'Digital Flagships',
-  'Interactive Experiences',
-  'Creative Direction',
-  'Creative Development',
-  'Spatial Web & 3D',
-  'Design Systems & Architecture',
-  'Kinetic Brand Identities',
-  'Scroll-Driven Storytelling',
-  'Real-Time 3D & Shaders',
-  'Motion Systems & Choreo',
-  'Digital Product Strategy',
-  'Bespoke Web Experiences',
-  'Experimental Interfaces',
-  'Interactive Art Direction',
-  'WebGL & Creative Coding',
-  'High-Craft Frontend',
-  'Visual & Motion Language',
-  'Immersive Brand Worlds',
-  'Product Prototyping',
-  'Cross-Platform UI/UX',
-  'Visual Excellence',
-  'Brand Strategy',
-  'Art Direction',
-  'Webflow Development',
-  'Headless CMS Builds',
-  'E-Commerce Experiences',
-  'Launch Campaigns',
-  'Microsites & Landing Pages',
-  'Data Visualisation',
-  '3D Product Visuals',
-  'Sound & Motion Design',
-  'Accessibility & Performance',
-  'Design Ops & Handoff',
-  'Ongoing Creative Partnership',
+  { title: 'Digital Flagships', core: true, img: flagships, alt: 'Hersom Design website relaunch' },
+  { title: 'Creative Direction', img: creativeDirection, alt: 'Augmented Hero, VR landing page' },
+  { title: 'Brand Strategy', img: brandStrategy, alt: 'Dynamis Group brand and website' },
+  { title: 'Kinetic Brand Identities', core: true, img: kinetic, alt: 'The Hersom logo in glass, 3D' },
+  { title: 'Design Systems', img: designSystems, alt: 'Hersom service cards' },
+  { title: 'Interactive Experiences', img: interactive, alt: 'hersomdesign 2.0 website interaction' },
+  { title: 'Creative Development', core: true, img: creativeDev, alt: 'Hersom homepage' },
+  { title: 'Webflow Development', img: webflow, alt: 'jacando SaaS website' },
+  { title: 'Scroll-Driven Storytelling', img: storytelling, alt: 'Enigma AI landing page' },
+  { title: 'Real-Time 3D & Shaders', core: true, img: realtime, alt: 'Crystal glass Game Boy, 3D' },
+  { title: 'Motion Design', img: motionShot, alt: '3D showreel' },
+  { title: '3D Product Visuals', img: productVisuals, alt: '21bitcoin app render' },
+  { title: 'Product Prototyping', img: prototyping, alt: 'Future HMI dashboard' },
+  { title: 'E-Commerce Experiences', img: ecommerce, alt: 'Voltara brand and website' },
+  { title: 'Launch Campaigns', img: launch, alt: 'Crystal glass rocket, 3D' },
 ];
-// the still (no JS): --sv-step apart, the first one at the front, the rest
-// below it (the list has an end; it doesn't wrap round)
-const STEP = 5.6;
-const still = (i: number) => i * STEP;
+const pad = (n: number) => String(n).padStart(2, '0');
 ---
 
 <section id="services" class="sv" aria-labelledby="sv-title" data-services>
-  <div class="sv_stage">
-    <div class="sv_ring" data-sv-ring>
-      <span class="sv_probe" aria-hidden="true" data-sv-probe></span>
-      <ul class="sv_list" aria-label="Our services">
-        {
-          services.map((s, i) => {
-            const a = still(i);
-            const on = i === 0 ? 1 : 0;
-            const hidden = Math.abs(a) > 90;
-            return (
-              <li
-                class="sv_item"
-                style={`--sv-a:${a}deg;--sv-t:${on};--sv-l:${on};--sv-o:${hidden ? 0 : 1}`}
-                data-sv-item
-              >
-                <span class="sv_label">
-                  <span class="sv_w sv_w-reg">{s}</span>
-                  <span class="sv_w sv_w-light" aria-hidden="true">
-                    {s}
-                  </span>
-                </span>
-              </li>
-            );
-          })
-        }
-      </ul>
-    </div>
-
-    <div class="sv_copy">
-      <h2 class="sv_title" id="sv-title" data-sv-reveal>Services We Excel In</h2>
+  <div class="sv_intro">
+    <h2 class="sv_title" id="sv-title" data-sv-title>Services We Excel In</h2>
+    <div class="sv_aside">
       <p class="sv_text" data-sv-reveal>
         From brand-defining flagships to real-time 3D, we bring strategy, design and engineering together to
         build digital experiences that move people.
       </p>
       <div class="sv_cta" data-sv-reveal>
         <Button href={url('/contact')} variant="secondary">Start your Project</Button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sv_track" data-sv-wheel>
+    <div class="sv_stage">
+      <ol class="sv_list" data-sv-list aria-label="Our services">
+        {
+          services.map((s, i) => (
+            <li class:list={['sv_item', s.core && 'is-core']}>
+              <a class="sv_link" href={url('/services')} aria-current={i === 0 ? 'true' : undefined}>
+                <span class="sv_num">{pad(i + 1)}</span>
+                {s.core && (
+                  <svg class="sv_mark" viewBox="0 0 38.6 30" aria-hidden="true" focusable="false">
+                    <path d="M10.5713 6.91797C13.5153 0.832151 20.8482 -1.72131 26.9375 1.22266L26.9355 1.22461L16.3643 23.0811C13.4203 29.1669 6.08758 31.7218 0 28.7764L10.5713 6.91797ZM22.2354 17.6602C25.181 11.5694 32.5068 9.01956 38.5977 11.9648L33.3125 22.2813C30.3667 28.3721 23.0402 30.9212 16.9492 27.9756L22.2354 17.6602Z" />
+                  </svg>
+                )}
+                <span class="sv_name">{s.title}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ol>
+      <div class="sv_panel" data-sv-panel aria-hidden="true">
+        {
+          services.map((s, i) => (
+            <div class:list={['sv_media', i === 0 && 'is-active']}>
+              <Image
+                class="sv_img"
+                src={s.img}
+                alt={s.alt}
+                widths={[640, 960, 1440]}
+                sizes="(max-width: 899px) 92vw, 46vw"
+                loading="lazy"
+              />
+            </div>
+          ))
+        }
       </div>
     </div>
   </div>
@@ -110,133 +116,39 @@ const still = (i: number) => i * STEP;
 </script>
 
 <style>
-  /* ---- the scroll: the stage sticks while the ring turns through the list ---- */
   .sv {
-    /* ring: its centre on the stage, the inner radius the rows start from
-       (clears the glass logo, which scales with the viewport height) */
-    /* big enough that the rows run off the top and bottom of the screen */
-    /* wide: services.ts places the ring between the logo and the copy, with
-       even gaps; --sv-cx and --sv-logo-x are for phones */
-    --sv-logo-left: -3vw; /* the glass logo's left edge (a little off screen) */
-    --sv-cx: -10vw;
-    --sv-cy: 50%;
-    --sv-r: 57vh;
-    --sv-step: 5.6; /* degrees between rows */
-    --sv-fade-from: 84; /* degrees from the front where rows start to fade */
-    --sv-fade-to: 98;
-    --sv-edge-fade: 18vh; /* rows fade out over this much at the top and bottom of the screen */
-    --sv-logo-x: 19.5vw; /* the glass logo, from the ring's centre */
-    --sv-logo-y: 0vh;
-    --sv-fs: 23px; /* row text size */
-    --sv-front: 1.23; /* the front row's size */
-    --sv-dim: 0.34; /* brightness of the rows away from the front */
-    --sv-light-reach: 3.2; /* rows either side of the front that brighten */
-    --sv-copy-x: 57.5vw; /* where the copy starts */
-    --sv-length: 440vh; /* how long the section holds */
-    --sv-logo: 1.65; /* glass logo size, x its fit to the ring */
-    --sv-blur: 3.7; /* backdrop blur while the section is up (3.5 = hero) */
+    --sv-accent: #b9a4ff; /* the core services: their mark and title */
+    --sv-fs: clamp(20px, 1.95vw, 38px); /* wheel titles */
+    --sv-dim: 0.25; /* titles away from the centre line */
+    --sv-dim-scale: 0.85;
     position: relative;
-    height: var(--sv-length);
   }
 
-  .sv_stage {
-    position: sticky;
-    top: 0;
-    height: 100vh;
-    height: 100lvh;
-    overflow: hidden;
-  }
-
-  /* ---- ring: a point on the stage; every row hangs off it ---- */
-  .sv_ring {
-    position: absolute;
-    left: var(--sv-cx);
-    top: var(--sv-cy);
-    width: 0;
-    height: 0;
-  }
-
-  /* reads the radius in px for services.ts */
-  .sv_probe {
-    position: absolute;
-    width: var(--sv-r);
-    height: 0;
-    visibility: hidden;
-  }
-
-  .sv_list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-size: var(--sv-fs);
-    line-height: 1.2;
-    letter-spacing: var(--tracking);
-    white-space: nowrap;
-  }
-
-  /* --sv-a: angle from the front (0 = 3 o'clock), --sv-t: 1 at the front,
-     --sv-l: brightness, --sv-o: fade towards the back of the ring */
-  .sv_item {
-    --sv-a: 0deg;
-    --sv-t: 0;
-    --sv-l: 0;
-    --sv-o: 1;
-    position: absolute;
-    left: 0;
-    top: 0;
+  /* ---- 1. intro: big heading, the copy on its baseline to the right ---- */
+  .sv_intro {
     display: flex;
-    align-items: center;
-    transform-origin: 0 0;
-    transform: rotate(var(--sv-a)) translate(var(--sv-r), -50%);
-    color: rgb(255 255 255 / calc((var(--sv-dim) + (1 - var(--sv-dim)) * var(--sv-l)) * var(--sv-o)));
-    will-change: transform;
-  }
-
-  /* the front row grows from its inner end, so it stays on the ring */
-  .sv_label {
-    display: grid;
-    transform-origin: 0 50%;
-    scale: calc(1 + (var(--sv-front) - 1) * var(--sv-t));
-  }
-
-  /* the row is set twice, Regular over Light: it turns Regular at the front */
-  .sv_w {
-    grid-area: 1 / 1;
-    justify-self: start;
-  }
-
-  .sv_w-reg {
-    font-weight: 400;
-    opacity: clamp(0, (var(--sv-l) - 0.4) * 2, 1);
-  }
-
-  .sv_w-light {
-    font-weight: 300;
-    opacity: calc(1 - clamp(0, (var(--sv-l) - 0.4) * 2, 1));
-  }
-
-  /* ---- copy: right, on the screen's centre ---- */
-  .sv_copy {
-    position: absolute;
-    top: 50%;
-    left: var(--sv-copy-x);
-    right: var(--page-margin);
-    max-width: 34rem;
-    translate: 0 -50%;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: clamp(32px, 4vw, 80px);
+    padding: clamp(96px, 16vh, 200px) var(--page-margin) clamp(48px, 8vh, 112px);
   }
 
   .sv_title {
-    max-width: 7em;
-    font-size: var(--text-h2);
+    max-width: 8em;
+    font-size: var(--text-display);
     font-weight: 400;
-    line-height: var(--leading-h2);
-    letter-spacing: var(--tracking);
+    line-height: 0.92;
+    letter-spacing: -0.03em;
+  }
+
+  .sv_aside {
+    flex: none;
+    width: min(26rem, 32vw);
+    padding-bottom: 0.6em;
   }
 
   /* Paragraph/Medium */
   .sv_text {
-    max-width: 24em;
-    margin-top: 24px;
     font-size: var(--text-p-md);
     line-height: var(--leading-p-md);
     letter-spacing: var(--tracking);
@@ -245,7 +157,7 @@ const still = (i: number) => i * STEP;
 
   .sv_cta {
     display: flex;
-    margin-top: 32px;
+    margin-top: 28px;
   }
 
   .sv :global(.sv_tline),
@@ -253,25 +165,179 @@ const still = (i: number) => i * STEP;
     will-change: transform, filter;
   }
 
-  /* ---- portrait / phones: the ring sits up and left, the copy under it ---- */
+  /* ---- 2. the wheel: a tall track; the stage sticks while it turns ---- */
+  .sv_stage {
+    position: relative;
+    height: 100vh;
+    height: 100svh;
+    overflow: hidden;
+  }
+
+  .sv_list {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    visibility: hidden;
+  }
+
+  /* a zero-size anchor on the rim: services.ts turns it about this point,
+     and the link hangs off it, centred on the line */
+  .sv_item {
+    position: absolute;
+    top: 50%;
+    left: var(--page-margin);
+    width: 0;
+    height: 0;
+    font-size: var(--sv-fs);
+    transform-origin: 0 0;
+    will-change: transform, opacity;
+  }
+
+  .sv_link {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    line-height: 1.15;
+    letter-spacing: var(--tracking);
+    white-space: nowrap;
+    color: inherit;
+    text-decoration: none;
+    transform: translateY(-50%);
+  }
+
+  .sv_link:focus-visible {
+    outline: 1px solid var(--color-white-25);
+    outline-offset: 4px;
+  }
+
+  .sv_num {
+    min-width: 2.2em;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    color: rgb(255 255 255 / 0.45);
+  }
+
+  .sv_name {
+    font-weight: 400;
+  }
+
+  /* the core services: the logo mark in front, in the accent colour */
+  .sv_mark {
+    flex: none;
+    width: 1.05em;
+    height: auto;
+    aspect-ratio: 38.6 / 30;
+    margin-right: 0.05em;
+    fill: currentColor;
+  }
+
+  .is-core .sv_link {
+    color: var(--sv-accent);
+  }
+
+  .is-draggable .sv_list {
+    cursor: grab;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .is-grabbing .sv_list {
+    cursor: grabbing;
+  }
+
+  .is-draggable .sv_link {
+    cursor: inherit;
+    -webkit-user-drag: none;
+  }
+
+  /* the picture of the service on the centre line */
+  .sv_panel {
+    position: absolute;
+    top: 50%;
+    right: var(--page-margin);
+    width: min(44vw, 82svh);
+    aspect-ratio: 4 / 3; /* the Dribbble shots' format */
+    overflow: hidden;
+    border-radius: var(--radius-media);
+    background: rgb(255 255 255 / 0.04);
+    isolation: isolate;
+    transform: translateY(-50%);
+  }
+
+  .sv_media {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+  }
+
+  .sv_media.is-active {
+    visibility: visible;
+  }
+
+  .sv_img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .sv_track:global(.is-built) .sv_list,
+  .sv_track:global(.is-still) .sv_list {
+    visibility: visible;
+  }
+
+  .sv_track:global(.is-built) {
+    height: calc(100svh + var(--sv-steps) * var(--sv-length) * 1svh);
+  }
+
+  .sv_track:global(.is-built) .sv_stage {
+    position: sticky;
+    top: 0;
+  }
+
+  /* ---- phones and portrait: heading over the copy; picture over the wheel ---- */
   @media (max-aspect-ratio: 1/1), (max-width: 899px) {
-    .sv {
-      --sv-cx: 18vw;
-      --sv-cy: 33%;
-      --sv-r: min(25vw, 16vh);
-      --sv-step: 10;
-      --sv-fade-from: 48;
-      --sv-fade-to: 76;
-      --sv-fs: clamp(16px, 4.4vw, 21px);
-      --sv-edge-fade: 6vh;
-      --sv-logo: 1;
+    .sv_intro {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 28px;
     }
 
-    .sv_copy {
+    .sv_aside {
+      width: auto;
+      max-width: 26rem;
+      padding-bottom: 0;
+    }
+
+    .sv_stage {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sv_panel {
+      position: relative;
       top: auto;
-      bottom: max(6vh, 32px);
-      left: var(--page-margin);
-      translate: none;
+      right: auto;
+      order: -1; /* above the wheel, clear of the menu pill at the bottom */
+      flex: none;
+      width: auto;
+      margin: max(24px, 4svh) var(--page-margin) 0;
+      transform: none;
+    }
+
+    .sv_list {
+      position: relative;
+      inset: auto;
+      flex: 1;
+    }
+
+    .sv {
+      --sv-fs: clamp(18px, 4.9vw, 26px);
     }
   }
 </style>

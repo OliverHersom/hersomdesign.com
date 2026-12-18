@@ -1,7 +1,7 @@
 ---
 import { url } from '@/lib/url';
 import Logo from '@/assets/icons/logo.svg';
-import Wordmark from '@/assets/icons/wordmark.svg';
+import LogoFull from '@/assets/icons/logo-full.svg';
 import WordmarkLetters from '@/assets/icons/wordmark-letters.svg';
 
 interface Props {
@@ -29,8 +29,7 @@ const links = [
 <header class="nav" data-nav>
   <!-- the brand, top centre of the page; it scrolls away with the hero -->
   <a class="nav_brand" href={url('/')} aria-label="hersom design — home">
-    <span class="nav_brand_mark"><Logo aria-hidden="true" /></span>
-    <Wordmark class="nav_brand_word" aria-hidden="true" />
+    <LogoFull class="nav_brand_logo" aria-hidden="true" />
   </a>
 
   <div class="nav_scrim" data-nav-scrim aria-hidden="true"></div>
@@ -119,36 +118,22 @@ const links = [
 
   /* ---- the brand, top centre ---- */
   .nav_brand {
-    --brand-h: 26px; /* the mark's height; the wordmark sits at 0.7 of it */
+    --brand-h: 26px; /* the logo's height (its mark's) */
     position: absolute;
     top: clamp(20px, 2.4vw, 32px);
     left: 50%;
     translate: -50% 0;
     z-index: 40;
-    display: flex;
-    align-items: center;
-    gap: calc(var(--brand-h) * 0.42);
+    display: block;
     color: #fff;
   }
 
-  /* the Figma logo frame (250 × 30) is wide with the mark at its left edge */
-  .nav_brand_mark {
+  /* the full logo, mark and wordmark (200 × 33.7): the mark keeps its height */
+  .nav_brand :global(.nav_brand_logo) {
     display: block;
-    width: calc(var(--brand-h) * 1.287);
-    height: var(--brand-h);
-    overflow: hidden;
-  }
-
-  .nav_brand_mark :global(svg) {
-    width: calc(var(--brand-h) * 8.333);
-    height: var(--brand-h);
-    max-width: none;
-  }
-
-  .nav_brand :global(.nav_brand_word) {
     width: auto;
-    height: calc(var(--brand-h) * 0.7);
-    aspect-ratio: 1360 / 290;
+    height: var(--brand-h);
+    aspect-ratio: 200 / 33.6842;
   }
 
   .nav:global(.has-liquid) {
