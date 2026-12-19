@@ -10,9 +10,10 @@
  * closes and the page carries on, dark, into "Have a project in mind?".
  *
  * First, once the portal is open, the mission statement rises into the
- * middle of the screen and holds there while the glass mark rises through
- * it from below: its lines part round a circle that takes the mark's path.
- * Then the statement scrolls up and away, and the hand rises to the mark.
+ * middle of the screen and holds there while a flat liquid-metal hersom
+ * mark rises through it from below and on out of the top of the screen:
+ * the lines part round the circle it sits in. Then the statement fades,
+ * and the 3D glass mark gathers and the hand rises to it.
  *
  * One WebGL canvas draws it all (scripts/portal.ts). Without WebGL the stage
  * is plain white with the copy on it.
@@ -65,8 +66,10 @@ const blocks = [
         }
       </p>
     </div>
-    <!-- the 1:1 box the lines part round; it takes the mark's path up the screen -->
-    <div class="pt_hole" data-portal-hole aria-hidden="true"></div>
+    <!-- the 1:1 box the lines part round, with the liquid-metal mark in it; portal.ts moves it up the screen -->
+    <div class="pt_hole" data-portal-hole aria-hidden="true">
+      <canvas class="pt_metal" data-portal-metal></canvas>
+    </div>
 
     <div class="pt_copy" data-portal-copy>
       {
@@ -150,8 +153,8 @@ const blocks = [
     will-change: transform;
   }
 
-  /* the circle the lines part round: about the mark's size on screen, and
-     invisible (add a border to see it) */
+  /* the circle the lines part round (add a border to see it), and the
+     liquid-metal mark in it, a little smaller so the lines clear it */
   .pt_hole {
     position: absolute;
     top: 0;
@@ -160,7 +163,15 @@ const blocks = [
     aspect-ratio: 1;
     border-radius: 50%;
     pointer-events: none;
-    visibility: hidden;
+    transform: translate3d(0, 200vh, 0); /* below the screen until portal.ts places it */
+    will-change: transform;
+  }
+
+  .pt_metal {
+    position: absolute;
+    inset: 2%;
+    width: 96%;
+    height: 96%;
   }
 
   /* the copy rides over the scene; portal.ts moves it up the screen */

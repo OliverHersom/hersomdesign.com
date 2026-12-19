@@ -15,6 +15,8 @@
  *   CLOSE – 1         the portal closes round the cards, the page is dark again
  */
 import { gsap, ScrollTrigger, getLenis, prefersReducedMotion } from './motion';
+import { liquidLogo } from './liquid-metal';
+import logoSvg from '@/assets/icons/logo.svg?raw';
 
 /** where in the section's scroll the portal is fully open, and starts closing
  *  (the section got two screens longer for the mission statement: these
@@ -23,24 +25,21 @@ export const OPEN_END = 0.236;
 export const CLOSE_START = 0.906;
 
 /** The mission statement (section progress): it rises in from below the
- *  screen as the portal finishes opening (in), holds the middle while the
- *  mark rises through it (pass; portal-world.ts follows the same), then
- *  scrolls up and away before the hand comes (out). In and out move it at
- *  an even pace, about as fast as the page scrolls, so it reads as part of
- *  the page rather than a jump. Its lines part round a circle (Portal.astro,
- *  .pt_hole) on the mark's path: from below the screen up to the middle of
- *  it, where the mark waits for the hand. ease: how quickly the words
- *  follow (share per frame). */
+ *  screen as the portal finishes opening (in), at an even pace, about as
+ *  fast as the page scrolls. It holds the middle while a flat liquid-metal
+ *  mark (liquid-metal.ts) rises through it, in a circle the lines part
+ *  round (Portal.astro, .pt_hole): from below the screen, up the middle and
+ *  out of the top (pass). Then it fades away, drifting up a little (out),
+ *  and the 3D glass mark and the hand come (portal-world.ts). ease: how
+ *  quickly the words follow (share per frame); drift: how far it rises as
+ *  it fades (share of the screen's height). */
 export const MISSION = {
   in: [0.185, 0.275],
-  pass: [0.265, 0.52],
-  out: [0.5, 0.59],
+  pass: [0.27, 0.5],
+  out: [0.49, 0.545],
   ease: 0.2,
+  drift: 0.06,
 };
-
-/** the mark's rise through the statement: soft at both ends (portal-world.ts
- *  uses it too, so the circle and the mark stay together) */
-export const passEase = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp01(t));
 
 /** the other copy climbs the screen from here to the closing */
 const COPY_FROM = 0.6;
@@ -193,7 +192,22 @@ const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 
 function initMission(section: HTMLElement, stage: HTMLElement, state: PortalState) {
   const text = section.querySelector<HTMLElement>('[data-portal-mission]');
   const hole = section.querySelector<HTMLElement>('[data-portal-hole]');
+  const metalCanvas = section.querySelector<HTMLCanvasElement>('[data-portal-metal]');
   if (!text || !hole) return () => {};
+
+  // the liquid-metal mark in the circle (no WebGL2: plain silver)
+  let metal: ReturnType<typeof liquidLogo> | null = null;
+  if (metalCanvas) {
+    try {
+      metal = liquidLogo(metalCanvas, logoSvg);
+      const m = metal;
+      new ResizeObserver(() => m.resize()).observe(metalCanvas);
+    } catch (err) {
+      console.warn('[portal] no liquid metal', err);
+    }
+  }
+  const reduced = prefersReducedMotion();
+  const born = performance.now();
 
   // the lines and their words, laid out (px in the statement, before parting)
   type Word = { el: HTMLElement; l: number; r: number; x: number };
@@ -227,25 +241,33 @@ function initMission(section: HTMLElement, stage: HTMLElement, state: PortalStat
     const off = H / 2 + text.offsetHeight / 2 + 40; // fully off screen, either way
     const [i0, i1] = MISSION.in;
     const [o0, o1] = MISSION.out;
-    let y = off;
-    if (p >= i1 && p <= o0) y = 0;
-    else if (p > i0 && p < i1) y = off * (1 - (p - i0) / (i1 - i0));
-    else if (p >= o1) y = -off;
-    else if (p > o0) y = -off * ((p - o0) / (o1 - o0));
+    let y = 0;
+    let fade = 0;
+    if (p <= i0) y = off;
+    else if (p < i1) y = off * (1 - (p - i0) / (i1 - i0));
+    else if (p > o0) {
+      fade = clamp01((p - o0) / (o1 - o0));
+      y = -MISSION.drift * H * fade;
+    }
     text.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0)`;
+    text.style.opacity = fade ? String(1 - fade) : '';
+    text.style.visibility = fade >= 1 ? 'hidden' : '';
 
     c.r = hole.offsetWidth / 2;
-    const t = passEase((p - MISSION.pass[0]) / (MISSION.pass[1] - MISSION.pass[0]));
-    const from = H + c.r; // just under the screen
+    // from just under the screen to just over it, at an even pace
+    const t = clamp01((p - MISSION.pass[0]) / (MISSION.pass[1] - MISSION.pass[0]));
+    const from = H + c.r;
     c.x = W / 2;
-    c.y = from + (H / 2 - from) * t;
+    c.y = from + (-c.r - from) * t;
     hole.style.transform = `translate3d(${(c.x - c.r).toFixed(1)}px, ${(c.y - c.r).toFixed(1)}px, 0)`;
   };
 
-  // each frame, while the statement is about: the lines part round the hole
+  // each frame, while the statement is about: the metal flows, and the
+  // lines part round the hole
   let moved = false;
   gsap.ticker.add(() => {
     const p = state.p;
+    if (metal && p > MISSION.pass[0] && p < MISSION.pass[1]) metal.draw(reduced ? 0 : (performance.now() - born) / 1000);
     if ((p < MISSION.in[0] || p > MISSION.out[1]) && !moved) return;
     const box = text.getBoundingClientRect(); // as moved this frame
     const st = stage.getBoundingClientRect();
