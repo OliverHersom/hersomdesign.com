@@ -1,6 +1,6 @@
 ---
 /**
- * Footer — one full screen, laid out after trionn.com:
+ * Footer — laid out after trionn.com:
  *   the CTA headline and its two buttons (they move here from the CTA
  *   section once the footer scrolls into view)
  *   a hairline across the full width
@@ -122,12 +122,21 @@ const year = 2027; // as in Figma
     overflow-x: clip;
   }
 
+  /* The backdrop's gradient shows only through the wordmark: the footer is
+     the page colour down to the wordmark's box, and in that box the smear
+     canvas is the page colour with the letters cut out (footer.ts). Without
+     the smear (touch, no WebGL) the box stays dark with white letters. */
   .ft {
+    --mark-spill: clamp(24px, 4vw, 56px);
+    --mark-h: calc((100vw - 2 * var(--page-margin)) * 290 / 1360 * 0.78 + var(--mark-spill));
+
     position: relative;
+    /* fades in from clear at the top, so it meets the section above (whose
+       backdrop is a slightly different dark) without an edge */
+    background: linear-gradient(rgb(7 7 7 / 0), var(--color-ink) min(36vh, 45%)) top / 100% calc(100% - var(--mark-h))
+      no-repeat;
     display: flex;
     flex-direction: column;
-    min-height: 100vh;
-    min-height: 100svh;
     padding: calc(var(--nav-h) + clamp(24px, 2.2vw, 32px)) var(--page-margin) 0;
   }
 
@@ -279,12 +288,12 @@ const year = 2027; // as in Figma
      little above the wordmark, so pushed letters aren't cut off by it; the
      padding keeps the wordmark itself where it is. */
   .ft_mark {
-    --mark-spill: clamp(24px, 4vw, 56px);
-
     box-sizing: border-box;
     position: relative;
-    height: calc((100vw - 2 * var(--page-margin)) * 290 / 1360 * 0.78 + var(--mark-spill));
-    margin: auto calc(-1 * var(--page-margin)) 0;
+    height: var(--mark-h);
+    background: var(--color-ink);
+    /* a set gap under the links (the spill adds its own room above the letters) */
+    margin: clamp(24px, 3vw, 56px) calc(-1 * var(--page-margin)) 0;
     padding: var(--mark-spill) var(--page-margin) 0;
     overflow: hidden;
   }
@@ -300,6 +309,11 @@ const year = 2027; // as in Figma
 
   .ft_mark:global(.is-glass) .ft_wordmark {
     visibility: hidden;
+  }
+
+  /* the canvas draws the dark around the letters from here on */
+  .ft_mark:global(.is-glass) {
+    background: none;
   }
 
   .ft_wordmark {

@@ -29,7 +29,7 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { url } from '@/lib/url';
 import logoSvg from '@/assets/icons/logo.svg?raw';
 import { gsap, getLenis } from './motion';
-import { OPEN_END, CLOSE_START, clamp01 } from './portal';
+import { OPEN_END, CLOSE_START, MISSION, clamp01, passEase, type PortalState } from './portal';
 import { glassStudio } from './portal-atmos';
 import type { TuneControl } from './portal-tune';
 
@@ -113,8 +113,22 @@ const EDGE = {
   fade: 0.22,
 };
 
+/** The mark is polished metal: chrome, a touch cool, that mirrors the studio's
+ *  bright strips (portal-atmos.ts) along its chamfered edges. roughness: 0
+ *  a perfect mirror, higher softer; chroma (GLASS below): the faint rainbow
+ *  left on its edges; bulge: how far the flat faces reflect as if gently
+ *  domed (0 flat: facing the camera they would mirror one even grey). */
+const METAL = { color: '#e4e6ee', roughness: 0.16, clearcoat: 0.6, env: 1.35, bulge: 1.1 };
+
+/** While the statement is on screen the mark faces the camera, dead centre,
+ *  and leans a little towards the mouse: pitch and yaw are the most it
+ *  turns (radians) at the screen's edges. Once the hand rises it eases into
+ *  its old place and turn above the hand. */
+const MARK_FACE = { pitch: 0.22, yaw: 0.32 };
+
 /** the glass mark: clear, colourless glass with crisp chamfered edges that
- *  split the light apart, like a prism */
+ *  split the light apart, like a prism (the bevel and the edge settings
+ *  still shape the metal mark) */
 const GLASS = {
   depth: 2.8, // extrusion, in the logo SVG's units (the mark is ~39 wide)
   bevel: 1.1, // the chamfered edge, same units
@@ -126,9 +140,9 @@ const GLASS = {
   tint: '#f5f6f9', // the faintest cool glass colour, deepest where it is thick
   tintDistance: 6,
   iridescence: 0,
-  chroma: 0.86, // the chromatic split along the edges: red, green and blue bend apart
+  chroma: 0.25, // the chromatic split along the edges: red, green and blue bend apart
   spread: 0.24, // how far apart the three colours fall at the edge
-  shade: 0.32, // how much the edges darken (thick glass bends darker light in)
+  shade: 0, // how much the edges darken (thick glass bends darker light in)
 };
 
 /** Live adjustments to the mark, for the tuning panel (add ?tune to the
@@ -234,12 +248,24 @@ const POINTER = { yaw: 0.28, pitch: 0.18, ease: 0.05 };
  *  easing out and gathering speed; they are gone before the CTA's cards
  *  come in (from ~0.85) and the portal closes round them. The hand
  *  arrives under the mark by start - hold. */
-const EXIT = { start: 0.68, end: 0.83, rise: 6, hold: 0.03 };
+const EXIT = { start: 0.748, end: 0.866, rise: 6, hold: 0.025 };
+
+/** the hand starts its rise here, once the mission statement has gone */
+const HAND_FROM = MISSION.out[0] + 0.03;
+/** how much lower (world units) it starts than HAND.from, so it comes up
+ *  from out of frame with the camera already in close */
+const HAND_DROP = 2.2;
+
+/** While the mission statement holds the middle (portal.ts, MISSION), the
+ *  mark rises through it from below the screen (start → end of the
+ *  section's progress), up the middle, to where the hand will hold it;
+ *  the statement's lines part round a circle on the same path (portal.ts). */
+const MARK_PASS = { start: MISSION.pass[0], end: MISSION.pass[1] };
 
 /** The mark isn't there at first: once the portal has opened it gathers
  *  out of glinting particles (start → end of the section's progress),
  *  rising and turning a little into place. */
-const MARK_IN = { start: 0.3, end: 0.5, rise: 0.35, turn: 0.9, glint: 1.2 };
+const MARK_IN = { start: MISSION.in[1] - 0.01, end: MISSION.in[1] + 0.07, rise: 0.35, turn: 0.9, glint: 1.2 };
 
 const MARK = { pos: new THREE.Vector3(0.2, 0.5, 0), size: 1.05, turn: -0.6 };
 const MARK_PHONE = { pos: new THREE.Vector3(0.1, 0.35, 0), size: 0.85 };
@@ -590,6 +616,7 @@ function glassMark(
   mat.userData.chroma = chroma.value;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uCTime = shared.uCTime;
+    sh.uniforms.uBulge = { value: METAL.bulge };
     sh.uniforms.uC = uC;
     sh.uniforms.uFill = fill;
     sh.uniforms.uAppear = appear;
@@ -612,10 +639,10 @@ function glassMark(
       #include <opaque_fragment>`,
     );
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCPos;\nvarying vec3 vOPos;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCPos;\nvarying vec3 vOPos;\nvarying float vFront;\nvarying vec3 vDome;')
       .replace(
         '#include <project_vertex>',
-        '#include <project_vertex>\nvCPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvOPos = transformed;',
+        '#include <project_vertex>\nvCPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvOPos = transformed;\nvFront = abs(objectNormal.z);\nvDome = mat3(modelViewMatrix) * vec3(transformed.xy, 0.0);',
       );
     sh.fragmentShader = sh.fragmentShader
       .replace(
@@ -623,6 +650,9 @@ function glassMark(
         /* glsl */ `#include <common>
         varying vec3 vCPos;
         varying vec3 vOPos;
+        varying float vFront; // 1 on the flat faces, 0 on the sides
+        varying vec3 vDome; // the way out from the middle of the face, in view space
+        uniform float uBulge;
         uniform float uCTime;
         uniform vec4 uC; // scale, light, shade, sharpness
         uniform float uFill;
@@ -641,6 +671,13 @@ function glassMark(
           f = f * f * (3.0 - 2.0 * f);
           return mix(mix(pHash(i), pHash(i + vec2(1.0, 0.0)), f.x), mix(pHash(i + vec2(0.0, 1.0)), pHash(i + vec2(1.0, 1.0)), f.x), f.y);
         }`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `#include <normal_fragment_maps>
+        // the flat faces reflect as if gently domed, so the metal shows a
+        // sweep of light and dark across them rather than one even grey
+        normal = normalize(normal + vDome * uBulge * smoothstep(0.85, 1.0, vFront));`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -933,7 +970,7 @@ function rigHand(model: THREE.Object3D, material: THREE.Material): HandRig | nul
   };
 }
 
-export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, state: { p: number }, reduced: boolean) {
+export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, state: PortalState, reduced: boolean) {
   // the hand downloads while the rest is built
   const handModel = loadHand(HAND_URL).catch((err) => {
     console.warn('[portal] hand failed to load', err);
@@ -1009,21 +1046,12 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     geo.computeBoundingBox();
     const yRange = new THREE.Vector2(geo.boundingBox!.min.y, geo.boundingBox!.max.y);
     const mat = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
-      metalness: 0,
-      roughness: GLASS.roughness,
-      transmission: 1,
-      thickness: GLASS.thickness,
-      ior: GLASS.ior,
-      dispersion: GLASS.dispersion,
-      attenuationColor: new THREE.Color(GLASS.tint),
-      attenuationDistance: GLASS.tintDistance,
-      clearcoat: 1,
-      clearcoatRoughness: 0.03,
-      iridescence: GLASS.iridescence,
-      iridescenceIOR: 1.3,
-      iridescenceThicknessRange: [200, 600],
-      envMapIntensity: 1.5,
+      color: new THREE.Color(METAL.color),
+      metalness: 1,
+      roughness: METAL.roughness,
+      clearcoat: METAL.clearcoat,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: METAL.env,
     });
     glassMark(mat, caustic, CAUSTIC.mark, markFill, yRange, markIn);
     markMat = mat;
@@ -1277,10 +1305,12 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     // 0 on a phone held upright, 1 on a wide screen
     const wide = smooth(0.6, 1.25, camera.aspect);
 
-    // the mark floats, turning slowly
-    markPos.lerpVectors(MARK_PHONE.pos, MARK.pos, wide);
+    // the mark floats, turning slowly: dead centre while the statement is on
+    // screen, easing to its place above the hand as the hand comes up
+    const placed = smooth(HAND_FROM, EXIT.start - EXIT.hold - 0.04, p);
+    markPos.lerpVectors(MARK_PHONE.pos, MARK.pos, wide).multiplyScalar(placed);
     const size = MARK_PHONE.size + (MARK.size - MARK_PHONE.size) * wide;
-    const bob = Math.sin(t * 0.8) * 0.06;
+    const bob = Math.sin(t * 0.8) * 0.06 * placed;
     // it gathers into being once the portal is open
     const appear = reduced ? 1 : smooth(MARK_IN.start, MARK_IN.end, p);
     markIn.value = appear;
@@ -1288,14 +1318,23 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     mark.scale.setScalar(size * MARK_TUNE.size * (1 - come * come * 0.25));
     mark.scale.x *= MARK_TUNE.width;
     mark.position.set(markPos.x, markPos.y + bob - come * come * MARK_IN.rise, markPos.z);
+    // it rises from below the screen up through the statement, in the middle
+    const pass = reduced ? 1 : passEase((p - MARK_PASS.start) / (MARK_PASS.end - MARK_PASS.start));
+    if (pass < 1) {
+      const dist = camera.position.z - markPos.z;
+      const halfH = Math.tan((camera.fov * Math.PI) / 360) * dist;
+      const below = halfH + markPos.y + size * 0.8; // from its rest to fully under the screen
+      mark.position.y -= (1 - pass) * below;
+    }
 
     // the hand: one straight, unbroken rise from below the screen to just
     // under the mark; u runs over the white part and m eases it, arriving
     // gently but never pausing on the way
-    const u = smooth(OPEN_END * 0.35, EXIT.start - EXIT.hold, p);
+    const u = smooth(HAND_FROM, EXIT.start - EXIT.hold, p);
     const m = 1 - Math.pow(1 - u, 1.5);
     aRest.copy(HAND.rest.below).multiplyScalar(size).add(markPos);
     aStart.lerpVectors(HAND_PHONE.from, HAND.from, wide).add(aRest);
+    aStart.y -= HAND_DROP;
     anchor.lerpVectors(aStart, aRest, m);
     anchor.y += (Math.sin(t * 0.9) * 0.03 + bob * 0.6) * m; // the palm carries the mark's float
     // it turns slowly from the moment it shows, onto its back (palm up),
@@ -1317,10 +1356,16 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
 
     const held = smooth(0.6, 1, m); // the hand has arrived under the mark
     const deg = Math.PI / 180;
+    // facing the camera and leaning to the mouse, then into its old turn
+    const face = 1 - placed;
+    const lerp = (a: number, b: number) => a + (b - a) * face;
     mark.rotation.set(
-      Math.sin(t * 0.6) * 0.08 + MARK_TUNE.tilt * deg,
-      MARK.turn + Math.sin(t * 0.4) * 0.25 + held * 0.4 - come * come * MARK_IN.turn + MARK_TUNE.turn * deg,
-      Math.sin(t * 0.5) * 0.04 + MARK_TUNE.roll * deg,
+      lerp(Math.sin(t * 0.6) * 0.08 + MARK_TUNE.tilt * deg, aim.sy * MARK_FACE.pitch),
+      lerp(
+        MARK.turn + Math.sin(t * 0.4) * 0.25 + held * 0.4 + MARK_TUNE.turn * deg,
+        aim.sx * MARK_FACE.yaw,
+      ) - come * come * MARK_IN.turn,
+      lerp(Math.sin(t * 0.5) * 0.04 + MARK_TUNE.roll * deg, 0),
     );
     caustic.uCTime.value = t * CAUSTIC.speed;
     // as the hand arrives under it, the mark fills with colour from the bottom
@@ -1340,7 +1385,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     hand.position.y += Math.pow(outHand, 1.6) * EXIT.rise;
     const gone = out >= 1 && outHand >= 1;
     mark.visible = !gone;
-    hand.visible = !gone;
+    hand.visible = !gone && u > 0;
 
 
     // the light trail follows the mouse

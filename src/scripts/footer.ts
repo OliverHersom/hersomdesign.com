@@ -2,6 +2,8 @@ import { gsap, ScrollTrigger, prefersReducedMotion } from './motion';
 import { createGlass, type SMEAR } from './glass';
 
 const MAX_DPR = 2;
+/** the page colour (--color-ink, #070707), 0-1 rgb */
+const INK: [number, number, number] = [7 / 255, 7 / 255, 7 / 255];
 const VIEW_W = 1360; // the wordmark's viewBox width
 
 /** the project images' smear without their glass: no rim, no bend, no lip light */
@@ -282,6 +284,9 @@ function initSmear(host: HTMLElement, mark: SVGSVGElement, letters: SVGPathEleme
     version: () => version,
     box: () => mark as unknown as HTMLElement,
     transparent: true,
+    // the page's colour with the letters cut out of it: the backdrop's
+    // gradient shows only through the wordmark (Footer.astro)
+    cutout: INK,
     smear: host,
     tune: NO_RIM,
     smearTune: WORDMARK_SMEAR,

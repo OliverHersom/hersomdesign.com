@@ -65,16 +65,30 @@ const layers = { hero: 1, footer: 0 };
 let applyLayers: () => void = () => {};
 
 /**
- * Footer glow: the shapes are authored in the top part of the frame; for the
- * footer each one is mirrored to the bottom (top -> 1 - top - height) and
- * rises into place as it fades in. They are only moved while the footer is
- * the one asking for them, so the hero keeps its layout.
+ * Footer glow: the hero's shapes, the right way up, squashed into the band
+ * where the footer wordmark's letters rest at the bottom of the page (the
+ * footer shows the gradient only through the letters: Footer.astro), so the
+ * whole of it reads in them, its lighter top included. They rise into place
+ * as they fade in, and are only moved while the footer is the one asking for
+ * them, so the hero keeps its layout.
  */
 const FOOTER_RISE = 0.25; // of the frame: how far below its spot a shape starts
-const FOOTER_REACH = 0.18; // how high the glow reaches, of the mirrored layout (1 = full mirror)
-// Packed into the bottom band the additive shapes stack up and glow brighter
-// than in the hero, so the footer asks for less of them.
+// how much of the letters' height the gradient fills, from their top edge
+// (above 1 it runs past them and only its middle shows)
+const FOOTER_FILL = 1.1;
+// Packed into a band the additive shapes stack up and glow brighter than in
+// the hero, so the footer asks for less of them.
 const FOOTER_STRENGTH = 0.5;
+
+/** the letters' band on screen once the page rests at its very end, frame units (y down) */
+function letterBand() {
+  const svg = document.querySelector<SVGSVGElement>('[data-footer-mark] svg');
+  if (!svg) return { top: 0.75, height: 0.25 };
+  const r = svg.getBoundingClientRect();
+  const end = document.documentElement.scrollHeight - innerHeight; // the page's last scroll
+  const top = (r.top - (end - scrollY)) / innerHeight;
+  return { top, height: (r.height / innerHeight) * FOOTER_FILL };
+}
 
 function footerShapes(scene: UnicornScene) {
   const shapes = scene.layers
@@ -85,22 +99,32 @@ function footerShapes(scene: UnicornScene) {
         const x = u?.[k];
         return typeof x === 'number' ? x : (x?.value ?? NaN);
       };
-      const top = read('top');
-      let h = read('height');
-      if (!(h > 0 && h <= 1.5)) h = 0.3; // a shape sized in px, not frame units
-      // mirrored, then pulled down so it reaches FOOTER_REACH as high
-      return { id: l.id, top, bottom: 1 - (top + h) * FOOTER_REACH };
+      const h = read('height');
+      // a shape sized in px, not frame units, keeps its height
+      return { id: l.id, top: read('top'), height: h > 0 && h <= 1.5 ? h : NaN };
     })
     .filter((s) => Number.isFinite(s.top));
+  // the layout's own extent, so all of it maps onto the band
+  const from = Math.min(...shapes.map((s) => s.top));
+  const to = Math.max(...shapes.map((s) => s.top + (Number.isFinite(s.height) ? s.height : 0.3)));
+  const span = Math.max(0.05, to - from);
 
   let placed: 'top' | 'bottom' = 'top';
   return (p: number, footerLeads: boolean) => {
     if (footerLeads) {
       placed = 'bottom';
-      shapes.forEach((s) => scene.setProp(s.id, 'top', s.bottom + (1 - p) * FOOTER_RISE));
+      const band = letterBand();
+      const k = band.height / span;
+      shapes.forEach((s) => {
+        scene.setProp(s.id, 'top', band.top + (s.top - from) * k + (1 - p) * FOOTER_RISE);
+        if (Number.isFinite(s.height)) scene.setProp(s.id, 'height', s.height * k);
+      });
     } else if (placed === 'bottom') {
       placed = 'top';
-      shapes.forEach((s) => scene.setProp(s.id, 'top', s.top));
+      shapes.forEach((s) => {
+        scene.setProp(s.id, 'top', s.top);
+        if (Number.isFinite(s.height)) scene.setProp(s.id, 'height', s.height);
+      });
     }
   };
 }

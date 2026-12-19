@@ -9,17 +9,30 @@
  * hersom mark while the studio copy scrolls over it. At the end the portal
  * closes and the page carries on, dark, into "Have a project in mind?".
  *
+ * First, once the portal is open, the mission statement rises into the
+ * middle of the screen and holds there while the glass mark rises through
+ * it from below: its lines part round a circle that takes the mark's path.
+ * Then the statement scrolls up and away, and the hand rises to the mark.
+ *
  * One WebGL canvas draws it all (scripts/portal.ts). Without WebGL the stage
  * is plain white with the copy on it.
  *
  * The copy is a placeholder until the real text is written.
  */
+/** the mission statement, in its lines: they never re-wrap, the type
+ *  scales with the screen instead */
+const mission = [
+  'We create with passion and precision,',
+  'tackling complex challenges to',
+  'deliver unique websites and',
+  'digital experiences. No matter',
+  'where you are, we’re always within',
+  'reach. We’ve got your back—always.',
+];
+
 const blocks = [
   {
     label: 'About us',
-    text: 'hersom is an independent design studio. We shape websites and brands for people who care how things feel, not just how they look.',
-  },
-  {
     text: 'Strategy, design and engineering sit at one table. Every idea is drawn, built and tested by the same small team — so nothing gets lost between the steps.',
   },
   {
@@ -34,6 +47,26 @@ const blocks = [
 <section class="pt" id="about" aria-label="About hersom" data-portal>
   <div class="pt_stage" data-portal-stage>
     <canvas class="pt_canvas" data-portal-canvas aria-hidden="true"></canvas>
+
+    <!-- the mission statement: centred, its lines part round the circle (portal.ts) -->
+    <div class="pt_mission">
+      <p class="pt_statement" data-portal-mission>
+        {
+          mission.map((line) => (
+            <span class="pt_line">
+              {line.split(' ').map((w, i) => (
+                <>
+                  {i > 0 && ' '}
+                  <span class="pt_word">{w}</span>
+                </>
+              ))}
+            </span>
+          ))
+        }
+      </p>
+    </div>
+    <!-- the 1:1 box the lines part round; it takes the mark's path up the screen -->
+    <div class="pt_hole" data-portal-hole aria-hidden="true"></div>
 
     <div class="pt_copy" data-portal-copy>
       {
@@ -58,7 +91,7 @@ const blocks = [
     /* how long the section holds: the stage sticks for this minus one screen,
        plus the screens the closing gets on top (CLOSE_EXTRA in portal.ts) */
     --pt-close: 110vh;
-    --pt-length: calc(780vh + var(--pt-close));
+    --pt-length: calc(980vh + var(--pt-close));
     --pt-ink: #16161a; /* the copy, on white */
 
     position: relative;
@@ -79,6 +112,55 @@ const blocks = [
     width: 100%;
     height: 100%;
     display: block;
+  }
+
+  /* the mission statement, in the middle of the stage; portal.ts moves it
+     up through the screen and parts its lines round the circle (.pt_hole).
+     Its type is sized by the screen's width alone, so its five lines keep
+     their breaks and only scale. */
+  .pt_mission {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+
+  .pt_statement {
+    position: relative; /* its lines measure their place from here */
+    margin: 0;
+    font-size: 4.6vw;
+    font-weight: 400;
+    line-height: 1.06;
+    letter-spacing: -0.02em;
+    text-align: center;
+    white-space: nowrap;
+    color: var(--pt-ink);
+    transform: translate3d(0, 100vh, 0); /* below the screen until portal.ts places it */
+    will-change: transform;
+  }
+
+  .pt_line {
+    position: relative; /* its words measure their place from here */
+    display: block;
+  }
+
+  .pt_word {
+    display: inline-block;
+    will-change: transform;
+  }
+
+  /* the circle the lines part round: about the mark's size on screen, and
+     invisible (add a border to see it) */
+  .pt_hole {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: max(19vw, 17svh);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    pointer-events: none;
+    visibility: hidden;
   }
 
   /* the copy rides over the scene; portal.ts moves it up the screen */
@@ -120,7 +202,7 @@ const blocks = [
 
   @media (max-width: 860px) {
     .pt {
-      --pt-length: calc(680vh + var(--pt-close));
+      --pt-length: calc(880vh + var(--pt-close));
     }
 
     .pt_copy {
@@ -133,5 +215,6 @@ const blocks = [
     .pt_text {
       font-size: clamp(1.5rem, 6.4vw, 2rem);
     }
+
   }
 </style>

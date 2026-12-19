@@ -149,6 +149,7 @@ uniform float uDepth;   // inward shift at the edge, css px
 uniform float uDisperse;
 uniform float uSpec;
 uniform float uClear;   // 1: nothing outside the media (transparent renders)
+uniform vec4 uCutout;   // rgb: a solid sheet, a: 1 to draw the media as holes in it
 uniform vec4 uMatte;    // rgb: solid backdrop baked into the media, a: 1 to key it out
 uniform float uSoft;    // bevel profile, see GLASS.soft
 uniform float uRimBlur; // css px of blur at the very edge, see GLASS.rimBlur
@@ -444,6 +445,9 @@ void main() {
 
   // anti-aliased pane edge
   o = col * clamp(0.5 - d, 0.0, 1.0);
+  // cut-out: a solid sheet with the media's shape as holes in it, so what is
+  // behind the canvas shows only through the media
+  if (uCutout.a > 0.5) o = vec4(uCutout.rgb, 1.0) * (1.0 - o.a);
 }`;
 
 type Media = HTMLImageElement | HTMLVideoElement | HTMLCanvasElement;
@@ -469,6 +473,9 @@ export type GlassOptions = {
   version?: () => number;
   /** media with alpha that doesn't fill the host: transparent around it */
   transparent?: boolean;
+  /** draw a solid sheet of this colour (0-1 rgb) with the media as holes in
+   *  it, instead of the media: the page behind shows through its shape */
+  cutout?: [number, number, number];
   /** the current media was flattened onto this solid colour (0-1 rgb):
    *  key it out so the render floats like one with alpha; null: none */
   matte?: () => [number, number, number] | null;
@@ -893,6 +900,8 @@ export function createGlass(opts: GlassOptions) {
     } else gl.uniform4f(drawProg.loc('uSheen'), 0, 1, 0, 0);
     gl.uniform1f(drawProg.loc('uKeystone'), fl && fl.amp > 0.01 ? (fl.warp ?? 0) : 0);
     gl.uniform1f(drawProg.loc('uClear'), opts.transparent ? 1 : 0);
+    const cut = opts.cutout;
+    gl.uniform4f(drawProg.loc('uCutout'), cut?.[0] ?? 0, cut?.[1] ?? 0, cut?.[2] ?? 0, cut ? 1 : 0);
     const matte = opts.matte?.() ?? null;
     gl.uniform4f(drawProg.loc('uMatte'), matte?.[0] ?? 0, matte?.[1] ?? 0, matte?.[2] ?? 0, matte ? 1 : 0);
     // each pane draws only inside its own box (+ a px for the anti-aliased edge)
