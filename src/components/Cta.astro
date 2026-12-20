@@ -88,10 +88,12 @@ const shots = [
   <!-- The heading shown early, while the portal is still open: pinned to the
        middle of the screen over the cards, dark on the white world, turning
        white as the portal closes (cta.ts). Once the real heading below has
-       scrolled into this exact place, it takes over. -->
-  <div class="cta_early" data-cta-early inert aria-hidden="true">
+       scrolled into this exact place, it takes over. Its buttons are real
+       links, clickable once they have faded in (cta.ts); the heading copy
+       stays hidden from screen readers. -->
+  <div class="cta_early" data-cta-early>
     <div class="cta_content">
-      <p class="cta_title">
+      <p class="cta_title" aria-hidden="true">
         {CTA_LINES.map((l, i) => <span class:list={['cta_line', i > 0 && 'cta_line--dim']} data-cta-early-item>{l}</span>)}
       </p>
       <div class="cta_actions" data-cta-early-item>
@@ -141,7 +143,7 @@ const shots = [
   .cta {
     /* two screens, and the portal's longer closing (CLOSE_EXTRA in portal.ts) */
     --cta-lead: calc(200vh + 110vh);
-    --cta-rest: 70vh; /* the cards and heading come in here, after the portal (cta.ts, ARRIVE) */
+    --cta-rest: 200vh; /* the cards and heading come in here, after the portal (cta.ts, ARRIVE), then it holds */
 
     position: relative;
     margin-top: calc(-1 * var(--cta-lead));
@@ -165,6 +167,11 @@ const shots = [
     margin-bottom: -100svh;
     padding: 128px var(--page-margin);
     visibility: hidden;
+    pointer-events: none; /* a full screen: only its buttons take the pointer */
+  }
+
+  .cta_early .cta_actions {
+    pointer-events: auto;
   }
 
   /* until the real heading arrives, only the early one shows (the footer's

@@ -14,6 +14,8 @@ gsap.registerPlugin(ScrollTrigger, CustomEase, SplitText);
 // House curves (shared with the CSS tokens --ease-out / --ease-in-out)
 CustomEase.create('hd.out', 'M0,0 C0.3,0.9 0.1,1 1,1');
 CustomEase.create('hd.inOut', 'M0,0 C0.7,0 0.16,1 1,1');
+// a gentler in-out: an easy start and finish, no rush through the middle
+CustomEase.create('hd.soft', 'M0,0 C0.42,0 0.32,1 1,1');
 
 export const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;

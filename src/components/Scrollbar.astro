@@ -1,12 +1,15 @@
 <!--
-  The page's own scrollbar (scripts/scrollbar.ts): a slim thumb over the
-  right edge that takes no width, so the page never shifts when scrolling is
-  locked (the menu). It shows while scrolling or when the pointer is near,
-  and can be dragged or clicked like the native one. Mouse and trackpad
-  only; touch screens keep their own overlay bar.
+  The page's own scrollbar (scripts/scrollbar.ts): a short progress bar in
+  the middle of the right edge, a faint rounded track with a fill that
+  grows as you go through the page. It takes no width, so the page never shifts when scrolling is
+  locked (the menu), and shows once the hero has scrolled away. Drag along
+  it or click it like the native one. Mouse and trackpad only; touch
+  screens keep their own overlay bar.
 -->
 <div class="sbar" data-scrollbar aria-hidden="true">
-  <div class="sbar_thumb" data-scrollbar-thumb></div>
+  <div class="sbar_track" data-scrollbar-track>
+    <div class="sbar_fill" data-scrollbar-fill></div>
+  </div>
 </div>
 
 <script>
@@ -25,45 +28,63 @@
   }
 
   .sbar {
-    --sbar-pad: 6px;
+    --sbar-length: 28vh; /* the track's length, centred on the right edge */
+    --sbar-width: 4px;
     position: fixed;
-    top: 0;
+    top: 50%;
     right: 0;
-    bottom: 0;
     z-index: 90;
-    width: 16px;
+    width: 22px;
+    height: var(--sbar-length);
+    translate: 0 -50%;
+    cursor: pointer;
+    /* light over the dark page, dark over light scenes (the portal) */
+    mix-blend-mode: difference;
     opacity: 0;
     visibility: hidden;
     transition:
-      opacity 0.4s var(--ease-out),
-      visibility 0s linear 0.4s;
+      opacity 0.6s var(--ease-out),
+      visibility 0s linear 0.6s;
   }
 
-  :global(html.has-sbar) .sbar {
-    visibility: visible;
-  }
-
-  .sbar:global(.is-active),
-  .sbar:hover {
+  :global(html.has-sbar) .sbar:global(.is-on) {
     opacity: 1;
-    transition: opacity 0.2s var(--ease-out);
+    visibility: visible;
+    transition: opacity 0.6s var(--ease-out);
   }
 
-  .sbar_thumb {
+  .sbar_track {
     position: absolute;
     top: 0;
-    right: 5px;
-    width: 4px;
-    border-radius: 4px;
-    background: rgb(255 255 255 / 0.34);
+    bottom: 0;
+    right: 9px;
+    width: var(--sbar-width);
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.12);
+    overflow: hidden;
     transition:
       width 0.25s var(--ease-out),
-      background-color 0.25s var(--ease-out);
+      right 0.25s var(--ease-out);
   }
 
-  .sbar:hover .sbar_thumb,
-  .sbar:global(.is-dragging) .sbar_thumb {
-    width: 6px;
-    background: rgb(255 255 255 / 0.55);
+  .sbar_fill {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: rgb(255 255 255 / 0.6);
+    transform: scaleY(0);
+    transform-origin: top;
+    transition: background-color 0.25s var(--ease-out);
+  }
+
+  .sbar:hover .sbar_track,
+  .sbar:global(.is-dragging) .sbar_track {
+    width: calc(var(--sbar-width) + 2px);
+    right: 8px;
+  }
+
+  .sbar:hover .sbar_fill,
+  .sbar:global(.is-dragging) .sbar_fill {
+    background: rgb(255 255 255 / 0.85);
   }
 </style>

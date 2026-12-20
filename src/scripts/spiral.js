@@ -33,6 +33,8 @@ const DEFAULTS = {
   spawnEvery: 0.39,     // seconds between cards
   spin: 0.19,           // helix: radians the wall turns per camera distance travelled
   drift: 0.055,         // radians per second the whole tunnel turns
+  scrollSpin: 0,        // radians per second it turns on top, from the page's scroll
+                        // (set with spin(); positive: the way it drifts)
   pitch: 0.65,          // radians cards lean along the helix (varied per card)
   flutter: 1,           // 0 = rigid cards, 1 = paper wave
   blur: 2.5,            // 0 = no blur / colour split
@@ -50,6 +52,8 @@ const DEFAULTS = {
                         // arriving from in front of the lens
   enterTwist: 2.6,      // radians the tunnel turns as they come: always the way it drifts
                         // (counterclockwise), whether they come in or go back down
+  enterEase: 0.9,       // seconds that turn takes to play out: the tunnel speeds up and
+                        // slows down smoothly as scrolling moves the cards, never at once
   maxDpr: 2,
 };
 
@@ -301,6 +305,7 @@ export function createSpiral(container, opts = {}) {
   const cards = [];
   let serial = 0;
   let clock = 0;
+  let spun = 0; // turned so far by the page's scroll (scrollSpin)
 
   function spawn(age) {
     const n = serial++;
@@ -336,11 +341,12 @@ export function createSpiral(container, opts = {}) {
       size: 0.8 + 0.4 * hash(n + 0.33),
       phase: hash(n + 0.25) * Math.PI * 2,
       twist: 0,                                    // turned so far by the way in and out
+      pending: 0,                                  // ...and still to turn (enterEase)
       away: null,                                  // how far down it was last frame
     });
   }
 
-  function poseCard(c) {
+  function poseCard(c, dt = 0) {
     const { mesh, pic } = c;
     let z0 = zNear - c.dist * D;                     // card centre depth
     if (z0 < zFar) return true;                      // gone down the tube
@@ -350,8 +356,12 @@ export function createSpiral(container, opts = {}) {
     const fresh = 1 - smooth(0, o.enterFade, c.age);
     const fadeIn = 1 - Math.min(1, away * 2.5) * fresh;  // new ones fade in while it is away
     // every bit it moves in or out turns it on, the same way as the drift
-    if (c.away !== null) c.twist += Math.abs(awayC - c.away) * o.enterTwist;
+    // (eased in over enterEase, so the tunnel never jumps between paces)
+    if (c.away !== null) c.pending += Math.abs(awayC - c.away) * o.enterTwist;
     c.away = awayC;
+    const turn = c.pending * (1 - Math.exp(-dt / Math.max(0.01, o.enterEase)));
+    c.twist += turn;
+    c.pending -= turn;
     z0 -= awayC * awayC * o.enterDepth * D * (0.6 + 0.4 * smooth(zFar, zNear, z0));
     const w = cw * c.size;
     const h = w / Math.min(Math.max(pic.aspect, 0.7), 1.8);
@@ -360,7 +370,7 @@ export function createSpiral(container, opts = {}) {
     mesh.renderOrder = Math.round(z0);               // far ones first
 
     const rad = R * c.radius;
-    const theta = c.angle + o.spin * (zNear - z0) / D + o.drift * clock + c.twist;
+    const theta = c.angle + o.spin * (zNear - z0) / D + o.drift * clock + spun + c.twist;
     const lean = o.pitch * c.lean;
     const cb = Math.cos(lean), sb = Math.sin(lean);
     const pos = mesh.geometry.attributes.position;
@@ -401,6 +411,7 @@ export function createSpiral(container, opts = {}) {
 
   function step(dt) {
     clock += dt;
+    spun += o.scrollSpin * dt;
     shared.uTime.value = clock;
     sinceSpawn += dt;
     while (sinceSpawn >= o.spawnEvery) {
@@ -411,7 +422,7 @@ export function createSpiral(container, opts = {}) {
       const c = cards[i];
       c.age += dt;
       c.dist += o.speed * dt;
-      if (poseCard(c)) {
+      if (poseCard(c, dt)) {
         scene.remove(c.mesh);
         c.mesh.geometry.dispose();
         c.mesh.material.dispose();
@@ -453,6 +464,8 @@ export function createSpiral(container, opts = {}) {
   return {
     pause() { wanted = false; sync(); },
     play() { wanted = true; sync(); },
+    /** how fast the scroll turns it, radians per second (cheap: every frame) */
+    spin(v) { o.scrollSpin = v; },
     /** current settings (read only: change them with set) */
     options: o,
     /** change one of LIVE_OPTIONS while running */

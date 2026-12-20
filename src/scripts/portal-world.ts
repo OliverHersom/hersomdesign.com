@@ -34,7 +34,9 @@ const QUALITY = {
 /** The mission statement in the world (portal-statement.ts, which also
  *  holds its look). As the portal opens the camera glides `lead` world
  *  units into the channel, slowing as the statement appears; it hangs
- *  `ahead` world units in front of that point, `lift` above its eye line. The camera drifts to
+ *  `ahead` world units in front of that point, always on the camera's resting
+ *  line of sight, so it sits in the middle of the screen however close the
+ *  camera is (the camera looks slightly up the channel). The camera drifts to
  *  `near` from it while the ring fills (MISSION.fill), then flies through
  *  the ring to `past` behind it (MISSION.out) and on down the channel,
  *  reaching the stairs as the portal starts closing.
@@ -42,8 +44,7 @@ const QUALITY = {
  *  passes through. */
 const STATEMENT = {
   lead: 24,
-  ahead: 8,
-  lift: 0.3,
+  ahead: 6.2,
   near: 4.5,
   past: 0.8,
   textGone: [2.5, 1],
@@ -271,7 +272,10 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   const lines = Array.from(stage.querySelectorAll<HTMLElement>('.pt_line'), (el) => el.textContent?.trim() ?? '');
   const statement = await createStatement(renderer, lines, getComputedStyle(stage).fontFamily);
   const statementZ = path.startZ - STATEMENT.lead - STATEMENT.ahead;
-  statement.group.position.set(0, path.height + STATEMENT.lift, statementZ);
+  statement.group.position.set(0, path.height, statementZ);
+  // the camera's resting sightline rises this much over path.lookAhead
+  // (water/scene.js: its look target sits 0.9 above the eye)
+  const LOOK_RISE = 0.9;
   water.scene.add(statement.group);
 
   // ---- the portal pass ----
@@ -401,13 +405,15 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     // the fog bank: thick until the statement has gone, then parting
     const clear = clamp01((p - FOG.clear[0]) / (FOG.clear[1] - FOG.clear[0]));
     const steer = STATEMENT.steer + (1 - STATEMENT.steer) * clear;
-    const aim = pointer && { x: pointer.x * steer, y: pointer.y * steer };
-    water.update(travelAt(p) / path.length, aim, t, reduced ? 1 : dt);
+    // the wake follows the real cursor; only the camera's sway is damped
+    water.update(travelAt(p) / path.length, pointer, t, reduced ? 1 : dt, steer);
     uniforms.uFog.value = clear;
     uniforms.uFogFly.value = reduced ? 0 : clear * FOG.fly + t * 0.01;
     // the statement: there as the portal opens, gone as the camera passes
     // through the ring
     const D = water.camera.position.z - statementZ;
+    // on the sightline: centred on screen at any distance
+    statement.group.position.y = path.height + (LOOK_RISE * Math.max(0, D)) / path.lookAhead;
     const shown = smooth(MISSION.in[0], MISSION.in[1], p) * (D > 0 ? 1 : 0);
     statement.update(
       clamp01((p - MISSION.fill[0]) / (MISSION.fill[1] - MISSION.fill[0])),

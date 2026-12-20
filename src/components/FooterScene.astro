@@ -1,0 +1,33 @@
+---
+/**
+ * The footer's own Unicorn scene: fixed and full-screen behind the page like
+ * the backdrop, shown only through the footer's wordmark (the footer is
+ * dark around the letters, Footer.astro). It fades in as the wordmark comes
+ * up and is paused while hidden; behaviour in scripts/footer-scene.ts.
+ */
+import UnicornScene from './UnicornScene.astro';
+
+/** Unicorn Studio: the footer scene */
+const FOOTER_PROJECT = 'C6mEmvjrgUACyh4vm16q';
+---
+
+<div class="fs" aria-hidden="true" data-footer-scene>
+  <UnicornScene projectId={FOOTER_PROJECT} />
+</div>
+
+<script>
+  import '@/scripts/footer-scene';
+</script>
+
+<style>
+  .fs {
+    position: fixed;
+    inset: 0;
+    z-index: -1; /* after the backdrop (and the Explore scene) in the DOM, so drawn over them */
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+  }
+</style>

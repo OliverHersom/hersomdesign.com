@@ -6,10 +6,23 @@
  * and the scene only animates while the section is on screen. The heading
  * and buttons rise in as the section arrives.
  */
-import { gsap, ScrollTrigger, prefersReducedMotion } from './motion';
+import { gsap, ScrollTrigger, getLenis, prefersReducedMotion } from './motion';
 import { CLOSE_START, PORTAL_START, portalProgress } from './portal';
 
-type Burst = { play(): void; pause(): void; destroy(): void; set?(key: string, value: number): void };
+type Burst = {
+  play(): void;
+  pause(): void;
+  destroy(): void;
+  set?(key: string, value: number): void;
+  spin?(radiansPerSecond: number): void;
+};
+
+/** Scrolling turns the spiral: down spins it faster its own way, up slows
+ *  it or, scrolling fast, turns it back. gain: radians per second for each
+ *  pixel per frame the page moves; max: the most it adds either way; ease:
+ *  how quickly it follows the scroll and settles back when it stops (share
+ *  per frame). */
+const SCROLL_SPIN = { gain: 0.03, max: 1.8, ease: 0.06 };
 
 /** The scene has no background of its own: the page (and the fixed scene
  *  behind it) shows through. Figma's 40% black shade is applied to the cards
@@ -67,9 +80,23 @@ export function initCta(root: HTMLElement) {
     { rootMargin: '100% 0px' },
   ).observe(root);
 
+  // the page's scroll turns it, easing in and out
+  let spinV = 0;
+  const followScroll = () => {
+    const v = getLenis()?.velocity ?? 0;
+    const to = Math.max(-SCROLL_SPIN.max, Math.min(SCROLL_SPIN.max, v * SCROLL_SPIN.gain));
+    spinV += (to - spinV) * SCROLL_SPIN.ease;
+    if (Math.abs(spinV) < 1e-4 && to === 0) spinV = 0;
+    burst?.spin?.(spinV);
+  };
+
   // animate only while visible
   new IntersectionObserver(([e]) => {
     onScreen = e.isIntersecting;
+    if (!prefersReducedMotion()) {
+      if (onScreen) gsap.ticker.add(followScroll);
+      else gsap.ticker.remove(followScroll);
+    }
     if (!burst) return;
     if (onScreen) burst.play();
     else burst.pause();
@@ -132,6 +159,8 @@ function initArrival(root: HTMLElement) {
       const a = ARRIVE.heading[0] + i * ARRIVE.stagger;
       const k = reduced ? (s > a ? 1 : 0) : smooth(a, a + ARRIVE.heading[1] - ARRIVE.heading[0], s);
       el.style.opacity = String(k * base[i]);
+      // the buttons only work once they are mostly there
+      el.inert = k < 0.6;
       el.style.transform = k < 1 ? `translate3d(0, ${((1 - k) * ARRIVE.rise).toFixed(1)}px, 0)` : '';
     });
   };

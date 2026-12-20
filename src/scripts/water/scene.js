@@ -118,6 +118,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
   };
   const raycaster = new THREE.Raycaster();
   const look = new THREE.Vector3();
+  const sway = new THREE.Vector2(); // the pointer, damped for the camera
   let lastPointer = null;
 
   // the cursor steers two lagging brushes: over water it drags a wake,
@@ -147,7 +148,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
       post.setSize(w, h, dpr);
       water.resize(dpr);
     },
-    update(progress, pointer, time, dt) {
+    update(progress, pointer, time, dt, steer = 1) {
       // glide down the channel: the page's scroll already moves smoothly,
       // so the travel only eases a little after it
       const target = clamp(progress, 0, 1) * path.length;
@@ -163,7 +164,8 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
         trail.release();
         grassPush.release();
       }
-      state.pointerSmooth.lerp(state.pointer, 1 - Math.exp(-2.5 * dt));
+      sway.copy(state.pointer).multiplyScalar(steer);
+      state.pointerSmooth.lerp(sway, 1 - Math.exp(-2.5 * dt));
 
       // the camera glides down the middle of the channel, gently bobbing,
       // and lifts a little at the end so you look down onto the stairs
@@ -174,6 +176,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
         path.height + lift + Math.sin(time * 0.6) * 0.04 + state.pointerSmooth.y * 0.2,
         z,
       );
+      // (portal-world.ts keeps the mission statement on this sightline: LOOK_RISE)
       look.set(state.pointerSmooth.x * 5, path.height + 0.9 + lift * 0.6 + state.pointerSmooth.y * 2, z - path.lookAhead);
       camera.lookAt(look);
 

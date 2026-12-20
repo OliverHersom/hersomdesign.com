@@ -61,13 +61,14 @@ function docRect(el: HTMLElement) {
 /** the move from the CTA's centre to the footer's top left */
 const TRAVEL = {
   down: '95%', // scrolling down: goes once the footer's top edge is this far up the screen
-  up: '55%', // scrolling up: comes back once the block's bottom edge sinks this far down the screen
-  // scrolling up fast, the way back is sped up (up to this many times) so it
-  // lands before the CTA's pinned heading takes over again
-  maxSpeedUp: 4,
+  up: '65%', // scrolling up: comes back once the block's bottom edge sinks this far down the screen
+  back: 0.75, // the way back's pace (1: as fast as the way down)
+  // scrolling up fast, the way back is sped up (up to this many times its
+  // pace) so it lands before the CTA's pinned heading takes over again
+  maxSpeedUp: 3,
   duration: 1.3,
   stagger: 0.08, // line one, line two, then the buttons
-  ease: 'hd.inOut',
+  ease: 'hd.soft', // gentle both ways: a strong in-out snapped into place on the way back
 };
 
 /**
@@ -139,13 +140,13 @@ function initHeadlineTravel() {
       const speed = Math.abs(speedTrigger?.getVelocity() ?? 0); // px per second
       const needs = tween.totalTime(); // seconds of the way back left
       const has = speed > 0 ? room / speed : Infinity;
-      const k = Math.min(TRAVEL.maxSpeedUp, Math.max(Math.abs(tween.timeScale()), (needs / has) * 1.2));
+      const k = Math.min(TRAVEL.back * TRAVEL.maxSpeedUp, Math.max(Math.abs(tween.timeScale()), (needs / has) * 1.2));
       tween.timeScale(-k);
     };
     const toCta = () => {
       if (!inFooter) return;
       inFooter = false;
-      tween.timeScale(-1); // backwards, at normal speed
+      tween.timeScale(-TRAVEL.back); // backwards, at its own pace
       tween.paused(false);
       gsap.ticker.add(pace);
     };

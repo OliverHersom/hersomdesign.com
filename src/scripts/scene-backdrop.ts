@@ -308,7 +308,9 @@ function initExploreSwirl(scene: UnicornScene) {
 function boot(scene: UnicornScene) {
   initHeroLayers(scene);
   hideLiquidLogo(scene);
-  initFooterGlow();
+  // the footer has its own scene now (FooterScene.astro): the backdrop no
+  // longer lights up or moves its shapes into the wordmark
+  // initFooterGlow();
   initExploreSwirl(scene);
 }
 
