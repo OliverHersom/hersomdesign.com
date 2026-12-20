@@ -1,0 +1,61 @@
+import * as THREE from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import terrainGLSL from '../shaders/terrain.glsl?raw';
+import vertexShader from '../shaders/post.vert.glsl?raw';
+
+/**
+ * Bakes terrainHeight() (shaders/terrain.glsl) into a texture once at startup.
+ * Terrain and grass then read heights with a single texture fetch per vertex
+ * instead of evaluating 5 octaves of noise (several times, for normals) every frame.
+ */
+export function bakeHeightmap(renderer, { terrain, openZ, resolution = [512, 1024] }) {
+  const [resX, resZ] = resolution;
+  const min = new THREE.Vector2(-terrain.width / 2, terrain.zEnd);
+  const size = new THREE.Vector2(terrain.width, terrain.zStart - terrain.zEnd);
+
+  const target = new THREE.WebGLRenderTarget(resX, resZ, {
+    type: THREE.HalfFloatType,
+    format: THREE.RGBAFormat,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    depthBuffer: false,
+  });
+
+  const material = new THREE.ShaderMaterial({
+    vertexShader,
+    fragmentShader: `${terrainGLSL}
+      uniform vec2 uMin;
+      uniform vec2 uSize;
+      varying vec2 vUv;
+      void main() {
+        gl_FragColor = vec4(terrainHeight(uMin + vUv * uSize), 0.0, 0.0, 1.0);
+      }`,
+    uniforms: {
+      uChannel: { value: terrain.channel },
+      uOpenZ: { value: openZ },
+      uHillHeight: { value: terrain.hillHeight ?? 1 },
+      uMin: { value: min },
+      uSize: { value: size },
+    },
+  });
+
+  const quad = new FullScreenQuad(material);
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  quad.render(renderer);
+  renderer.setRenderTarget(prev);
+  quad.dispose();
+  material.dispose();
+
+  return {
+    texture: target.texture,
+    min,
+    size,
+    /** Uniforms to merge into any material that includes heightmap.glsl */
+    uniforms: {
+      uHeightMap: { value: target.texture },
+      uHeightMin: { value: min },
+      uHeightSize: { value: size },
+    },
+  };
+}

@@ -77,20 +77,20 @@ export function initCta(root: HTMLElement) {
 }
 
 /**
- * The section starts over the end of the portal section (Cta.astro). Once its
- * pinned layers reach the top of the screen, with scroll:
+ * The section starts over the end of the portal section (Cta.astro), but its
+ * cards and heading wait until the portal has closed: none of it shows in
+ * the portal's light world. Then, with scroll:
  *  - the cards swirl up out of the tunnel's depths into place (spiral.js
  *    `enter`), fading in at first;
- *  - the heading and buttons rise in over them, dark on the portal's white;
- *  - as the portal closes round them, the heading turns white;
+ *  - the heading and buttons rise in over them, white on the dark page;
  *  - once the real heading has scrolled into the same place, it takes over.
- * Distances are in screen heights of scrolling after the section's top
- * reaches the top of the screen.
+ * Distances are in screen heights of scrolling after the portal has fully
+ * closed (a little before it, negative).
  */
 const ARRIVE = {
-  fade: [0, 0.2], // the cards fade in
-  enter: [0, 0.75], // ...and swirl into place
-  heading: [0.08, 0.38], // the heading rises in (each line a little later)
+  fade: [-0.12, 0.12], // the cards fade in
+  enter: [-0.12, 0.6], // ...and swirl into place
+  heading: [0.02, 0.3], // the heading rises in (each line a little later)
   rise: 40, // from this many px lower
   stagger: 0.08,
   // the ink turns white over this part of the portal's closing (0 → 1)
@@ -123,7 +123,7 @@ function initArrival(root: HTMLElement) {
     early.style.color = `rgb(${c.join(',')})`;
   };
 
-  // s: screens scrolled since the section's top reached the top of the screen
+  // s: screens scrolled since the portal closed
   const place = (s: number) => {
     if (bg) bg.style.opacity = String(smooth(ARRIVE.fade[0], ARRIVE.fade[1], s));
     enter = reduced ? 1 : smooth(ARRIVE.enter[0], ARRIVE.enter[1], s);
@@ -136,9 +136,11 @@ function initArrival(root: HTMLElement) {
     });
   };
 
-  const track = () => place(Math.max(0, -root.getBoundingClientRect().top) / innerHeight);
-  ScrollTrigger.create({ trigger: root, start: 'top top', end: 'bottom bottom', onUpdate: track, onRefresh: track });
-  place(0);
+  // the portal has closed once its bottom reaches the bottom of the screen
+  const track = () =>
+    place(portal ? (innerHeight - portal.getBoundingClientRect().bottom) / innerHeight : -root.getBoundingClientRect().top / innerHeight);
+  ScrollTrigger.create({ trigger: root, start: 'top bottom', end: 'bottom bottom', onUpdate: track, onRefresh: track });
+  track();
 
   // the ink follows the portal closing
   ink(0);

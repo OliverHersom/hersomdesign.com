@@ -1,0 +1,179 @@
+import * as THREE from 'three';
+
+/**
+ * Every knob for the scene lives here.
+ * Colours are sRGB hex; three converts them to linear for you.
+ */
+export const palette = {
+  // super clean daylight sky: soft sky-blue zenith → near-white horizon
+  skyTop: new THREE.Color('#a9c8ec'),
+  skyMid: new THREE.Color('#dbe7f4'),
+  horizon: new THREE.Color('#f7f8fa'),
+  sun: new THREE.Color('#fffdfa'),
+  cloudLit: new THREE.Color('#ffffff'),
+  cloudShadow: new THREE.Color('#e3e8f0'),
+  fog: new THREE.Color('#f4f5f8'),
+  // water
+  waterDeep: new THREE.Color('#a8bde1'),
+  caustic: new THREE.Color('#ffffff'),
+  grassWind: new THREE.Color('#fffafc'), // the light sheen of wind waves rolling over the grass
+  // land: pastel pink
+  grassBase: new THREE.Color('#e0b2ca'),
+  grassTip: new THREE.Color('#f9dfea'),
+  terrainLow: new THREE.Color('#e6c0d3'), // close to the grass, so gaps between blades don't sparkle
+  terrainHigh: new THREE.Color('#f6e6ee'),
+  shore: new THREE.Color('#f1edf1'),
+  // architecture
+  wall: new THREE.Color('#f6f6f8'),
+  riser: new THREE.Color('#d3d9e5'), // shaded vertical faces of the steps
+  wallGlow: new THREE.Color('#f6bfc4'), // warm pink on the arch reveals
+};
+
+/** Sun sits low, straight ahead behind the arches (drives sky glow + water glitter). */
+export const sunDirection = new THREE.Vector3(0.05, 0.1, -1).normalize();
+
+/** Soft key light from over the viewer's left shoulder, so front faces read clean and bright. */
+export const keyLightDirection = new THREE.Vector3(-0.5, 0.8, 0.6).normalize();
+
+export const wind = {
+  direction: new THREE.Vector2(0.55, -0.85).normalize(),
+};
+
+export const fog = { near: 30, far: 190 };
+
+export const clouds = {
+  cloudCover: 0.36, // 0..1
+  cloudScale: 4.75, // larger = smaller clouds
+};
+
+export const water = {
+  waveScale: 0.77, // larger = shorter waves
+  waveSpeed: 0.63,
+  normalStrength: 0.095, // ripple steepness
+  distortion: 0.098, // how much ripples bend the reflection
+  blur: 0.0012, // vertical smear of the reflection
+  chroma: 0.17, // rainbow split in the reflection
+  iridescence: 0.12,
+  minReflect: 0.38, // 0 = physically correct Fresnel, 1 = perfect mirror
+  resolutionScale: 0.8, // reflection render target vs. screen size
+  caustics: {
+    strength: 0.18, // brightness of the caustic light network (0 = off)
+    scale: 2.35, // larger = smaller cells
+    speed: 0.35,
+  },
+};
+
+/**
+ * Mouse wake: a small wave simulation around the camera that the pointer drags through.
+ * The brush follows the cursor with a lag, so the wake trails behind softly.
+ */
+export const trail = {
+  resolution: 384, // simulation grid (cells per side)
+  size: 44, // world units covered by the grid, centred ahead of the camera
+  ahead: 20, // how far ahead of the camera the grid is centred
+  radius: 0.25, // brush radius in world units
+  force: 0.3, // how hard the pointer pushes the water
+  damping: 0.982, // per step; 1 = ripples never die out
+  simRate: 30, // simulation steps per second (lower = slower, calmer ripples)
+  lag: 0, // 0 = wake follows the cursor instantly; e.g. 3.5 = trails softly behind it
+  strength: 0.55, // how strongly the wake bends the water's surface
+};
+
+/** Same idea for the grass: the cursor pushes a wave that rolls out through the blades. */
+export const grassPush = {
+  resolution: 256,
+  size: 100, // covers both banks
+  ahead: 40,
+  radius: 1.4,
+  force: 0.5,
+  damping: 0.975,
+  simRate: 30,
+  lag: 1.7,
+  strength: 4.4, // how far blades bend away from the wave
+};
+
+export const terrain = {
+  hillHeight: 0.7, // 1 = original height; lower = gentler hills
+  channel: 5, // half-width of the water channel (smaller = hills closer together)
+  width: 280,
+  zStart: 60,
+  zEnd: -620,
+  segmentsPerUnit: 1,
+};
+
+export const grass = {
+  count: 220000,
+  patchLength: 120, // grass is a patch that travels with the camera
+  behind: 10, // how much of the patch stays behind the camera
+  spread: 40, // how far from the shore blades are scattered
+  height: [0.6, 1.4],
+  width: [0.024, 0.046], // width scales with height, so short blades are never stubby
+  nearSoftness: 0.6, // evens out blade colours close to the camera so the grass doesn't look stripy
+  softness: 0.57, // 0 = crisp individual blades, 1 = blends into a soft velvet surface with distance
+  windStrength: 1.51,
+  windWaves: 1.02, // how much the rolling wind waves lighten the grass
+};
+
+export const path = {
+  startZ: 20,
+  length: 330, // how far scrolling can travel (camera stops in front of the stairs)
+  height: 1.45, // camera height above the water
+  endLift: 2.8, // camera rises this much over the last stretch to look down onto the stairs
+  lookAhead: 30,
+  scrollSpeed: 0.035, // world units per wheel delta pixel
+};
+
+/** The stairs waiting at the end of the path. */
+export const finale = {
+  z: -340, // front edge of the bottom step
+  riseFromWater: true, // emerges from the water as you approach
+  riseDistance: 75, // the stairs rise over the last N units of travel, where they are close enough to see
+  stagger: 0.9, // 0 = all steps rise together, 1 = top steps lead the most (each step still rises gradually)
+  steps: { count: 8, width: 44, rise: 0.42, tread: 1.3, startY: -0.3 },
+  platformDepth: 12,
+  openSeaAfter: 25, // the hills fall away this far behind the platform → open horizon
+  wave: {
+    amplitude: 0.5, // slope of the swells the rising stairs push forward
+    speed: 6, // world units per second
+    wavelength: 3.2,
+    every: 0.14, // send a new swell each time the rise progresses this much (0..1)
+  },
+};
+
+/**
+ * Resolution. Rendering above 1.5x pixel density costs a lot for little visible gain
+ * with the soft look. If frames run slow, the pixel ratio steps down automatically.
+ */
+export const render = {
+  maxPixelRatio: 1.5,
+  minPixelRatio: 0.75,
+  adaptive: true,
+  reflectionGrass: 0.2, // share of grass blades drawn in the (blurred) water reflection
+};
+
+/** Blossom petals drifting through the air from top-left to bottom-right. */
+export const petals = {
+  count: 380,
+  size: [0.07, 0.14],
+  area: [44, 9, 56], // box around the camera (x, y, z) the petals wrap around in
+  drift: new THREE.Vector3(1.15, -0.42, 0.3), // world units per second
+  sway: 0.5, // side-to-side flutter
+  spin: 2.2, // tumbling speed
+  colorA: new THREE.Color('#ffffff'),
+  colorB: new THREE.Color('#f7cddd'),
+  opacity: 0.9,
+};
+
+/** Developer tools */
+export const debug = {
+  panel: true, // live settings panel + FPS meter (press H to hide). Set false for production.
+};
+
+export const post = {
+  msaa: 4, // anti-aliasing samples (0 = off; 4 keeps the grass smooth)
+  aberration: 0.064, // colour fringing, grows towards the edges
+  edgeBlur: 0.006, // blur radius at the screen corners (in screen UV)
+  edgeStart: 0.28, // how far from the centre the blur/fringing begins (0 = centre, 0.7 = corner)
+  grain: 0,
+  vignette: 0,
+};
