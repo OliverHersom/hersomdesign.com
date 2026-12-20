@@ -174,6 +174,7 @@ export const post = {
   aberration: 0.064, // colour fringing, grows towards the edges
   edgeBlur: 0.006, // blur radius at the screen corners (in screen UV)
   edgeStart: 0.28, // how far from the centre the blur/fringing begins (0 = centre, 0.7 = corner)
+  aberrationCentre: 0.03, // the fringing everywhere, even in the centre (share of aberration)
   grain: 0,
   vignette: 0,
 };

@@ -4,6 +4,7 @@
 uniform sampler2D tDiffuse;
 uniform float uTime;
 uniform float uAberration;
+uniform float uAberrationCentre;
 uniform float uEdgeBlur;
 uniform float uEdgeStart;
 uniform float uGrain;
@@ -23,7 +24,7 @@ void main() {
   edge *= edge;
 
   // radial colour split, stronger towards the edges
-  vec2 ca = c * uAberration * (0.15 + edge);
+  vec2 ca = c * uAberration * (uAberrationCentre + edge);
 
   // golden-angle disc blur; radius grows with `edge`. Aspect-corrected so it stays round.
   vec2 aspect = vec2(uResolution.y / uResolution.x, 1.0);

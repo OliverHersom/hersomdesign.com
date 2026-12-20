@@ -22,10 +22,9 @@
 /** the mission statement, in its lines (they never re-wrap) */
 const mission = [
   'We create with passion and precision,',
-  'tackling complex challenges to',
-  'deliver unique websites and',
-  'digital experiences. No matter',
-  'where you are, we’re always within',
+  'tackling complex challenges to deliver',
+  'unique websites and digital experiences. No',
+  'matter where you are, we’re always within',
   'reach. We’ve got your back—always.',
 ];
 ---
@@ -42,7 +41,7 @@ const mission = [
         <circle class="pt_ring_fill" cx="50" cy="50" r="49.5" pathLength="1" data-portal-ring></circle>
       </svg>
       <p class="pt_statement">
-        {mission.map((line) => <span class="pt_line">{line}</span>)}
+        {mission.map((line, i) => <>{i > 0 && ' '}<span class="pt_line">{line}</span></>)}
       </p>
     </div>
   </div>
@@ -58,7 +57,7 @@ const mission = [
     /* how long the section holds: the stage sticks for this minus one screen,
        plus the screens the closing gets on top (CLOSE_EXTRA in portal.ts) */
     --pt-close: 110vh;
-    --pt-length: calc(980vh + var(--pt-close));
+    --pt-length: calc(1080vh + var(--pt-close));
     --pt-ink: #16161a;
 
     position: relative;
@@ -149,7 +148,7 @@ const mission = [
 
   @media (max-width: 860px) {
     .pt {
-      --pt-length: calc(880vh + var(--pt-close));
+      --pt-length: calc(980vh + var(--pt-close));
     }
 
     .pt_ring {

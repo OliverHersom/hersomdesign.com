@@ -7,10 +7,10 @@
  * front.
  *
  * Scroll drives everything (progress 0 → 1 over the section):
- *   0 – OPEN_END      the portal opens into the fog at the channel's start,
- *                     the mission statement hanging in it ahead (MISSION)
- *   OPEN_END – CLOSE  the camera nears it while its ring fills over about
- *                     two screens, flies through the ring and out of the fog,
+ *   0 – OPEN_END      the portal opens onto the channel; the camera glides in
+ *   OPEN_END – CLOSE  the mission statement appears, floating over the water
+ *                     (MISSION); the camera slows and nears it while its ring
+ *                     fills over about two screens, flies through the ring,
  *                     and the camera glides down the channel to the stairs
  *   CLOSE – 1         the portal closes, the page is dark again; then the
  *                     CTA's cards come in (cta.ts)
@@ -18,18 +18,19 @@
 import { ScrollTrigger, getLenis, prefersReducedMotion } from './motion';
 
 /** where in the section's scroll the portal is fully open, and starts closing
- *  (the section is two screens longer for the mission statement: these keep
- *  the opening and the closing as long as before) */
-export const OPEN_END = 0.236;
-export const CLOSE_START = 0.906;
+ *  (the section is three screens longer for the mission statement: these
+ *  keep the opening and the closing as long as they were) */
+export const OPEN_END = 0.213;
+export const CLOSE_START = 0.915;
 
 /** The mission statement, hanging in the air in the water world
- *  (portal-world.ts, portal-statement.ts), in section progress: it comes out
- *  of the fog as the portal finishes opening (in); the camera drifts towards
+ *  (portal-world.ts, portal-statement.ts), in section progress: once the
+ *  portal is open and the camera has glided a short way into the channel,
+ *  it appears (in); the camera drifts towards
  *  it while its ring fills from the top, clockwise, over about two screens
  *  of scrolling (fill); then it flies through the ring (out) and on down
  *  the channel. */
-export const MISSION = { in: [0.18, 0.236], fill: [0.236, 0.449], out: [0.449, 0.5] };
+export const MISSION = { in: [0.265, 0.305], fill: [0.295, 0.5], out: [0.5, 0.55] };
 
 /** what the page shares with the WebGL world: the section's progress */
 export type PortalState = { p: number };

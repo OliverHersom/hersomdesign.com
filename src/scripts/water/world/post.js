@@ -23,6 +23,7 @@ export function createPost(renderer, scene, camera, settings) {
       tDiffuse: { value: null },
       uTime: { value: 0 },
       uAberration: { value: settings.aberration },
+      uAberrationCentre: { value: settings.aberrationCentre ?? 0.15 },
       uEdgeBlur: { value: settings.edgeBlur },
       uEdgeStart: { value: settings.edgeStart },
       uGrain: { value: settings.grain },

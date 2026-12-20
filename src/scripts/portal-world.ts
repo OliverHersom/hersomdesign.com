@@ -32,14 +32,16 @@ const QUALITY = {
 };
 
 /** The mission statement in the world (portal-statement.ts, which also
- *  holds its look): it hangs `ahead` world units in front of where the
- *  camera starts, `lift` above its eye line. The camera drifts to
+ *  holds its look). As the portal opens the camera glides `lead` world
+ *  units into the channel, slowing as the statement appears; it hangs
+ *  `ahead` world units in front of that point, `lift` above its eye line. The camera drifts to
  *  `near` from it while the ring fills (MISSION.fill), then flies through
  *  the ring to `past` behind it (MISSION.out) and on down the channel,
  *  reaching the stairs as the portal starts closing.
  *  textGone, ringGone: how close each has faded out by as the camera
  *  passes through. */
 const STATEMENT = {
+  lead: 24,
   ahead: 8,
   lift: 0.3,
   near: 4.5,
@@ -53,10 +55,15 @@ const STATEMENT = {
 
 /** where the camera is down the channel (world units) at section progress p */
 const travelAt = (p: number) => {
-  const nearAt = STATEMENT.ahead - STATEMENT.near;
-  const pastAt = STATEMENT.ahead + STATEMENT.past;
+  const nearAt = STATEMENT.lead + STATEMENT.ahead - STATEMENT.near;
+  const pastAt = STATEMENT.lead + STATEMENT.ahead + STATEMENT.past;
   const lin = (a: number, b: number) => clamp01((p - a) / (b - a));
-  if (p <= MISSION.fill[1]) return nearAt * lin(MISSION.in[0], MISSION.fill[1]);
+  if (p <= MISSION.in[0]) {
+    // the glide in: setting off as the portal opens, easing into the slow part
+    const k = lin(OPEN_END * 0.4, MISSION.in[0]);
+    return STATEMENT.lead * k * k * (3 - 2 * k);
+  }
+  if (p <= MISSION.fill[1]) return STATEMENT.lead + (nearAt - STATEMENT.lead) * lin(MISSION.in[0], MISSION.fill[1]);
   if (p <= MISSION.out[1]) return nearAt + (pastAt - nearAt) * lin(MISSION.fill[1], MISSION.out[1]);
   // on to the end: setting off at the same pace, gathering speed
   const k = lin(MISSION.out[1], CLOSE_START);
@@ -76,7 +83,7 @@ const FOG = {
   scale: 2.2,
   drift: 0.04,
   fly: 2.5,
-  haze: [0.2, 0.85],
+  haze: [0.0, 0.3],
   color: palette.fog.clone().convertLinearToSRGB(),
 };
 
@@ -171,7 +178,7 @@ const frag = /* glsl */ `
     }
     dens = smoothstep(0.15, 0.85, dens * 0.9);
     // a haze, thickest towards the edges: the channel shows through from the start
-    float thick = mix(uFogHaze.x, uFogHaze.y, dens) * smoothstep(0.05, 0.9, d);
+    float thick = mix(uFogHaze.x, uFogHaze.y, dens) * smoothstep(0.35, 1.0, d);
     // breaking through: a hole opens in the middle and widens past the corners
     float hole = uFog * 1.6;
     float part = smoothstep(hole - 0.45, hole + 0.05, d + (dens - 0.5) * 0.35);
@@ -263,7 +270,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   // the mission statement, from the lines in the page (Portal.astro)
   const lines = Array.from(stage.querySelectorAll<HTMLElement>('.pt_line'), (el) => el.textContent?.trim() ?? '');
   const statement = await createStatement(renderer, lines, getComputedStyle(stage).fontFamily);
-  const statementZ = path.startZ - STATEMENT.ahead;
+  const statementZ = path.startZ - STATEMENT.lead - STATEMENT.ahead;
   statement.group.position.set(0, path.height + STATEMENT.lift, statementZ);
   water.scene.add(statement.group);
 
