@@ -28,6 +28,8 @@ export function createPost(renderer, scene, camera, settings) {
       uEdgeStart: { value: settings.edgeStart },
       uGrain: { value: settings.grain },
       uVignette: { value: settings.vignette },
+      uSaturation: { value: settings.saturation ?? 1 },
+      uDepth: { value: settings.depth ?? 1 },
       uResolution: { value: new THREE.Vector2(1, 1) },
     },
     vertexShader,

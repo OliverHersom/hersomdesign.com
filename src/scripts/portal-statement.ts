@@ -1,11 +1,12 @@
 /**
- * The mission statement as a thing in the water world (portal-world.ts):
- * its lines, set in the site's font on a plane hanging in the air over
- * the channel, inside a thin ring that fills as the page scrolls. The camera
- * flies towards it through the fog, then through the ring.
+ * The mission statement's ring in the water world (portal-world.ts): a thin
+ * ring hanging over the channel that fills as the page scrolls; the camera
+ * flies towards it, then through it. It lives in the water scene, so the
+ * water reflects it.
  *
- * It lives in the water scene itself, floating just above the surface, so
- * the water reflects it.
+ * The statement itself is page text (Portal.astro), so it stays as sharp
+ * as the rest of the site: portal-world.ts places and sizes it over the
+ * ring every frame. This measures it, to give its size in world units.
  */
 import * as THREE from 'three';
 
@@ -77,48 +78,22 @@ const ringVert = /* glsl */ `
   }
 `;
 
-export async function createStatement(renderer: THREE.WebGLRenderer, lines: string[], fontFamily: string) {
+export async function createStatement(lines: string[], fontFamily: string) {
   const L = STATEMENT_LOOK;
 
-  // ---- the text, drawn once onto a canvas ----
+  // ---- the text's size: its longest line spans textWidth of the ring ----
   const font = `${L.weight} ${L.px}px ${fontFamily}`;
   try {
     await document.fonts.load(font, lines.join(' '));
   } catch {
     /* fall back to whatever font is there */
   }
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d')!;
-  const setFont = () => {
-    ctx.font = font;
-    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${(-0.02 * L.px).toFixed(1)}px`;
-  };
-  setFont();
-  const lineH = L.px * 1.12;
-  const pad = Math.ceil(L.px * 0.2);
+  const ctx = document.createElement('canvas').getContext('2d')!;
+  ctx.font = font;
+  (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${(-0.02 * L.px).toFixed(1)}px`;
   const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
-  canvas.width = Math.ceil(widest + pad * 2);
-  canvas.height = Math.ceil(lineH * lines.length + pad * 2);
-  setFont(); // resizing the canvas resets it
-  ctx.fillStyle = L.ink;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  lines.forEach((l, i) => ctx.fillText(l, canvas.width / 2, pad + lineH * (i + 0.5)));
-
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  const textMat = new THREE.MeshBasicMaterial({
-    map,
-    transparent: true,
-    depthWrite: false,
-    toneMapped: false,
-    fog: false,
-  });
-  // the plane's width: the longest line spans textWidth of the ring
-  const w = (2 * L.radius * L.textWidth * canvas.width) / (widest || 1);
-  const text = new THREE.Mesh(new THREE.PlaneGeometry(w, (w * canvas.height) / canvas.width), textMat);
-  text.renderOrder = 2;
+  /** the font size, in world units */
+  const fontSize = (L.px * 2 * L.radius * L.textWidth) / (widest || 1);
 
   // ---- the ring ----
   const ink = new THREE.Color(L.ink);
@@ -156,20 +131,19 @@ export async function createStatement(renderer: THREE.WebGLRenderer, lines: stri
   ring.add(ringUnder);
 
   const group = new THREE.Group();
-  group.add(ring, text);
+  group.add(ring);
 
   return {
     group,
-    /** fill: the ring, 0..1; textAlpha, ringAlpha: how much each shows */
-    update(fill: number, textAlpha: number, ringAlpha: number) {
+    fontSize,
+    /** fill: the ring, 0..1; ringAlpha: how much it shows */
+    update(fill: number, ringAlpha: number) {
       for (const m of [ringMat, underMat]) {
         m.uniforms.uFill.value = fill;
         m.uniforms.uOpacity.value = ringAlpha;
       }
-      textMat.opacity = textAlpha;
-      text.visible = textAlpha > 0.002;
       ring.visible = ringAlpha > 0.002;
-      return text.visible || ring.visible;
+      return ring.visible;
     },
   };
 }

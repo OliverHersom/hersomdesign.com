@@ -34,6 +34,8 @@ export function bakeHeightmap(renderer, { terrain, openZ, resolution = [512, 102
       uChannel: { value: terrain.channel },
       uOpenZ: { value: openZ },
       uHillHeight: { value: terrain.hillHeight ?? 1 },
+      uBeach: { value: terrain.beach ?? 0 },
+      uBeachVary: { value: terrain.beachVary ?? 0 },
       uMin: { value: min },
       uSize: { value: size },
     },

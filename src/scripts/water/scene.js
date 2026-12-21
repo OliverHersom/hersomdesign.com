@@ -75,7 +75,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
 
   // the hills fall away into open water a little behind the landing platform
   const { finale: F, path } = config;
-  const openZ = F.z - F.steps.count * F.steps.tread - F.platformDepth / 2 - F.openSeaAfter;
+  const openZ = F.z + F.steps.center[1] - F.openSeaAfter;
   const heightmap = bakeHeightmap(renderer, { terrain: config.terrain, openZ });
   const terrain = createTerrain({ palette: config.palette, settings: config.terrain, heightmap, openZ });
   scene.add(terrain.mesh);
@@ -99,8 +99,32 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
     () => (grass.mesh.geometry.instanceCount = config.grass.count),
   );
 
-  const finale = createFinale({ palette: config.palette, settings: config.finale, pathLength: path.length });
-  scene.add(finale.group);
+  let lastTime = 0;
+  let finale = createFinale({ palette: config.palette, settings: config.finale, pathLength: path.length });
+  scene.add(finale.group, finale.arcades);
+
+  // The way out (config.finale.exit): a disc drawn only into a mask of its own,
+  // hidden by the platforms and arches standing in front of it. The portal
+  // pass turns the mask into a hole with a rim.
+  const OCCLUDE = 2;
+  const EXIT = 3;
+  const occluders = (f) => [f.group, f.arcades].forEach((g) => g.traverse((o) => o.isMesh && o.layers.enable(OCCLUDE)));
+  occluders(finale);
+  const exitDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(1, 128),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide }),
+  );
+  exitDisc.layers.set(EXIT);
+  exitDisc.frustumCulled = false;
+  scene.add(exitDisc);
+  const exitTarget = new THREE.WebGLRenderTarget(1, 1);
+  const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
+  const exitFrom = new THREE.Vector3();
+  const exitTo = new THREE.Vector3();
+  const forward = new THREE.Vector3();
+  const sizeExit = () =>
+    exitTarget.setSize(Math.max(1, Math.round((camera.aspect * height * dpr) / 2)), Math.max(1, Math.round((height * dpr) / 2)));
+  sizeExit();
   const petals = createPetals({ settings: config.petals, fog: config.fog, palette: config.palette });
   scene.add(petals.mesh);
   await nextFrame();
@@ -125,7 +149,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
   // over the hills it pushes a wave through the grass
   function poke() {
     raycaster.setFromCamera(state.pointer, camera);
-    const hit = pickSurface(raycaster.ray, config.terrain.channel, openZ, config.terrain.hillHeight);
+    const hit = pickSurface(raycaster.ray, config.terrain.channel, openZ, config.terrain.hillHeight, config.terrain.beach, config.terrain.beachVary);
     if (!hit) {
       trail.release();
       grassPush.release();
@@ -146,6 +170,8 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       post.setSize(w, h, dpr);
+      height = h;
+      sizeExit();
       water.resize(dpr);
     },
     update(progress, pointer, time, dt, steer = 1) {
@@ -184,6 +210,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
       petals.update(time, camera);
       trail.update(camera, dt);
       grassPush.update(camera, dt);
+      lastTime = time;
       finale.update(state.travel, time);
       water.update(time, trail, finale.water);
       grass.update(time, camera.position.z, grassPush);
@@ -193,6 +220,69 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
     },
     output() {
       return post.composer.readBuffer.texture;
+    },
+    /**
+     * The way out at k (0 → 1): places the disc and renders its mask (white
+     * where it shows, hidden behind the platforms and arches). Call after
+     * update(). Returns the mask, or null while k is 0.
+     */
+    exit(k) {
+      if (k <= 0) return null;
+      const F = config.finale;
+      const E = F.exit;
+      const S = F.steps;
+      const scale = S.scale ?? 1;
+      // starts behind the back of the bottom platform, above the stack
+      exitFrom.set(S.center[0], E.y, F.z + S.center[1] * scale - S.radius * scale - E.behind);
+      camera.getWorldDirection(forward);
+      exitTo.copy(camera.position).addScaledVector(forward, camera.near * 4);
+      const along = Math.pow(k, E.approach);
+      exitDisc.position.lerpVectors(exitFrom, exitTo, along);
+      const dist = Math.max(camera.near * 4, exitDisc.position.distanceTo(camera.position));
+      exitDisc.scale.setScalar(dist * E.cover * Math.pow(k, E.grow) + 1e-4);
+      exitDisc.quaternion.copy(camera.quaternion);
+      exitDisc.updateMatrixWorld();
+
+      const prevTarget = renderer.getRenderTarget();
+      const prevAuto = renderer.autoClear;
+      const prevLayers = camera.layers.mask;
+      const prevBg = scene.background;
+      scene.background = null;
+      renderer.autoClear = false;
+      renderer.setRenderTarget(exitTarget);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear();
+      // what stands in front: depth only (unless it floats over everything)
+      if (E.occlude) {
+        camera.layers.set(OCCLUDE);
+        scene.overrideMaterial = depthOnly;
+        renderer.render(scene, camera);
+      }
+      // then the disc, where nothing covers it
+      scene.overrideMaterial = null;
+      camera.layers.set(EXIT);
+      renderer.render(scene, camera);
+      camera.layers.mask = prevLayers;
+      scene.background = prevBg;
+      renderer.autoClear = prevAuto;
+      renderer.setRenderTarget(prevTarget);
+      return exitTarget.texture;
+    },
+    /** Rebuild the platforms and arches from config.finale (used by the dev slider panel). */
+    rebuildFinale() {
+      scene.remove(finale.group, finale.arcades);
+      const materials = new Set();
+      [finale.group, finale.arcades].forEach((g) =>
+        g.traverse((o) => {
+          if (o.geometry) o.geometry.dispose();
+          if (o.material) materials.add(o.material);
+        }),
+      );
+      materials.forEach((m) => m.dispose());
+      finale = createFinale({ palette: config.palette, settings: config.finale, pathLength: path.length });
+      occluders(finale);
+      scene.add(finale.group, finale.arcades);
+      finale.update(state.travel, lastTime);
     },
   };
 }

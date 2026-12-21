@@ -112,11 +112,17 @@ export function initCta(root: HTMLElement) {
  *  - the heading and buttons rise in over them, white on the dark page;
  *  - once the real heading has scrolled into the same place, it takes over.
  * Distances are in screen heights of scrolling after the portal has fully
- * closed (a little before it, negative).
+ * closed (before it, negative): the cards start while the portal's way out
+ * still grows, blurred and small, and come into focus as it fills the screen.
  */
 const ARRIVE = {
-  fade: [-0.12, 0.12], // the cards fade in
-  enter: [-0.12, 0.6], // ...and swirl into place
+  // the portal's way out takes about 1.1 screens (CLOSE_EXTRA), so from about
+  // -1.1 the cards already show through the growing hole
+  fade: [-1.05, -0.6], // the cards fade in
+  enter: [-1.1, 0.5], // ...and swirl into place
+  focus: [-1.05, 0.05], // ...coming into focus: blurred and smaller at first
+  blur: 18, // px of blur at the start
+  scale: 0.72, // size at the start
   heading: [0.02, 0.3], // the heading rises in (each line a little later)
   rise: 40, // from this many px lower
   stagger: 0.08,
@@ -133,6 +139,7 @@ const smooth = (a: number, b: number, v: number) => {
 
 function initArrival(root: HTMLElement) {
   const bg = root.querySelector<HTMLElement>('.cta_bg');
+  const scene = root.querySelector<HTMLElement>('[data-cta-scene]');
   const early = root.querySelector<HTMLElement>('[data-cta-early]');
   const hold = root.querySelector<HTMLElement>('.cta_hold');
   const portal = document.querySelector<HTMLElement>('[data-portal]');
@@ -155,6 +162,11 @@ function initArrival(root: HTMLElement) {
     if (bg) bg.style.opacity = String(smooth(ARRIVE.fade[0], ARRIVE.fade[1], s));
     enter = reduced ? 1 : smooth(ARRIVE.enter[0], ARRIVE.enter[1], s);
     burst?.set?.('enter', enter);
+    if (scene && !reduced) {
+      const f = smooth(ARRIVE.focus[0], ARRIVE.focus[1], s);
+      scene.style.filter = f < 1 ? `blur(${((1 - f) * ARRIVE.blur).toFixed(2)}px)` : '';
+      scene.style.transform = f < 1 ? `scale(${(ARRIVE.scale + (1 - ARRIVE.scale) * f).toFixed(4)})` : '';
+    }
     items.forEach((el, i) => {
       const a = ARRIVE.heading[0] + i * ARRIVE.stagger;
       const k = reduced ? (s > a ? 1 : 0) : smooth(a, a + ARRIVE.heading[1] - ARRIVE.heading[0], s);

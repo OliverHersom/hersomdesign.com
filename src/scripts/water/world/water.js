@@ -51,7 +51,7 @@ export function createWater({ palette, sunDirection, fog, wind, settings, trail,
         uCausticScale: { value: settings.caustics.scale },
         uCausticSpeed: { value: settings.caustics.speed },
         uCausticColor: { value: palette.caustic },
-        uStairBox: { value: new THREE.Vector4() },
+        uStairDiscs: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
         uStairContact: { value: 0 },
         uSwells: { value: Array.from({ length: 4 }, () => new THREE.Vector4(-1e3, 0, 0, 0)) },
         uSwellSpeed: { value: swell.speed },
@@ -74,7 +74,7 @@ export function createWater({ palette, sunDirection, fog, wind, settings, trail,
      */
     update(time, trail, finaleWater) {
       u.uTime.value = time;
-      u.uStairBox.value.copy(finaleWater.box);
+      u.uStairDiscs.value.forEach((d, i) => (finaleWater.discs[i] ? d.copy(finaleWater.discs[i]) : d.set(0, 0, 0)));
       u.uStairContact.value = finaleWater.contact;
       finaleWater.swells.forEach((s, i) => u.uSwells.value[i].copy(s));
       u.uTrail.value = trail.texture; // ping-pong target changes every frame

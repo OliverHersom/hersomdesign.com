@@ -4,6 +4,8 @@
 
 uniform float uChannel; // half-width of the water channel
 uniform float uHillHeight; // overall height of the hills (1 = original)
+uniform float uBeach;      // the sandy shelf's width, on average: the hills start this far from the shore
+uniform float uBeachVary;  // how much that width changes along the river
 uniform float uOpenZ;   // beyond this z (further away) the hills sink → open water horizon
 
 float tHash(vec2 p) {
@@ -35,12 +37,18 @@ float terrainHeight(vec2 p) {
   float wobble = (tNoise(vec2(p.y * 0.035, side * 7.0)) - 0.5) * 5.0;
   float d = abs(p.x) - (uChannel + wobble);  // distance from the shore (negative = in water)
 
-  float bank = smoothstep(-3.0, 6.0, d);
+  // a gently sloping beach out of the water, then the hills behind it
+  float sand = mix(-1.5, 0.32, smoothstep(0.5, 4.0, d));
+  // the beach widens into bays and narrows where the grass reaches the water
+  float bays = tNoise(vec2(p.y * 0.055, side * 3.1)) + (tNoise(vec2(p.y * 0.19, side * 5.3)) - 0.5) * 0.45;
+  bays = smoothstep(0.3, 0.75, bays); // the full range: grass at the water … wide bays
+  float dl = d - uBeach * mix(1.0, 0.1 + 1.8 * bays, uBeachVary);
+  float bank = smoothstep(-1.0, 5.0, dl);
   float hills = tFbm(p * 0.022 + vec2(side * 13.0, 0.0));
-  float rise = smoothstep(0.0, 30.0, d);
+  float rise = smoothstep(0.0, 30.0, dl);
 
   float land = 0.3 + (hills * 2.5 + rise * (4.0 + hills * 22.0)) * uHillHeight;
-  float h = mix(-1.5, land, bank);
+  float h = mix(sand, max(land, sand), bank);
 
   // past the arch the land falls away into open water
   float open = smoothstep(uOpenZ, uOpenZ - 50.0, p.y);

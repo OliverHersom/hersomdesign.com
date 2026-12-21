@@ -24,6 +24,7 @@ export function createTerrain({ palette, settings, heightmap, openZ = -1e5 }) {
     uLow: { value: palette.terrainLow },
     uHigh: { value: palette.terrainHigh },
     uShore: { value: palette.shore },
+    uShoreWet: { value: palette.shoreWet },
     ...heightmap.uniforms,
   };
 
@@ -63,6 +64,7 @@ export function createTerrain({ palette, settings, heightmap, openZ = -1e5 }) {
         uniform vec3 uLow;
         uniform vec3 uHigh;
         uniform vec3 uShore;
+        uniform vec3 uShoreWet;
         varying float vTH;
         varying float vVar;`,
       )
@@ -70,7 +72,10 @@ export function createTerrain({ palette, settings, heightmap, openZ = -1e5 }) {
         '#include <color_fragment>',
         `#include <color_fragment>
         vec3 land = mix(uLow, uHigh, smoothstep(0.0, 18.0, vTH) * 0.7 + vVar * 0.3);
-        diffuseColor.rgb = mix(uShore, land, smoothstep(0.05, 0.7, vTH));`,
+        // the beach: darker wet sand at the water's edge, drying up the slope,
+        // with a faint grain; then the land, where the grass starts
+        vec3 sand = mix(uShoreWet, uShore, smoothstep(0.0, 0.2, vTH)) * (0.95 + vVar * 0.1);
+        diffuseColor.rgb = mix(sand, land, smoothstep(0.34, 0.85, vTH + (vVar - 0.5) * 0.2));`,
       );
   };
 

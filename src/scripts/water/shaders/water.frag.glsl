@@ -39,8 +39,8 @@ uniform float uCausticScale;
 uniform float uCausticSpeed;
 uniform vec3  uCausticColor;
 
-// rising stairs: footprint (centre xz, half size xz), contact line, travelling swells
-uniform vec4  uStairBox;
+// rising platforms: round footprints (centre xz, radius; 0 = still under water), contact line, travelling swells
+uniform vec3  uStairDiscs[8];
 uniform float uStairContact;
 uniform vec4  uSwells[4];     // x = start time, y = amplitude
 uniform float uSwellSpeed;
@@ -101,14 +101,22 @@ vec2 cHash2(vec2 p) {
   p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
   return fract(sin(p) * 43758.5453);
 }
-// Distance to the stairs footprint, and the outward direction
+// Distance to the nearest platform above the water, and the outward direction
 float stairDist(vec2 p, out vec2 dir) {
-  vec2 d = p - uStairBox.xy;
-  vec2 q = abs(d) - uStairBox.zw;
-  vec2 o = max(q, 0.0);
-  float l = length(o);
-  dir = l > 1e-4 ? sign(d) * o / l : vec2(0.0, 1.0);
-  return l + min(max(q.x, q.y), 0.0);
+  float best = 1e4;
+  dir = vec2(0.0, 1.0);
+  for (int i = 0; i < 8; i++) {
+    vec3 c = uStairDiscs[i];
+    if (c.z <= 0.0) continue;
+    vec2 d = p - c.xy;
+    float l = length(d);
+    float s = l - c.z;
+    if (s < best) {
+      best = s;
+      dir = l > 1e-4 ? d / l : vec2(0.0, 1.0);
+    }
+  }
+  return best;
 }
 
 // Swells pushed out by the stairs: rings expanding from the footprint

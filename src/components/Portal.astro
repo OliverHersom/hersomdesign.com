@@ -33,8 +33,14 @@ const mission = [
   <div class="pt_stage" data-portal-stage>
     <canvas class="pt_canvas" data-portal-canvas aria-hidden="true"></canvas>
 
-    <!-- the mission statement: drawn in the 3D world from these lines; this copy is
-         read out, and shown only without WebGL -->
+    <!-- the statement as it shows over the 3D ring: page text, so it stays
+         sharp; portal-world.ts places and sizes it every frame -->
+    <p class="pt_float" data-portal-float aria-hidden="true">
+      {mission.map((line) => <span class="pt_line">{line}</span>)}
+    </p>
+
+    <!-- the mission statement, read out; shown itself only without WebGL
+         (with it, the copy above shows over the 3D ring) -->
     <div class="pt_mission" data-portal-mission>
       <svg class="pt_ring" viewBox="0 0 100 100" aria-hidden="true">
         <circle class="pt_ring_track" cx="50" cy="50" r="49.5" pathLength="1"></circle>
@@ -80,8 +86,29 @@ const mission = [
     display: block;
   }
 
-  /* the mission statement: drawn in the 3D world (portal-statement.ts),
-     so this copy is only read out; without WebGL it shows, centred in its
+  /* the statement over the 3D ring (portal-world.ts sets its size, place
+     and opacity): set like the 3D ring is measured (portal-statement.ts) */
+  .pt_float {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    margin: 0;
+    color: var(--pt-ink);
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  .pt:global(.is-flat) .pt_float {
+    display: none;
+  }
+
+  /* the mission statement read out; without WebGL it shows, centred in its
      ring. The type scales with the screen's width only, so the six lines
      keep their breaks. */
   .pt_mission {

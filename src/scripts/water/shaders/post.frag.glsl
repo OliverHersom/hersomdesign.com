@@ -9,6 +9,8 @@ uniform float uEdgeBlur;
 uniform float uEdgeStart;
 uniform float uGrain;
 uniform float uVignette;
+uniform float uSaturation;
+uniform float uDepth;
 uniform vec2  uResolution;
 
 varying vec2 vUv;
@@ -49,6 +51,11 @@ void main() {
   }
   col /= float(TAPS);
   }
+
+  // the grade: richer colour, deeper light tones
+  col = pow(max(col, 0.0), vec3(uDepth));
+  float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  col = clamp(mix(vec3(luma), col, uSaturation), 0.0, 1.0);
 
   float v = smoothstep(0.95, 0.25, length(c * vec2(1.0, 0.85)));
   col *= mix(1.0, v, uVignette);

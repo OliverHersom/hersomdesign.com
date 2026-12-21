@@ -9,6 +9,10 @@ export interface WaterScene {
   update(progress: number, pointer: { x: number; y: number } | null, time: number, dt: number, steer?: number): void;
   render(time: number): void;
   output(): THREE.Texture;
+  /** Rebuild the platforms and arches from config.finale (dev slider panel). */
+  rebuildFinale(): void;
+  /** The way out at k (0..1): renders its mask, or returns null while k is 0. */
+  exit(k: number): THREE.Texture | null;
 }
 
 export function createWaterScene(

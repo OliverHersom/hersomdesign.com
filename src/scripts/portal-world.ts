@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { gsap, getLenis } from './motion';
 import { OPEN_END, CLOSE_START, MISSION, clamp01, type PortalState } from './portal';
 import { createWaterScene } from './water/scene.js';
-import { render as RENDER, palette, path } from './water/config.js';
+import { render as RENDER, palette, path, finale as FINALE } from './water/config.js';
 import { createStatement } from './portal-statement';
 
 /** How sharp it renders: the pixel ratio is capped at maxDpr, and if frames
@@ -138,6 +138,9 @@ const frag = /* glsl */ `
   uniform float uWobble;
   uniform float uRipple;
   uniform float uGlow;
+  uniform sampler2D tExit; // the way out: white where its disc shows
+  uniform float uExitOn;   // 0 before it starts
+  uniform float uExitSoft; // how soft its rim is, of the screen height
   uniform float uSoft;   // sets how wide the blurred zone around the rim is
   uniform float uSpread; // blur length along the radius at the rim
   uniform float uFog;    // the fog bank: 0 thick … 1 broken through
@@ -244,7 +247,29 @@ const frag = /* glsl */ `
     // a pale light just outside the rim, gone once the portal fills the screen
     float glow = exp(-max(e, 0.0) * 18.0) * smoothstep(-uSoft, uSoft, e) * uGlow * on * (1.0 - smoothstep(0.85, 1.0, uR / uMax));
     vec3 col = sc * m * alpha + vec3(0.8, 0.84, 1.0) * glow * (1.0 - alpha);
-    gl_FragColor = vec4(col, alpha + glow * (1.0 - alpha));
+    float outA = alpha + glow * (1.0 - alpha);
+
+    // the way out: a hole where its disc shows, with the same rim as the
+    // portal (white → lavender-pink → purple → blue) fading into the page
+    if (uExitOn > 0.0) {
+      float hole = 0.0;
+      for (int i = 0; i < 24; i++) {
+        float ang = float(i) * 2.39996 + hash(vUv * 731.0) * 6.2832;
+        float rad = uExitSoft * sqrt((float(i) + 0.5) / 24.0);
+        vec2 o = vec2(cos(ang), sin(ang)) * rad / uAsp;
+        hole += texture2D(tExit, vUv + o).r;
+      }
+      hole /= 24.0;
+      float te = hole;
+      float aE = 1.0 - smoothstep(0.35, 1.0, te);
+      aE *= aE * (3.0 - 2.0 * aE);
+      vec3 mE = mix(vec3(1.0), uRimA, smoothstep(0.0, 0.3, te) * uRainbow);
+      mE = mix(mE, uRimB, smoothstep(0.25, 0.6, te) * uRainbow);
+      mE = mix(mE, uRimC, smoothstep(0.55, 0.95, te) * uRainbow);
+      col *= mE * aE;
+      outA *= aE;
+    }
+    gl_FragColor = vec4(col, outA);
   }
 `;
 
@@ -267,10 +292,37 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   renderer.setSize(w, h, false);
 
   const water = await createWaterScene(renderer, { width: w, height: h, pixelRatio: dpr });
+  // dev only: live sliders for the platforms and arches at the end (never in the build)
+  if (import.meta.env.DEV) import('./water/dev-panel.js').then((m) => m.mountFinalePanel(water));
 
   // the mission statement, from the lines in the page (Portal.astro)
-  const lines = Array.from(stage.querySelectorAll<HTMLElement>('.pt_line'), (el) => el.textContent?.trim() ?? '');
-  const statement = await createStatement(renderer, lines, getComputedStyle(stage).fontFamily);
+  const lines = Array.from(stage.querySelectorAll<HTMLElement>('.pt_statement .pt_line'), (el) => el.textContent?.trim() ?? '');
+  const statement = await createStatement(lines, getComputedStyle(stage).fontFamily);
+  // the statement shown over the ring: page text, placed and sized each frame
+  const floatText = stage.querySelector<HTMLElement>('[data-portal-float]');
+  const centre = new THREE.Vector3();
+  const above = new THREE.Vector3();
+  let floatShown = false;
+  const placeText = (alpha: number) => {
+    if (!floatText) return;
+    if (alpha <= 0.002) {
+      if (floatShown) floatText.style.opacity = '0';
+      floatShown = false;
+      return;
+    }
+    // the ring's centre and a point one font size above it, on screen
+    statement.group.getWorldPosition(centre);
+    above.copy(centre).y += statement.fontSize;
+    centre.project(water.camera);
+    above.project(water.camera);
+    const x = (centre.x * 0.5) * w;
+    const y = (-centre.y * 0.5) * h;
+    const size = ((above.y - centre.y) * 0.5) * h;
+    floatText.style.fontSize = `${size.toFixed(2)}px`;
+    floatText.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    floatText.style.opacity = alpha.toFixed(3);
+    floatShown = true;
+  };
   const statementZ = path.startZ - STATEMENT.lead - STATEMENT.ahead;
   statement.group.position.set(0, path.height, statementZ);
   // the camera's resting sightline rises this much over path.lookAhead
@@ -283,6 +335,9 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     tScene: { value: water.output() },
     uAsp: { value: new THREE.Vector2(w / h, 1) },
     uR: { value: 0 },
+    tExit: { value: null as THREE.Texture | null },
+    uExitOn: { value: 0 },
+    uExitSoft: { value: 0.01 },
     uMax: { value: 1 },
     uTime: { value: 0 },
     uFog: { value: 0 },
@@ -383,8 +438,10 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     const t = reduced ? 0 : (now - start) / 1000;
 
     const opening = easeInOut(clamp01(p / OPEN_END));
-    const closing = 1 - easeInOut(clamp01((p - CLOSE_START) / (1 - CLOSE_START)));
-    const open = Math.min(opening, closing);
+    // after the finale the portal no longer closes: a way out opens behind the
+    // platforms and grows at the camera (water/config.js: finale.exit)
+    const exitK = clamp01((p - CLOSE_START) / (1 - CLOSE_START));
+    const open = exitK >= 0.999 ? 0 : opening;
 
     const speed = Math.abs(getLenis()?.velocity ?? 0);
     fast += (Math.min(1, speed / 40) - fast) * 0.08;
@@ -398,6 +455,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     if (open <= 0.001) {
       renderer.setRenderTarget(null);
       renderer.clear();
+      placeText(0);
       return;
     }
 
@@ -417,11 +475,16 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     const shown = smooth(MISSION.in[0], MISSION.in[1], p) * (D > 0 ? 1 : 0);
     statement.update(
       clamp01((p - MISSION.fill[0]) / (MISSION.fill[1] - MISSION.fill[0])),
-      shown * smooth(STATEMENT.textGone[1], STATEMENT.textGone[0], D),
       shown * smooth(STATEMENT.ringGone[1], STATEMENT.ringGone[0], D),
     );
     water.render(t);
+    // after the render: the camera's matrices are this frame's
+    placeText(shown * smooth(STATEMENT.textGone[1], STATEMENT.textGone[0], D));
     uniforms.tScene.value = water.output();
+    const mask = water.exit(exitK);
+    uniforms.tExit.value = mask;
+    uniforms.uExitOn.value = mask ? 1 : 0;
+    uniforms.uExitSoft.value = FINALE.exit.soft + FINALE.exit.softGrow * exitK;
 
     renderer.setRenderTarget(null);
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;

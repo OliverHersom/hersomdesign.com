@@ -48,8 +48,12 @@ void main() {
   vec2 base = vec2(aOffset.x, z);
   float ground = sampleHeight(base);
 
-  // no grass under water; blades grow in at the far edge of the patch
-  float grow = smoothstep(0.05, 0.6, ground) * smoothstep(zMin, zMin + 25.0, z);
+  // no grass under water or on the beach (it tops out at 0.32). Up from
+  // the sand it starts sparse, in clumps, short, and thickens up the slope:
+  // each blade has its own height at which it appears
+  float clump = tNoise(base * 0.45) * 0.5 + tNoise(base * 1.7) * 0.25;
+  float from = 0.36 + aRand * aRand * 0.55 + clump * 0.35;
+  float grow = smoothstep(from, from + 0.25, ground) * smoothstep(zMin, zMin + 25.0, z);
 
   float h = uv.y;
   vec3 p = position;

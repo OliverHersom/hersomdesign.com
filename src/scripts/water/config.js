@@ -22,7 +22,8 @@ export const palette = {
   grassTip: new THREE.Color('#f9dfea'),
   terrainLow: new THREE.Color('#e6c0d3'), // close to the grass, so gaps between blades don't sparkle
   terrainHigh: new THREE.Color('#f6e6ee'),
-  shore: new THREE.Color('#f1edf1'),
+  shore: new THREE.Color('#efe6e4'), // dry sand along the water
+  shoreWet: new THREE.Color('#c8bcc5'), // the wet sand at the water's edge
   // architecture
   wall: new THREE.Color('#f6f6f8'),
   riser: new THREE.Color('#d3d9e5'), // shaded vertical faces of the steps
@@ -95,6 +96,8 @@ export const grassPush = {
 export const terrain = {
   hillHeight: 0.7, // 1 = original height; lower = gentler hills
   channel: 5, // half-width of the water channel (smaller = hills closer together)
+  beach: 6, // how far from the shore the hills start, on average: a sandy shelf runs along the water before them
+  beachVary: 1, // how much that changes along the river (0 = a straight band; 1 = bays of sand and grass reaching nearly to the water)
   width: 280,
   zStart: 60,
   zEnd: -620,
@@ -125,13 +128,46 @@ export const path = {
 
 /** The stairs waiting at the end of the path. */
 export const finale = {
-  z: -340, // front edge of the bottom step
+  z: -325, // front edge of the bottom step
   riseFromWater: true, // emerges from the water as you approach
   riseDistance: 75, // the stairs rise over the last N units of travel, where they are close enough to see
   stagger: 0.9, // 0 = all steps rise together, 1 = top steps lead the most (each step still rises gradually)
-  steps: { count: 8, width: 44, rise: 0.42, tread: 1.3, startY: -0.3 },
-  platformDepth: 12,
-  openSeaAfter: 25, // the hills fall away this far behind the platform → open horizon
+  // Round platforms stacked on one centre like a tiered cake: each one smaller
+  // and a step higher than the one below. The top one is the landing.
+  steps: {
+    scale: 1.16, // size of the whole stack (radii and step height); the front edge stays put
+    rise: 0.43,
+    startY: -0.3,
+    center: [-0.5, -19], // x, z (back from the front edge of the bottom platform)
+    tiers: 6, // how many platforms
+    radius: 19, // radius of the bottom platform
+    shrink: 1.1, // each platform is this much smaller in radius than the one below
+  },
+  /** Arcades from Arch.svg, extruded, one each side behind the landing. */
+  arches: {
+    scale: 0.99, // size multiplier on top of height (the inner leg stays where it is)
+    rotation: -19, // degrees; turns each arcade around its inner leg. + swings the outer ends toward you (a V that opens to the camera), − away
+    height: 21.5, // world height of the whole shape (legs included)
+    depth: 2.3, // extrusion thickness
+    inner: 14.7, // distance from the river's centre line to the end that faces the river
+    z: -30.5, // front face, measured from the front of the first step
+    sink: 1.1, // how far the legs reach below the water
+    flip: true, // true = the open half arch faces the river, the solid end leg is on the outside
+  },
+  /** The way out: after the finale a round opening appears behind the platforms,
+   *  then grows and flies at the camera until it fills the screen and the page
+   *  behind shows through (portal-world.ts draws its rim). */
+  exit: {
+    y: 9, // height of its centre where it starts (floating above the platforms)
+    occlude: false, // true = the platforms and arches in front cover it; false = it floats over everything
+    behind: 4, // how far behind the back of the bottom platform it starts
+    cover: 1.15, // its final size (1 ≈ just past the screen's corners)
+    grow: 1.6, // >1 = stays small at first and grows faster towards the end
+    approach: 2.2, // >1 = holds back longer before rushing at the camera
+    soft: 0.012, // how soft its rim is (of the screen height) while small
+    softGrow: 0.07, // … and how much softer it gets as it fills the screen
+  },
+  openSeaAfter: 30, // the hills start to fall away this far behind the platforms' centre (negative = in front) → open horizon
   wave: {
     amplitude: 0.5, // slope of the swells the rising stairs push forward
     speed: 6, // world units per second
@@ -177,4 +213,8 @@ export const post = {
   aberrationCentre: 0.03, // the fringing everywhere, even in the centre (share of aberration)
   grain: 0,
   vignette: 0,
+  // the grade, in display space: saturation 1 = as rendered; depth > 1
+  // deepens the mid and light tones (a gamma), keeping white white
+  saturation: 1.3,
+  depth: 1.18,
 };

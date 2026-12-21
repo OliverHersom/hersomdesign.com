@@ -40,15 +40,19 @@ const smoothstep = (a, b, v) => {
   return t * t * (3 - 2 * t);
 };
 
-export function terrainHeight(x, z, channel, openZ, hillHeight = 1) {
+export function terrainHeight(x, z, channel, openZ, hillHeight = 1, beach = 0, beachVary = 0) {
   const side = Math.sign(x);
   const wobble = (tNoise(z * 0.035, side * 7.0) - 0.5) * 5.0;
   const d = Math.abs(x) - (channel + wobble);
-  const bank = smoothstep(-3.0, 6.0, d);
+  const sand = -1.5 + 1.82 * smoothstep(0.5, 4.0, d);
+  const bays = tNoise(z * 0.055, side * 3.1) + (tNoise(z * 0.19, side * 5.3) - 0.5) * 0.45;
+  const wide = smoothstep(0.3, 0.75, bays);
+  const dl = d - beach * (1 + (0.1 + 1.8 * wide - 1) * beachVary);
+  const bank = smoothstep(-1.0, 5.0, dl);
   const hills = tFbm(x * 0.022 + side * 13.0, z * 0.022);
-  const rise = smoothstep(0.0, 30.0, d);
+  const rise = smoothstep(0.0, 30.0, dl);
   const land = 0.3 + (hills * 2.5 + rise * (4.0 + hills * 22.0)) * hillHeight;
-  const h = -1.5 + (land + 1.5) * bank;
+  const h = sand + (Math.max(land, sand) - sand) * bank;
   const open = smoothstep(openZ, openZ - 50.0, z);
   return h + (-2.0 - h) * open;
 }
@@ -56,25 +60,25 @@ export function terrainHeight(x, z, channel, openZ, hillHeight = 1) {
 /**
  * March a ray over the terrain + water. Returns { point, onLand } or null (sky).
  */
-export function pickSurface(ray, channel, openZ, hillHeight = 1, maxDist = 160) {
+export function pickSurface(ray, channel, openZ, hillHeight = 1, beach = 0, beachVary = 0, maxDist = 160) {
   const p = new THREE.Vector3();
   let prevT = 0;
   let step = 0.25;
   for (let t = 0.5; t < maxDist; t += step) {
     ray.at(t, p);
-    const ground = Math.max(terrainHeight(p.x, p.z, channel, openZ, hillHeight), 0); // water surface at y = 0
+    const ground = Math.max(terrainHeight(p.x, p.z, channel, openZ, hillHeight, beach, beachVary), 0); // water surface at y = 0
     if (p.y <= ground) {
       // refine between the last two samples
       let lo = prevT, hi = t;
       for (let i = 0; i < 8; i++) {
         const mid = (lo + hi) / 2;
         ray.at(mid, p);
-        if (p.y <= Math.max(terrainHeight(p.x, p.z, channel, openZ, hillHeight), 0)) hi = mid;
+        if (p.y <= Math.max(terrainHeight(p.x, p.z, channel, openZ, hillHeight, beach, beachVary), 0)) hi = mid;
         else lo = mid;
       }
       ray.at(hi, p);
-      const h = terrainHeight(p.x, p.z, channel, openZ, hillHeight);
-      return { point: p, onLand: h > 0.05 };
+      const h = terrainHeight(p.x, p.z, channel, openZ, hillHeight, beach, beachVary);
+      return { point: p, onLand: h > 0.05 }; // the beach counts as land
     }
     prevT = t;
     step = Math.min(1.0, step * 1.04); // coarser further away

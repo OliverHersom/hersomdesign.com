@@ -1,0 +1,156 @@
+/**
+ * Dev-only slider panel for the finale (platforms + arches).
+ * Loaded only by `astro dev` (see portal-world.ts); never shipped in the build.
+ * Moving a slider edits config.finale in memory and rebuilds the finale live.
+ * "Copy" puts the current values on the clipboard, ready to paste into config.js.
+ */
+import { finale } from './config.js';
+
+const SLIDERS = [
+  ['Platforms'],
+  [finale, 'z', -400, -300, 1, 'distance (z)'],
+  [finale.steps, 'scale', 0.4, 2, 0.01, 'scale'],
+  [finale.steps, 'rise', 0.1, 1.5, 0.01, 'step height'],
+  [finale.steps, 'tiers', 1, 12, 1, 'tiers'],
+  [finale.steps, 'radius', 3, 40, 0.1, 'bottom radius'],
+  [finale.steps, 'shrink', 0, 5, 0.05, 'radius step'],
+  [finale.steps.center, 0, -20, 20, 0.1, 'centre x'],
+  [finale.steps.center, 1, -40, -5, 0.1, 'centre z'],
+  ['Arches'],
+  [finale.arches, 'scale', 0.3, 2.5, 0.01, 'scale'],
+  [finale.arches, 'rotation', -90, 90, 1, 'rotation°'],
+  [finale.arches, 'height', 5, 40, 0.5, 'height'],
+  [finale.arches, 'depth', 0.2, 6, 0.1, 'depth'],
+  [finale.arches, 'inner', 0, 40, 0.1, 'from centre'],
+  [finale.arches, 'z', -100, 0, 0.5, 'z (back)'],
+  [finale.arches, 'sink', 0, 10, 0.1, 'sink'],
+  [finale.arches, 'flip', 0, 1, 1, 'flip (0/1)'],
+];
+
+const round = (v) => Math.round(v * 1000) / 1000;
+
+function snippet() {
+  const s = finale.steps;
+  const a = finale.arches;
+  return `finale.z: ${round(finale.z)}
+
+  steps: {
+    scale: ${round(s.scale)},
+    rise: ${round(s.rise)},
+    startY: ${round(s.startY)},
+    center: [${round(s.center[0])}, ${round(s.center[1])}],
+    tiers: ${s.tiers},
+    radius: ${round(s.radius)},
+    shrink: ${round(s.shrink)},
+  },
+  arches: {
+    scale: ${round(a.scale)},
+    rotation: ${round(a.rotation)},
+    height: ${round(a.height)},
+    depth: ${round(a.depth)},
+    inner: ${round(a.inner)},
+    z: ${round(a.z)},
+    sink: ${round(a.sink)},
+    flip: ${!!a.flip},
+  },`;
+}
+
+export function mountFinalePanel(water) {
+  const initial = SLIDERS.filter((row) => row.length > 1).map(([obj, key]) => obj[key]);
+
+  const panel = document.createElement('div');
+  panel.setAttribute('data-lenis-prevent', '');
+  panel.style.cssText =
+    'position:fixed;top:12px;right:12px;z-index:99999;width:250px;max-height:calc(100vh - 24px);overflow:auto;' +
+    'background:rgba(20,20,26,.88);color:#eee;font:12px/1.3 system-ui,sans-serif;border-radius:10px;' +
+    'box-shadow:0 6px 24px rgba(0,0,0,.25);backdrop-filter:blur(6px);';
+
+  const head = document.createElement('button');
+  head.type = 'button';
+  head.textContent = 'Finale ▸';
+  head.style.cssText =
+    'all:unset;cursor:pointer;display:block;width:100%;box-sizing:border-box;padding:8px 12px;font-weight:600;';
+  const body = document.createElement('div');
+  body.style.cssText = 'display:none;padding:0 12px 12px;';
+  head.onclick = () => {
+    const open = body.style.display === 'none';
+    body.style.display = open ? 'block' : 'none';
+    head.textContent = open ? 'Finale ▾' : 'Finale ▸';
+  };
+  panel.append(head, body);
+
+  let queued = false;
+  const rebuild = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      water.rebuildFinale();
+    });
+  };
+
+  const inputs = [];
+  SLIDERS.forEach((row) => {
+    if (row.length === 1) {
+      const h = document.createElement('div');
+      h.textContent = row[0];
+      h.style.cssText = 'margin:10px 0 4px;font-weight:600;opacity:.7;text-transform:uppercase;font-size:10px;letter-spacing:.06em;';
+      body.append(h);
+      return;
+    }
+    const [obj, key, min, max, step, label] = row;
+    const wrap = document.createElement('label');
+    wrap.style.cssText = 'display:grid;grid-template-columns:78px 1fr 44px;gap:6px;align-items:center;margin:3px 0;';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'range', min, max, step, value: Number(obj[key]) });
+    input.style.cssText = 'width:100%;accent-color:#f6bfc4;';
+    const out = document.createElement('span');
+    out.style.cssText = 'text-align:right;font-variant-numeric:tabular-nums;';
+    const isBool = typeof obj[key] === 'boolean';
+    out.textContent = round(Number(obj[key]));
+    input.oninput = () => {
+      obj[key] = isBool ? input.value === '1' : parseFloat(input.value);
+      out.textContent = round(Number(obj[key]));
+      rebuild();
+    };
+    wrap.append(name, input, out);
+    body.append(wrap);
+    inputs.push({ obj, key, input, out });
+  });
+
+  const actions = document.createElement('div');
+  actions.style.cssText = 'display:flex;gap:6px;margin-top:10px;';
+  const btn = (text, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    b.style.cssText =
+      'flex:1;padding:6px;border:0;border-radius:6px;background:#f6bfc4;color:#16161a;font:600 12px system-ui;cursor:pointer;';
+    b.onclick = fn;
+    actions.append(b);
+    return b;
+  };
+  const copy = btn('Copy values', async () => {
+    try {
+      await navigator.clipboard.writeText(snippet());
+      copy.textContent = 'Copied ✓';
+    } catch {
+      console.log(snippet());
+      copy.textContent = 'Logged to console';
+    }
+    setTimeout(() => (copy.textContent = 'Copy values'), 1500);
+  });
+  btn('Reset', () => {
+    inputs.forEach((it, i) => {
+      it.obj[it.key] = initial[i];
+      it.input.value = Number(initial[i]);
+      it.out.textContent = round(Number(initial[i]));
+    });
+    rebuild();
+  });
+  body.append(actions);
+
+  document.body.append(panel);
+}

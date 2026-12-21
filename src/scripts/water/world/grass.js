@@ -55,7 +55,7 @@ export function createGrass({ palette, sunDirection, fog, wind, terrain, setting
     const side = rand() < 0.5 ? -1 : 1;
     // denser near the water, thinning out up the hills
     const fromShore = Math.pow(rand(), 1.7) * settings.spread;
-    offsets[i * 4 + 0] = side * (terrain.channel - 3 + fromShore);
+    offsets[i * 4 + 0] = side * (terrain.channel + (terrain.beach ?? 0) * 0.1 - 3.5 + fromShore);
     offsets[i * 4 + 1] = 0;
     offsets[i * 4 + 2] = rand() * settings.patchLength;
     offsets[i * 4 + 3] = rand() * Math.PI * 2;
