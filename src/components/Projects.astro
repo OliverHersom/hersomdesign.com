@@ -16,6 +16,8 @@ import coneva from '@/assets/projects/coneva.jpg';
 import dynamis from '@/assets/projects/dynamis-group.jpg';
 import jacando from '@/assets/projects/jacando.jpg';
 import Button from './Button.astro';
+import { caseStudies } from '@/data/case-studies';
+import { heroImage } from '@/lib/case-hero';
 
 interface Project {
   slug: string;
@@ -42,6 +44,17 @@ const rows: Project[][] = [
   ],
 ];
 const count = rows.flat().length;
+
+// projects with a case page: their card flies into its hero on click
+// (case-transition.ts), so it preloads the hero's files first
+const heroes = new Map(
+  await Promise.all(
+    caseStudies.flatMap((c) => {
+      const p = rows.flat().find((r) => r.slug === c.slug);
+      return p ? [heroImage(p.image).then((h) => [c.slug, h] as const)] : [];
+    }),
+  ),
+);
 ---
 
 <section class="work" id="projects" aria-labelledby="work-title" data-work>
@@ -74,7 +87,15 @@ const count = rows.flat().length;
       <div class={`work_row work_row--${i + 1}`}>
         {row.map((p) => (
           <article class={`work_card work_card--${p.slot}`}>
-            <a class="work_link" href={url(`/projects/${p.slug}`)} data-work-card data-cursor="Explore Case Study">
+            <a
+              class="work_link"
+              href={url(`/projects/${p.slug}`)}
+              data-work-card
+              data-cursor="Explore Case Study"
+              data-case-srcset={heroes.get(p.slug)?.srcset}
+              data-case-sizes={heroes.get(p.slug)?.sizes}
+              data-case-card={heroes.has(p.slug) ? p.slug : undefined}
+            >
               <div class="work_frame">
               <div class="work_media" data-work-media style={`--work-aspect: ${p.image.width} / ${p.image.height}`}>
                 <div class="work_inner" data-work-inner>
@@ -110,14 +131,18 @@ const count = rows.flat().length;
 
 <script>
   import { initProjects } from '@/scripts/projects';
-  document.querySelectorAll<HTMLElement>('[data-work]').forEach(initProjects);
+  import { initCaseTransition } from '@/scripts/case-transition';
+  document.querySelectorAll<HTMLElement>('[data-work]').forEach((el) => {
+    initProjects(el);
+    initCaseTransition(el);
+  });
 </script>
 
 <style>
   .work {
     /* the cards' glass boxes reach past the screen's sides (see .work_bleed) */
     overflow-x: clip;
-    --work-radius: 20px;
+    --work-radius: var(--radius-card);
     --work-row-gap: clamp(104px, 14.6vw, 210px);
     --work-title-size: var(--text-display);
     /* heading → first project */
@@ -296,6 +321,15 @@ const count = rows.flat().length;
     object-fit: cover;
   }
 
+  /* a case page's hero landing in this card (projects.ts): the plain picture
+     shows until it has eased into the card's own zoom */
+  .work_link:global(.is-landing) .work_media {
+    opacity: 1 !important;
+  }
+  .work_link:global(.is-landing) .work_bleed {
+    visibility: hidden;
+  }
+
   /* the glass/smear canvas covers the frame; the <img> stays under it as the fallback */
   .work_media :global(canvas) {
     opacity: 0;
@@ -409,7 +443,6 @@ const count = rows.flat().length;
 
   @media (max-width: 860px) {
     .work {
-      --work-radius: 16px;
       --work-row-gap: 84px;
     }
 

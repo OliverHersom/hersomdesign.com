@@ -22,7 +22,7 @@ function initWorkGlass(card: HTMLElement) {
   const inner = card.querySelector<HTMLElement>('[data-work-inner]');
   const img = card.querySelector<HTMLImageElement>('img');
   if (!media || !bleed || !inner || !img) return;
-  createGlass({
+  const glass = createGlass({
     host: bleed,
     mount: (canvas) => bleed.append(canvas),
     source: () => img,
@@ -53,6 +53,80 @@ function initWorkGlass(card: HTMLElement) {
     // warm and cool light washing over the bends, like holographic foil
     sheen: true,
   });
+  // case-transition.ts: the card eases flat before its picture is lifted out
+  card.addEventListener('case:settle', () => glass?.settle());
+  card.addEventListener('case:unsettle', () => afterArrival(() => glass?.unsettle()));
+  // back from its case page (Base.astro's head; case-transition.ts when the
+  // page comes back from the back/forward cache): the hero flies into this card
+  const land = () => landCard(card, inner, img, () => glass?.unsettle());
+  card.addEventListener('case:land', () => {
+    glass?.settle(true);
+    land();
+  });
+  if (document.documentElement.dataset.arrive === 'return' && card.dataset.caseCard === returnCard()) {
+    glass?.settle(true);
+    land();
+  }
+}
+
+/** after landing, the picture eases from the whole image into the card's own
+ *  zoom, parallax and mouse drift, s */
+const LAND_EASE = 0.9;
+
+/**
+ * The hero flies back into `card`. The hero shows the whole image; the card
+ * shows it zoomed in, shifted by its parallax and the mouse (transforms on
+ * `inner`). So while the picture flies and lands, the image inside cancels
+ * those out (the card shows the whole image too, as the plain <img>, the
+ * glass canvas hidden); then it eases into them, and the glass takes over.
+ */
+function landCard(card: HTMLElement, inner: HTMLElement, img: HTMLImageElement, done: () => void) {
+  card.classList.add('is-landing');
+  const k = { v: 1 }; // how much of the card's transform is cancelled
+  const counter = () => {
+    const s = Number(gsap.getProperty(inner, 'scale')) || 1;
+    const tx = Number(gsap.getProperty(inner, 'x')) || 0;
+    const ty = (Number(gsap.getProperty(inner, 'y')) || 0) + ((Number(gsap.getProperty(inner, 'yPercent')) || 0) / 100) * inner.offsetHeight;
+    const scale = 1 + (1 / s - 1) * k.v;
+    img.style.transform = `scale(${scale}) translate(${-tx * k.v}px, ${-ty * k.v}px)`;
+  };
+  counter();
+  gsap.ticker.add(counter);
+  afterArrival(() => {
+    gsap.to(k, {
+      v: 0,
+      duration: LAND_EASE,
+      ease: 'power2.inOut',
+      onComplete: () => {
+        gsap.ticker.remove(counter);
+        img.style.transform = '';
+        card.classList.remove('is-landing');
+        done();
+      },
+    });
+  });
+}
+
+/** the card the case page was closed back into */
+function returnCard() {
+  try {
+    return sessionStorage.getItem('hd-card');
+  } catch {
+    return null;
+  }
+}
+
+/** run `fn` once the page's arrival transition is over (Base.astro removes
+ *  `data-arrive` when it ends), or now if there is none */
+function afterArrival(fn: () => void) {
+  const html = document.documentElement;
+  if (!html.dataset.arrive) return fn();
+  const mo = new MutationObserver(() => {
+    if (html.dataset.arrive) return;
+    mo.disconnect();
+    fn();
+  });
+  mo.observe(html, { attributes: true, attributeFilter: ['data-arrive'] });
 }
 
 /**

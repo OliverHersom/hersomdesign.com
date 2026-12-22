@@ -35,7 +35,7 @@
   --color-white-25: #ffffff40;     /* White 25 */
   --color-white-15: rgb(255 255 255 / 0.15);
   --color-ink: #070707;            /* hero gradient base / page bg */
-  --color-bg: var(--color-ink);
+  --color-bg: #09090c; /* the Unicorn scenes' base colour, so pages and transitions match */
   --color-fg: var(--color-white);
 
   /* Type */
@@ -101,6 +101,9 @@
   /* Radius */
   --radius-pill: 56px;
   --radius-media: 32px;
+  /* project cards and case pictures: one radius, so a card flying into a
+     case page's hero (and back) keeps its corners */
+  --radius-card: 20px;
 
   /* Motion */
   --ease-out: cubic-bezier(0.3, 0.9, 0.1, 1);

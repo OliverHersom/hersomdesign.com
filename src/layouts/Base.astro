@@ -12,11 +12,14 @@ import fontMedium from '@/assets/fonts/RaleGroteskBase-Medium.woff2?url';
 interface Props {
   title?: string;
   description?: string;
+  /** the footer scene and footer (off on case pages, which end on the next project) */
+  footer?: boolean;
 }
 
 const {
   title = 'hersom design — Web & Digital Design Studio',
   description = 'Shaping industry leading websites and brands. Branding, UI/UX and Webflow development for ambitious companies.',
+  footer = true,
 } = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -38,6 +41,68 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
 
+    <!-- page transitions: only the ones the project cards and the case
+         pages' close button start (case-transition.ts, case-close.ts) play;
+         every other navigation skips them. data-arrive says which:
+         card    the card's picture flies into the case page's hero
+         return  the hero flies back into its card on the home page, which
+                 is named for it here, before the page first paints -->
+    <script is:inline>
+      (function () {
+        var html = document.documentElement;
+        var named = null;
+        function take() {
+          var v = null;
+          try {
+            v = sessionStorage.getItem('hd-arrive');
+            sessionStorage.removeItem('hd-arrive');
+          } catch (e) {}
+          return v;
+        }
+        function arrive(v) {
+          if (v) html.dataset.arrive = v;
+          else delete html.dataset.arrive;
+          if (v !== 'return') return;
+          var slug = null;
+          try {
+            slug = sessionStorage.getItem('hd-card');
+          } catch (e) {}
+          if (!slug || !/^[a-z0-9-]+$/.test(slug)) return;
+          named = document.createElement('style');
+          named.dataset.card = '[data-case-card="' + slug + '"]';
+          named.textContent =
+            '[data-case-card="' + slug + '"] [data-work-media] { view-transition-name: case-hero; opacity: 1 !important; }' +
+            '[data-case-card="' + slug + '"] [data-work-bleed] { visibility: hidden; }';
+          document.head.appendChild(named);
+        }
+        arrive(take());
+        addEventListener('pageshow', function (e) {
+          if (e.persisted) arrive(take());
+        });
+        addEventListener('pagereveal', function (e) {
+          var vt = e.viewTransition;
+          function end() {
+            delete html.dataset.arrive;
+            if (named) named.remove();
+            named = null;
+          }
+          if (!vt) return end();
+          // a skipped or aborted transition rejects: the page simply shows
+          vt.ready.catch(function () {});
+          if (!html.dataset.arrive) return vt.skipTransition();
+          // back from a later project (opened by scrolling on): its card may be
+          // far from where the visitor left the page. Bring it into view first,
+          // so the picture flies into a card on screen
+          if (html.dataset.arrive === 'return' && named) {
+            var card = document.querySelector(named.dataset.card + ' [data-work-media]');
+            var r = card && card.getBoundingClientRect();
+            if (r && (r.bottom < 0 || r.top > innerHeight)) scrollBy(0, r.top - (innerHeight - r.height) / 2);
+          }
+          vt.finished.then(end, end);
+        });
+      })();
+    </script>
+
     <link rel="icon" href={url('/favicon.svg')} type="image/svg+xml" />
 
     <!-- Fonts are self-hosted and preloaded so the hero split never reflows -->
@@ -49,8 +114,8 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <main>
       <slot />
     </main>
-    <FooterScene />
-    <Footer />
+    {footer && <FooterScene />}
+    {footer && <Footer />}
     <Scrollbar />
     <Cursor />
 

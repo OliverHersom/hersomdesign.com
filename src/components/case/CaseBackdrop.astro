@@ -1,0 +1,24 @@
+---
+/**
+ * The case pages' background: a fixed, full-screen Unicorn Studio scene that
+ * follows the cursor, behind everything (the case sections are transparent).
+ */
+import UnicornScene from '../UnicornScene.astro';
+
+const CASE_SCENE = 'VJkpftH8vBIXZuc6mLvR';
+---
+
+<div class="case-backdrop" aria-hidden="true">
+  <UnicornScene projectId={CASE_SCENE} />
+</div>
+
+<style>
+  .case-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+  }
+</style>

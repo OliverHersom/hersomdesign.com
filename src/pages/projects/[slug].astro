@@ -1,0 +1,32 @@
+---
+/**
+ * /projects/<slug>: one page per case study in data/case-studies.ts, all
+ * from the same template. The project cards on the home page link here.
+ */
+import Base from '@/layouts/Base.astro';
+import CaseStudy from '@/components/case/CaseStudy.astro';
+import CaseBackdrop from '@/components/case/CaseBackdrop.astro';
+import CaseNext from '@/components/case/CaseNext.astro';
+import { caseStudies, type CaseStudy as Study } from '@/data/case-studies';
+
+export function getStaticPaths() {
+  return caseStudies.map((study, i) => ({
+    params: { slug: study.slug },
+    props: { study, nextStudy: caseStudies[(i + 1) % caseStudies.length] },
+  }));
+}
+
+interface Props {
+  study: Study;
+  nextStudy: Study;
+}
+
+const { study, nextStudy } = Astro.props;
+---
+
+<!-- no footer: the page ends by opening the next project -->
+<Base title={study.seo.title} description={study.seo.description} footer={false}>
+  <CaseBackdrop />
+  <CaseStudy study={study} />
+  <CaseNext next={nextStudy} />
+</Base>

@@ -1,0 +1,91 @@
+---
+/**
+ * One visual of a case study: an image, or a muted looping video that only
+ * plays while it is on screen (scripts/case-study.ts).
+ */
+import type { Media } from '@/data/case-studies';
+import { heroImage } from '@/lib/case-hero';
+
+interface Props {
+  media: Media;
+  /** the hero loads at once; everything else lazily */
+  eager?: boolean;
+  class?: string;
+  /** names it for the page transition from the home page card */
+  transitionName?: string;
+  /** no drift while scrolling (the hero: it has to match the card exactly) */
+  still?: boolean;
+  /** the image's rendered width, for the browser's pick of file */
+  sizes?: string;
+}
+
+const { media, eager = false, class: className, transitionName, still = false, sizes } = Astro.props;
+// images from src/assets come resized, as the same files the home card preloads
+const local = typeof media.src === 'string' ? null : await heroImage(media.src, sizes);
+const src = typeof media.src === 'string' ? media.src : local!.src;
+const width = local?.width ?? media.width;
+const height = local?.height ?? media.height;
+const ratio = width && height ? `${width} / ${height}` : undefined;
+const style = [ratio && `aspect-ratio: ${ratio}`, transitionName && `view-transition-name: ${transitionName}`]
+  .filter(Boolean)
+  .join('; ');
+---
+
+<div
+  class:list={['case_media', still && 'case_media--still', className]}
+  style={style || undefined}
+  data-case-media={still ? undefined : ''}
+>
+  {
+    media.kind === 'video' ? (
+      <video
+        src={src}
+        poster={media.poster}
+        aria-label={media.alt}
+        muted
+        loop
+        playsinline
+        preload={eager ? 'auto' : 'metadata'}
+        autoplay={eager}
+        data-case-video
+      />
+    ) : (
+      <img
+        src={src}
+        srcset={local?.srcset}
+        sizes={local?.sizes}
+        alt={media.alt}
+        width={width}
+        height={height}
+        loading={eager ? 'eager' : 'lazy'}
+        fetchpriority={eager ? 'high' : undefined}
+        decoding={eager ? 'sync' : 'async'}
+      />
+    )
+  }
+</div>
+
+<style>
+  .case_media {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    background: rgb(255 255 255 / 0.04);
+  }
+
+  .case_media img,
+  .case_media video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    /* drawn slightly larger, so the scroll drift (case-study.ts) never shows an edge */
+    transform: scale(1.06);
+    transform-origin: 50% 50%;
+  }
+
+  .case_media--still img,
+  .case_media--still video {
+    transform: none;
+  }
+</style>

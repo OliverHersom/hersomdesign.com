@@ -92,3 +92,58 @@ html.lenis body {
 .lenis.lenis-smooth iframe {
   pointer-events: none;
 }
+
+/* ---- page transitions: home page card ⇄ case study ----
+   (case-transition.ts, case-close.ts, the hand-off in Base.astro's head)
+   Every page opts in to cross-document view transitions, but the head script
+   skips them unless a card or the close button started one. The picture
+   flies between the card's place and the hero's; around it the arriving page
+   fades and rises in. */
+@view-transition {
+  navigation: auto;
+}
+
+/* the leaving page is already ink round the picture: it just stays behind */
+html[data-arrive]::view-transition-old(root) {
+  animation: none;
+}
+
+html[data-arrive]::view-transition-new(root) {
+  /* a fade only: the background is the same colour on both pages, so only
+     the contents appear (moving the page would carry its background along) */
+  animation: case-arrive 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.55s both;
+}
+
+html[data-arrive]::view-transition-group(case-hero) {
+  animation-duration: 1.1s;
+  animation-timing-function: cubic-bezier(0.7, 0, 0.15, 1);
+  /* the pictures in flight are stretched snapshots, their rounded corners
+     stretched with them: clip the flight to the one radius instead */
+  overflow: clip;
+  border-radius: var(--radius-card);
+}
+
+/* the same picture on both sides: no crossfade. The arriving one draws over
+   the leaving one, which still shows if the new one hasn't painted yet */
+html[data-arrive='card']::view-transition-old(case-hero),
+html[data-arrive='card']::view-transition-new(case-hero),
+html[data-arrive='return']::view-transition-old(case-hero),
+html[data-arrive='return']::view-transition-new(case-hero) {
+  animation: none;
+  height: 100%;
+  object-fit: cover;
+}
+
+@keyframes case-arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+
+/* phones: the cards' smaller corners */
+@media (max-width: 860px) {
+  :root {
+    --radius-card: 16px;
+  }
+}

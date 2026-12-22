@@ -1,0 +1,166 @@
+---
+/**
+ * The end of a case page: keep scrolling to open the next project.
+ *
+ * The stage pins for a few screens. "Next project" and the next client's
+ * name stand in the middle over a small card of the next project, and a line
+ * under "(Keep scrolling)" fills as the visitor scrolls on. Meanwhile the
+ * card grows into exactly where the next page's hero sits; at the end the
+ * next page opens and the picture carries over (case-next.ts, page-lift.ts).
+ */
+import type { CaseStudy } from '@/data/case-studies';
+import { heroImage } from '@/lib/case-hero';
+import { url } from '@/lib/url';
+
+interface Props {
+  next: CaseStudy;
+}
+
+const { next } = Astro.props;
+const href = url(`/projects/${next.slug}`);
+// the same files the next page's hero uses: the browser already has them
+const pic = typeof next.hero.src === 'string' ? null : await heroImage(next.hero.src);
+const src = pic?.src ?? (next.hero.src as string);
+const width = pic?.width ?? next.hero.width ?? 16;
+const height = pic?.height ?? next.hero.height ?? 9;
+---
+
+<section
+  class="case_next"
+  aria-label="Next project"
+  data-case-next
+  data-next-href={href}
+  data-next-slug={next.slug}
+  data-next-ratio={width / height}
+>
+  <div class="case_next-stage">
+    <div class="case_next-frame" data-next-frame aria-hidden="true">
+      <img src={src} srcset={pic?.srcset} sizes={pic?.sizes} alt="" width={width} height={height} loading="lazy" decoding="async" />
+    </div>
+
+    <a class="case_next-text" href={href} data-next-text data-cursor="Next Project">
+      <span class="case_next-label">Next project</span>
+      <span class="case_next-title">{next.client}</span>
+    </a>
+
+    <div class="case_next-hint" data-next-hint aria-hidden="true">
+      <span>(Keep scrolling)</span>
+      <span class="case_next-track"><span class="case_next-fill" data-next-fill></span></span>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* the scroll room the stage stays pinned through (case-next.ts reads it) */
+  .case_next {
+    position: relative;
+    height: 300vh;
+    margin-top: clamp(80px, 12vw, 180px);
+  }
+
+  .case_next-stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100lvh;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+
+  /* positioned by case-next.ts: a small card in the middle, growing into the
+     next page's hero (left/top/width/height in screen px) */
+  .case_next-frame {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: min(26vw, 380px);
+    aspect-ratio: var(--next-ratio, 16 / 9);
+    translate: -50% -50%;
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    background: rgb(255 255 255 / 0.04);
+    pointer-events: none;
+  }
+
+  .case_next-frame img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .case_next-text {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    justify-items: center;
+    gap: clamp(8px, 1vw, 14px);
+    color: var(--color-fg);
+    text-decoration: none;
+    text-align: center;
+    padding: 0 var(--page-margin);
+  }
+
+  .case_next-label {
+    font-size: var(--text-label);
+    color: rgb(255 255 255 / 0.6);
+  }
+
+  .case_next-title {
+    font-size: var(--text-display);
+    font-weight: 500;
+    line-height: 0.9;
+    letter-spacing: -0.03em;
+  }
+
+  .case_next-hint {
+    position: absolute;
+    left: 50%;
+    /* clear of the menu bar at the screen's bottom */
+    bottom: clamp(110px, 17vh, 170px);
+    translate: -50% 0;
+    z-index: 1;
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    font-size: var(--text-label);
+    color: rgb(255 255 255 / 0.6);
+  }
+
+  .case_next-track {
+    position: relative;
+    width: clamp(120px, 12vw, 180px);
+    height: 1px;
+    background: rgb(255 255 255 / 0.18);
+    overflow: hidden;
+  }
+
+  .case_next-fill {
+    position: absolute;
+    inset: 0;
+    background: var(--color-fg);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .case_next {
+      height: auto;
+    }
+    .case_next-stage {
+      position: relative;
+      height: 80vh;
+    }
+    .case_next-hint {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  import { initCaseNext } from '@/scripts/case-next';
+  document.querySelectorAll<HTMLElement>('[data-case-next]').forEach(initCaseNext);
+</script>
