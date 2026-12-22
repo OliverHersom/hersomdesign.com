@@ -134,6 +134,20 @@ html[data-arrive='return']::view-transition-new(case-hero) {
   object-fit: cover;
 }
 
+/* into a case page: the hero may be cropped tighter than the card, so the
+   leaving picture (the whole image) flies, and the frame's own shape crops it
+   to just what the hero shows. The hero, sharper, fades in as it lands */
+html[data-arrive='card']::view-transition-new(case-hero) {
+  animation: case-land 1.1s linear both;
+}
+
+@keyframes case-land {
+  0%,
+  80% {
+    opacity: 0;
+  }
+}
+
 @keyframes case-arrive {
   from {
     opacity: 0;

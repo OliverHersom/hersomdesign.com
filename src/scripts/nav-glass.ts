@@ -23,6 +23,8 @@ export const NAV_GLASS = {
 };
 
 export function supportsNavGlass() {
+  // dev only: ?noglass shows what Safari and Firefox get
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('noglass')) return false;
   const brands = (navigator as Navigator & { userAgentData?: { brands: { brand: string }[] } }).userAgentData?.brands;
   if (brands) return brands.some((b) => b.brand === 'Chromium');
   return /Chrome\/|Edg\//.test(navigator.userAgent) && !/Firefox\//.test(navigator.userAgent);
@@ -44,7 +46,10 @@ const MAP_MAX_DPR = 2;
 /** feDisplacementMap doesn't smooth its samples: a sharp backdrop comes out
  *  stair-stepped along the rim. It is always softened at least this much
  *  (px) before it is bent; lenses with frosting of their own use theirs. */
-const MIN_SOFT = 0.6;
+export const MIN_SOFT = 0.6;
+
+/** colours are a little richer through the glass */
+export const SATURATE = 1.3;
 
 /** displacement map for a w × h pill (css px): R/G = 0.5 ± pull along x/y */
 function buildMap(w: number, h: number, band: number, P: GlassParams) {
@@ -128,12 +133,12 @@ export function glassFilterMarkup(id: string) {
     keep('0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0', 'b') +
     `<feBlend in="r" in2="g" mode="screen" result="rg"/>` +
     `<feBlend in="rg" in2="b" mode="screen" result="rgb"/>` +
-    `<feColorMatrix in="rgb" type="saturate" values="1.3"/>` +
+    `<feColorMatrix in="rgb" type="saturate" values="${SATURATE}"/>` +
     `</filter>`
   );
 }
 
-const bandOf = (P: GlassParams, H: number) => Math.min(P.bevelMax, Math.max(P.bevelMin, H * P.bevel), H / 2);
+export const bandOf = (P: GlassParams, H: number) => Math.min(P.bevelMax, Math.max(P.bevelMin, H * P.bevel), H / 2);
 
 /** size a lens filter's displacement map and strengths to a W × H pill */
 export function fitGlassFilter(filter: SVGFilterElement, W: number, H: number, P: GlassParams) {

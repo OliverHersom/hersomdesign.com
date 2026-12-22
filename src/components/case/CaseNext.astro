@@ -9,7 +9,7 @@
  * next page opens and the picture carries over (case-next.ts, page-lift.ts).
  */
 import type { CaseStudy } from '@/data/case-studies';
-import { heroImage } from '@/lib/case-hero';
+import { caseRatio, heroImage } from '@/lib/case-hero';
 import { url } from '@/lib/url';
 
 interface Props {
@@ -31,7 +31,8 @@ const height = pic?.height ?? next.hero.height ?? 9;
   data-case-next
   data-next-href={href}
   data-next-slug={next.slug}
-  data-next-ratio={width / height}
+  data-next-ratio={caseRatio(width, height)}
+  style={`--next-ratio: ${caseRatio(width, height)}`}
 >
   <div class="case_next-stage">
     <div class="case_next-frame" data-next-frame aria-hidden="true">

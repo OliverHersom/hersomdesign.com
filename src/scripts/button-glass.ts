@@ -8,7 +8,10 @@
  * blends between them (mixGlass) as the button is hovered, so nothing is
  * rebuilt while it moves.
  *
- * Chromium only (SVG filters in backdrop-filter); elsewhere buttons stay flat.
+ * Chromium only (SVG filters in backdrop-filter). Elsewhere the primary
+ * button's lens is drawn in WebGL (button-lens.ts); nothing there can bend the
+ * page behind a secondary one, so that gets frosted glass with a lit, faintly
+ * coloured rim (.is-frosted in Button.astro).
  */
 import { gsap } from './motion';
 import { fitGlassMaps, glassFilterMarkup, mixGlass, supportsNavGlass, type GlassParams } from './nav-glass';
@@ -77,7 +80,7 @@ const fit = new Map<Element, Fit>();
 const DESIGN_H = 50;
 
 /** settings scaled to a button h px tall, so the lens keeps its proportions */
-function glassFor(h: number, P: GlassParams): GlassParams {
+export function glassFor(h: number, P: GlassParams): GlassParams {
   const k = h / DESIGN_H;
   return { ...P, bevelMin: P.bevelMin * k, bevelMax: P.bevelMax * k, blur: P.blur * k };
 }
@@ -97,7 +100,11 @@ let count = 0;
 
 /** give one button's glass layer its lens */
 function addButtonGlass(layer: HTMLElement) {
-  if (!supportsNavGlass() || fit.has(layer)) return;
+  if (fit.has(layer)) return;
+  if (!supportsNavGlass()) {
+    if (layer.closest('.btn--secondary')) layer.classList.add('is-frosted');
+    return;
+  }
   if (!svg) {
     svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('aria-hidden', 'true');

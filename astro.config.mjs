@@ -24,4 +24,12 @@ export default defineConfig({
   image: {
     layout: 'constrained',
   },
+  vite: {
+    build: {
+      // the oldest browsers the CSS is written for. Without it the minifier
+      // keeps only one of backdrop-filter / -webkit-backdrop-filter: Safari
+      // up to 17 needs the second, everything else the first
+      cssTarget: ['chrome111', 'safari16.4', 'firefox128'],
+    },
+  },
 });

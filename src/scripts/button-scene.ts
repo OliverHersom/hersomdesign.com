@@ -12,6 +12,7 @@
  *   the button keeps only its glass, glow and border.
  */
 import { gsap, prefersReducedMotion } from './motion';
+import { lensOverScene } from './button-lens';
 import { url } from '@/lib/url';
 
 const PROJECT_ID = '1NoOBFdsiTDncLSkGI0P';
@@ -25,7 +26,12 @@ const BUTTON_SCENE = {
 };
 
 type Layer = { speed: number; animating?: boolean };
-type Scene = { layers: Layer[]; destroy?: () => void };
+type Scene = {
+  layers: Layer[];
+  destroy?: () => void;
+  renderFrame?: (...args: unknown[]) => unknown;
+  rendering?: boolean;
+};
 type Runtime = {
   addScene: (opts: Record<string, unknown>) => Promise<Scene>;
 };
@@ -91,6 +97,7 @@ async function mount(btn: HTMLElement) {
       fps: 60,
       lazyLoad: false,
     });
+    lensOverScene(btn, host, scene);
     host.classList.add('is-ready');
     speedControl(btn, scene);
   } catch (err) {

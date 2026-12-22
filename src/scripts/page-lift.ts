@@ -45,10 +45,9 @@ export function lift(frame: HTMLElement, img: HTMLImageElement, from = 'none'): 
     height: `${r.height}px`,
     overflow: 'hidden',
     borderRadius: getComputedStyle(frame).borderTopLeftRadius,
-    background: '#151515',
+    // no background: only the picture flies, the frame stays on the old page
     zIndex: '2147483001',
     pointerEvents: 'none',
-    viewTransitionName: 'case-hero',
   });
   const pic = document.createElement('img');
   pic.src = img.currentSrc || img.src;
@@ -60,6 +59,9 @@ export function lift(frame: HTMLElement, img: HTMLImageElement, from = 'none'): 
     height: '100%',
     objectFit: 'cover',
     transform: from,
+    // on the picture, not its rounded box: the flight is clipped to the
+    // corner radius itself (global.css), rounded corners would stretch in it
+    viewTransitionName: 'case-hero',
   });
   copy.append(pic);
 

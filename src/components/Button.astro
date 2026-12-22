@@ -122,6 +122,25 @@ const primary = variant === 'primary';
     backdrop-filter: var(--btn-glass);
   }
 
+  /* secondary, where the lens can't run (Safari, Firefox): frosted glass, its
+     rim lit and split into a little warm and cool, stronger on hover */
+  .btn_glass:global(.is-frosted) {
+    --btn-frost-warm: rgb(255 170 120 / 0.1);
+    --btn-frost-cool: rgb(120 170 255 / 0.14);
+    backdrop-filter: blur(2px) saturate(1.3) brightness(1.08);
+    box-shadow:
+      inset var(--btn-rim) var(--btn-rim) 0 rgb(255 255 255 / var(--btn-rim-a)),
+      inset 0.22em 0.12em 0.4em -0.12em var(--btn-frost-warm),
+      inset -0.22em -0.12em 0.4em -0.12em var(--btn-frost-cool);
+    transition: box-shadow var(--btn-ease-t) var(--ease-out);
+  }
+
+  .btn:is(:hover, :focus-visible) .btn_glass:global(.is-frosted) {
+    backdrop-filter: blur(4px) saturate(1.3) brightness(1.08);
+    --btn-frost-warm: rgb(255 160 100 / 0.3);
+    --btn-frost-cool: rgb(110 160 255 / 0.4);
+  }
+
   /* ---- primary: the Unicorn scene ---- */
   .btn_scene {
     position: absolute;
@@ -135,6 +154,19 @@ const primary = variant === 'primary';
 
   .btn_scene:global(.is-ready) {
     opacity: var(--btn-scene-a);
+  }
+
+  /* where the lens is drawn in WebGL (button-lens.ts): over the scene, which
+     keeps running unseen under it */
+  .btn_scene :global(.btn_lens) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .btn_scene:global(.has-lens) :global(canvas:not(.btn_lens)) {
+    opacity: 0;
   }
 
   /* the soft light along the bottom edge (above the scene) */
