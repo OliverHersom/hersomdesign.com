@@ -138,9 +138,16 @@ const frag = /* glsl */ `
   uniform float uWobble;
   uniform float uRipple;
   uniform float uGlow;
-  uniform sampler2D tExit; // the way out: white where its disc shows
+  uniform vec3 uExitC;     // the way out on screen: centre (0..1), radius (of the height)
   uniform float uExitOn;   // 0 before it starts
-  uniform float uExitSoft; // how soft its rim is, of the screen height
+  uniform float uExitK;    // how far it has opened, 0 → 1
+  uniform float uExitWarp; // how much its rim wavers and swirls
+  uniform float uFilm;     // the film look while it opens
+  uniform float uExitBend;   // how much the world bends towards it
+  uniform float uExitGlow;   // the halo's strength
+  uniform float uExitSpin;   // how fast it turns anticlockwise (radians a second)
+  uniform float uExitSparks; // the small sparks round it (0 = none)
+  uniform float uExitSparkReach; // how far past the ring they get, of its radius (log)
   uniform float uSoft;   // sets how wide the blurred zone around the rim is
   uniform float uSpread; // blur length along the radius at the rim
   uniform float uFog;    // the fog bank: 0 thick … 1 broken through
@@ -251,23 +258,101 @@ const frag = /* glsl */ `
 
     // the way out: a hole where its disc shows, with the same rim as the
     // portal (white → lavender-pink → purple → blue) fading into the page
+    // the way out: a hole ringed by a thin white-hot band of light with
+    // prism-coloured fringes, a soft halo and small drifting sparks; the
+    // world around it bends towards it like a lens
     if (uExitOn > 0.0) {
-      float hole = 0.0;
-      for (int i = 0; i < 24; i++) {
-        float ang = float(i) * 2.39996 + hash(vUv * 731.0) * 6.2832;
-        float rad = uExitSoft * sqrt((float(i) + 0.5) / 24.0);
-        vec2 o = vec2(cos(ang), sin(ang)) * rad / uAsp;
-        hole += texture2D(tExit, vUv + o).r;
+      vec2 c0 = vUv - 0.5;
+      vec2 pe = (vUv - uExitC.xy) * uAsp; // from its centre, in screen heights
+      float R = uExitC.z;
+      float rl = length(pe);
+      // turned slowly anticlockwise: everything round the ring uses this angle
+      float ang = atan(pe.y, pe.x) - uTime * uExitSpin;
+      // the rim wavers: slow flowing noise round the circle
+      float wav = (noise(vec2(ang * 1.6 + uTime * 0.35, uTime * 0.2)) - 0.5) * 0.7
+        + sin(ang * 3.0 + uTime * 0.6) * 0.2 + sin(ang * 5.0 - uTime * 0.9) * 0.1;
+      float d = rl - R * (1.0 + wav * uExitWarp * 3.0);
+      float f = smoothstep(0.0, 0.12, uExitK) * (1.0 - smoothstep(0.85, 1.0, uExitK));
+      float w = 0.003 + R * 0.012; // the ring's width
+
+      // lens: the world near the rim is pulled in towards the hole, a little
+      // more for red than for blue, with a slow ripple running round it
+      vec2 nrm = pe / max(rl, 1e-4);
+      float near = exp(-max(d, 0.0) / (0.05 + R * 0.25)) * step(0.0, d);
+      float ripple = 1.0 + 0.3 * sin(ang * 6.0 + uTime * 1.1) + 0.25 * sin(d * 90.0 - uTime * 2.4);
+      vec2 bend = -nrm * near * uExitBend * ripple * smoothstep(0.0, 0.1, uExitK) / uAsp;
+      if (near > 0.002) {
+        vec3 bent = vec3(
+          texture2D(tScene, vUv + bend * 1.3).r,
+          texture2D(tScene, vUv + bend).g,
+          texture2D(tScene, vUv + bend * 0.7).b
+        );
+        col = bent * outA;
       }
-      hole /= 24.0;
-      float te = hole;
-      float aE = 1.0 - smoothstep(0.35, 1.0, te);
-      aE *= aE * (3.0 - 2.0 * aE);
-      vec3 mE = mix(vec3(1.0), uRimA, smoothstep(0.0, 0.3, te) * uRainbow);
-      mE = mix(mE, uRimB, smoothstep(0.25, 0.6, te) * uRainbow);
-      mE = mix(mE, uRimC, smoothstep(0.55, 0.95, te) * uRainbow);
-      col *= mE * aE;
-      outA *= aE;
+
+      // the world stops at the rim, and dims a touch just outside it so the
+      // light stands out
+      float aE = smoothstep(-w * 0.6, w * 0.6, d);
+      float dim = exp(-max(d, 0.0) / (0.04 + R * 0.12)) * 0.3 * f;
+
+      // the ring: a white-hot core with thin prism colours either side of it,
+      // shifting through the spectrum round the ring and drifting slowly
+      float core = exp(-pow(d / w, 2.0));
+      float fringe = exp(-pow((abs(d) - w * 1.6) / (w * 1.1), 2.0));
+      vec3 spectrum = 0.5 + 0.5 * cos(6.2832 * (ang / 6.2832 * 2.0 + d / (w * 5.0) - uTime * 0.04 + vec3(0.0, 0.33, 0.67)));
+      vec3 light = spectrum * fringe * 0.85 + vec3(1.0, 0.99, 0.97) * core * 1.5;
+      // the colours turning round the whole portal: the halo takes on the
+      // spectrum too, and only the faintest swirl shows in the dark inside
+      vec3 hue = 0.5 + 0.5 * cos(6.2832 * (ang / 6.2832 * 2.0 - uTime * 0.04 + vec3(0.0, 0.33, 0.67)));
+      vec3 haloCol = mix(vec3(0.88, 0.92, 1.0), hue, 0.45);
+      float swirlBands = 0.97 + 0.03 * sin(ang * 7.0 + d * 35.0 / (0.3 + R));
+      // a soft halo either side, stronger inward, brightest low down where
+      // it meets the horizon
+      float low = 0.7 + 0.6 * smoothstep(0.2 * R, -R, pe.y);
+      light += haloCol * exp(-abs(d) / (0.02 + R * 0.06)) * 0.3 * uExitGlow;
+      light += mix(vec3(0.9, 0.93, 1.0), hue, 0.25) * exp(d / (0.03 + R * 0.18)) * step(d, 0.0) * 0.22 * low * swirlBands * uExitGlow;
+      // small sparks streaming out from behind the ring: they appear just
+      // past its edge (never in the opening), drift a short way outward,
+      // shrinking, and fade out soon after. A grid of angle × log-distance
+      // from the centre, two layers
+      if (uExitSparks > 0.0) {
+        float Rm = max(R, 0.02);
+        float lr = log(max(rl, 1e-4) / Rm); // 0 at the ring, negative inside
+        for (int L = 0; L < 2; L++) {
+          float fl = float(L);
+          float N = 70.0 + fl * 50.0;         // cells round the circle
+          float hc = 0.07 - fl * 0.015;       // their depth, in log-distance
+          float au = mod(atan(pe.y, pe.x) - uTime * uExitSpin * 0.5 + fl * 1.7, 6.2832) / 6.2832 * N;
+          float ru = (lr - uTime * (0.07 + fl * 0.035)) / hc;
+          vec2 cell = floor(vec2(au, ru));
+          vec2 rnd = vec2(hash(cell + fl * 17.0), hash(cell.yx + 31.0 + fl * 5.0));
+          if (rnd.x > 0.7) {
+            vec2 inCell = fract(vec2(au, ru)) - (0.25 + rnd * 0.5);
+            // to screen heights; drawn a little long along their flight
+            vec2 sp2 = vec2(inCell.x * 6.2832 * rl / N, inCell.y * hc * rl * 0.45);
+            float size = (0.0007 + rnd.y * 0.0011) * (0.6 + R * 1.5) * (1.0 - smoothstep(0.0, uExitSparkReach, lr) * 0.75);
+            float dotv = exp(-dot(sp2, sp2) / (size * size));
+            // out from behind the ring, gone a short way past it
+            float life = smoothstep(0.0, 0.04, lr) * (1.0 - smoothstep(uExitSparkReach * 0.35, uExitSparkReach, lr)) * step(0.0, d);
+            float twinkle = 0.7 + 0.3 * sin(uTime * (1.5 + rnd.x * 2.0) + rnd.y * 40.0);
+            light += mix(vec3(1.0), hue, 0.4) * dotv * twinkle * life * 1.7 * uExitSparks;
+          }
+        }
+      }
+
+      light *= f;
+      col = col * aE * (1.0 - dim) + light;
+      outA = clamp(max(outA * aE, max(light.r, max(light.g, light.b))), 0.0, 1.0);
+
+      // film: a soft vignette and colour fringing towards the screen's edges
+      float ff = uFilm * smoothstep(0.0, 0.2, uExitK);
+      if (ff > 0.0) {
+        float r2 = dot(c0 * uAsp, c0 * uAsp);
+        vec2 fo = c0 * r2 * 0.035 * ff;
+        col.r = mix(col.r, texture2D(tScene, vUv + fo).r * outA * aE + light.r, ff * 0.6);
+        col.b = mix(col.b, texture2D(tScene, vUv - fo).b * outA * aE + light.b, ff * 0.6);
+        col *= 1.0 - ff * 0.3 * smoothstep(0.15, 0.75, r2);
+      }
     }
     gl_FragColor = vec4(col, outA);
   }
@@ -335,9 +420,16 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     tScene: { value: water.output() },
     uAsp: { value: new THREE.Vector2(w / h, 1) },
     uR: { value: 0 },
-    tExit: { value: null as THREE.Texture | null },
+    uExitC: { value: new THREE.Vector3(0.5, 0.5, 0) },
     uExitOn: { value: 0 },
-    uExitSoft: { value: 0.01 },
+    uExitK: { value: 0 },
+    uExitWarp: { value: 0 },
+    uFilm: { value: 0 },
+    uExitBend: { value: 0 },
+    uExitGlow: { value: 1 },
+    uExitSpin: { value: 0.3 },
+    uExitSparks: { value: 1 },
+    uExitSparkReach: { value: 0.3 },
     uMax: { value: 1 },
     uTime: { value: 0 },
     uFog: { value: 0 },
@@ -481,10 +573,17 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     // after the render: the camera's matrices are this frame's
     placeText(shown * smooth(STATEMENT.textGone[1], STATEMENT.textGone[0], D));
     uniforms.tScene.value = water.output();
-    const mask = water.exit(exitK);
-    uniforms.tExit.value = mask;
-    uniforms.uExitOn.value = mask ? 1 : 0;
-    uniforms.uExitSoft.value = FINALE.exit.soft + FINALE.exit.softGrow * exitK;
+    const way = water.exit(exitK);
+    if (way) uniforms.uExitC.value.set(way.x, way.y, way.r);
+    uniforms.uExitOn.value = way ? 1 : 0;
+    uniforms.uExitK.value = exitK;
+    uniforms.uExitWarp.value = reduced ? 0 : (FINALE.exit.warp ?? 0) * (0.4 + exitK);
+    uniforms.uFilm.value = reduced ? 0 : FINALE.exit.film ?? 0;
+    uniforms.uExitBend.value = reduced ? 0 : FINALE.exit.bend ?? 0;
+    uniforms.uExitGlow.value = FINALE.exit.glow ?? 1;
+    uniforms.uExitSpin.value = reduced ? 0 : FINALE.exit.spin ?? 0.3;
+    uniforms.uExitSparks.value = FINALE.exit.sparks ?? 1;
+    uniforms.uExitSparkReach.value = FINALE.exit.sparkReach ?? 0.3;
 
     renderer.setRenderTarget(null);
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;

@@ -16,6 +16,22 @@ const SLIDERS = [
   [finale.steps, 'shrink', 0, 5, 0.05, 'radius step'],
   [finale.steps.center, 0, -20, 20, 0.1, 'centre x'],
   [finale.steps.center, 1, -40, -5, 0.1, 'centre z'],
+  ['Cat'],
+  [finale.cat, 'tier', 0, 5, 1, 'step'],
+  [finale.cat, 'angle', -90, 90, 1, 'round°'],
+  [finale.cat, 'size', 0.3, 5, 0.05, 'size'],
+  [finale.cat, 'facing', -180, 180, 1, 'facing°'],
+  [finale.cat, 'tail', 0, 3, 0.05, 'tail'],
+  [finale.cat, 'head', 0, 3, 0.05, 'head'],
+  [finale.cat, 'body', 0, 3, 0.05, 'body'],
+  ['Orb'],
+  [finale.orb, 'top', 0, 1, 1, 'on top (0/1)'],
+  [finale.orb, 'radius', 0.3, 5, 0.05, 'radius'],
+  [finale.orb, 'along', -10, 30, 0.1, 'along'],
+  [finale.orb, 'out', -5, 15, 0.1, 'out'],
+  [finale.orb, 'lift', -2, 10, 0.05, 'lift'],
+  [finale.orb, 'roughness', 0, 0.6, 0.01, 'roughness'],
+  [finale.orb, 'oil', 0, 1, 0.01, 'oil sheen'],
   ['Arches'],
   [finale.arches, 'scale', 0.3, 2.5, 0.01, 'scale'],
   [finale.arches, 'rotation', -90, 90, 1, 'rotation°'],
@@ -24,7 +40,10 @@ const SLIDERS = [
   [finale.arches, 'inner', 0, 40, 0.1, 'from centre'],
   [finale.arches, 'z', -100, 0, 0.5, 'z (back)'],
   [finale.arches, 'sink', 0, 10, 0.1, 'sink'],
+  [finale.arches, 'lowerRight', -5, 15, 0.1, 'lower right'],
   [finale.arches, 'flip', 0, 1, 1, 'flip (0/1)'],
+  [finale.arches.texture, 'amount', 0, 3, 0.05, 'texture'],
+  [finale.arches.texture, 'bump', 0, 4, 0.05, 'bump'],
 ];
 
 const round = (v) => Math.round(v * 1000) / 1000;
@@ -43,6 +62,24 @@ function snippet() {
     radius: ${round(s.radius)},
     shrink: ${round(s.shrink)},
   },
+  cat: {
+    tier: ${finale.cat.tier},
+    angle: ${round(finale.cat.angle)},
+    size: ${round(finale.cat.size)},
+    facing: ${round(finale.cat.facing)},
+    tail: ${round(finale.cat.tail)},
+    head: ${round(finale.cat.head)},
+    body: ${round(finale.cat.body)},
+  },
+  orb: {
+    top: ${!!finale.orb.top},
+    radius: ${round(finale.orb.radius)},
+    along: ${round(finale.orb.along)},
+    out: ${round(finale.orb.out)},
+    lift: ${round(finale.orb.lift)},
+    roughness: ${round(finale.orb.roughness)},
+    oil: ${round(finale.orb.oil)},
+  },
   arches: {
     scale: ${round(a.scale)},
     rotation: ${round(a.rotation)},
@@ -51,7 +88,9 @@ function snippet() {
     inner: ${round(a.inner)},
     z: ${round(a.z)},
     sink: ${round(a.sink)},
+    lowerRight: ${round(a.lowerRight)},
     flip: ${!!a.flip},
+    texture: { amount: ${round(a.texture.amount)}, bump: ${round(a.texture.bump)} },
   },`;
 }
 

@@ -11,8 +11,9 @@ export interface WaterScene {
   output(): THREE.Texture;
   /** Rebuild the platforms and arches from config.finale (dev slider panel). */
   rebuildFinale(): void;
-  /** The way out at k (0..1): renders its mask, or returns null while k is 0. */
-  exit(k: number): THREE.Texture | null;
+  /** The way out at k (0..1): its disc on screen (x, y: 0..1 from the bottom
+   *  left; r: of the screen height), or null while k is 0. */
+  exit(k: number): { x: number; y: number; r: number } | null;
 }
 
 export function createWaterScene(

@@ -152,20 +152,48 @@ export const finale = {
     inner: 14.7, // distance from the river's centre line to the end that faces the river
     z: -30.5, // front face, measured from the front of the first step
     sink: 1.1, // how far the legs reach below the water
+    lowerRight: 3.5, // the right arcade only: how much lower it stands (its ball rides along)
+    texture: { amount: 2, bump: 1.5 }, // weathered plaster: 0 = plain, 1 = as designed; bump: how raised it looks
     flip: true, // true = the open half arch faces the river, the solid end leg is on the outside
+  },
+  /** The silver ball at the river end of the right arcade (world/finale.js). */
+  orb: {
+    top: true, // true = resting on top of the arcade's end; false = floating over the water in front of it
+    radius: 1.6,
+    along: 1.65, // along the arcade from its river end (+ = outwards, − = towards the river)
+    out: 0, // in front of the arcade's face (+ = towards the camera); only when floating
+    lift: 0, // extra height (on top: above the arcade; floating: above the water)
+    bob: 0.08, // how much it rises and falls
+    roughness: 0.06, // 0 = perfect mirror
+    oil: 1, // the oily rainbow sheen (0 = plain silver)
+    reflect: 30, // refresh its reflections every N frames while the finale shows (higher = cheaper)
+  },
+  /** The origami cat standing on the steps (world/cat.js). */
+  cat: {
+    tier: 5, // which platform it stands on (0 = the bottom one, 5 = the top)
+    angle: 35, // degrees round the stack from the front; + = to the right
+    size: 2.2, // its height
+    facing: -20, // degrees: 0 = looking straight at the camera, − = turned towards the middle, + = towards the right
+    tail: 1.5, // how much the tail sways (0 = still)
+    head: 1.5, // how much the head looks around (0 = still)
+    body: 1, // how much it shifts its weight and stretches (0 = still)
   },
   /** The way out: after the finale a round opening appears behind the platforms,
    *  then grows and flies at the camera until it fills the screen and the page
    *  behind shows through (portal-world.ts draws its rim). */
   exit: {
     y: 9, // height of its centre where it starts (floating above the platforms)
-    occlude: false, // true = the platforms and arches in front cover it; false = it floats over everything
     behind: 4, // how far behind the back of the bottom platform it starts
     cover: 1.15, // its final size (1 ≈ just past the screen's corners)
     grow: 1.6, // >1 = stays small at first and grows faster towards the end
     approach: 2.2, // >1 = holds back longer before rushing at the camera
-    soft: 0.012, // how soft its rim is (of the screen height) while small
-    softGrow: 0.07, // … and how much softer it gets as it fills the screen
+    warp: 0.032, // how much its rim wavers (of its radius, ×3)
+    film: 1, // the film look as it opens: a soft vignette and colour fringing at the edges (0 = off)
+    bend: 0.06, // how much the world around it bends towards it, like a lens (of the screen)
+    glow: 0.8, // how bright its halo is
+    spin: 0.3, // how fast its colours turn anticlockwise (radians a second)
+    sparks: 1, // how bright the small sparks streaming out from behind the ring are (0 = none)
+    sparkReach: 0.3, // how far past the ring they get before fading (0.3 ≈ a third of its radius)
   },
   openSeaAfter: 30, // the hills start to fall away this far behind the platforms' centre (negative = in front) → open horizon
   wave: {
