@@ -4,10 +4,11 @@
  * - [data-reveal-words] big lines come in word by word
  * - [data-reveal-media] visuals open from a slightly smaller, rounded frame,
  *   and every visual drifts a little inside its frame while scrolling
+ *   (not on touch screens, where it would judder against the page)
  * - videos play only while on screen
  * With reduced motion everything is simply shown, and videos stay paused.
  */
-import { gsap, ScrollTrigger, SplitText, prefersReducedMotion } from './motion';
+import { gsap, ScrollTrigger, SplitText, prefersReducedMotion, touchScroll } from './motion';
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
 
@@ -91,6 +92,7 @@ export function initCaseStudy() {
 
   // every visual drifts a little inside its frame as it passes
   root.querySelectorAll<HTMLElement>('[data-case-media]').forEach((frame) => {
+    if (touchScroll()) return;
     const inner = frame.querySelector('img, video');
     if (!inner) return;
     gsap.fromTo(
@@ -104,8 +106,9 @@ export function initCaseStudy() {
     );
   });
 
-  // images load lazily: measure again once they have
+  // images load lazily: measure again once they have (`true`: not before the
+  // scroll has stopped, measuring mid-scroll makes the page hitch)
   root.querySelectorAll('img').forEach((img) => {
-    if (!img.complete) img.addEventListener('load', () => ScrollTrigger.refresh(), { once: true });
+    if (!img.complete) img.addEventListener('load', () => ScrollTrigger.refresh(true), { once: true });
   });
 }

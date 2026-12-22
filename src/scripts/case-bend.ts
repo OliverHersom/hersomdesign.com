@@ -8,9 +8,10 @@
  * selectable and transition-friendly (the hero's flight uses the real one).
  *
  * Only images the canvas may read (same origin, or served with CORS) bend;
- * others stay flat. Off with reduced motion or without WebGL2.
+ * others stay flat. Off with reduced motion, without WebGL2, and on touch
+ * screens: there the canvas would trail behind the scrolling page.
  */
-import { prefersReducedMotion } from './motion';
+import { prefersReducedMotion, touchScroll } from './motion';
 import { SHEEN } from './glass';
 
 /** bend at full speed: 0 flat, 1 a quarter turn at the screen's edge */
@@ -158,7 +159,7 @@ function readable(img: HTMLImageElement) {
 }
 
 export function initCaseBend(root: HTMLElement) {
-  if (prefersReducedMotion()) return;
+  if (prefersReducedMotion() || touchScroll()) return;
   const canvas = document.createElement('canvas');
   canvas.className = 'case_bend';
   canvas.setAttribute('aria-hidden', 'true');

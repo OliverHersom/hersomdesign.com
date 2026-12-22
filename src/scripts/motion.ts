@@ -20,6 +20,10 @@ CustomEase.create('hd.soft', 'M0,0 C0.42,0 0.32,1 1,1');
 export const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** phones and tablets: the browser scrolls the page on its own thread, ahead
+ *  of any script, so what a script moves along with the scroll lags behind */
+export const touchScroll = () => !window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
 let lenis: Lenis | null = null;
 
 export function initSmoothScroll(): Lenis | null {
