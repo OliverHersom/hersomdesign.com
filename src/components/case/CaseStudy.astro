@@ -1,11 +1,14 @@
 ---
 /**
- * The case study template: every project tells its story in the same order
- * (see data/case-studies.ts). Numbered chapters carry the argument, "The
- * work" carries the visuals, and the page ends by opening the next project
- * as the visitor keeps scrolling (CaseNext.astro).
+ * The case study template (Figma 158:22; the content is in
+ * data/case-studies.ts). A full-screen hero opens it, "Project Scope" says
+ * what it was with the facts beside it; then the project's own blocks, and the
+ * page ends by opening the next project as the visitor keeps scrolling
+ * (CaseNext.astro).
  */
+import { getImage } from 'astro:assets';
 import type { CaseStudy } from '@/data/case-studies';
+import CaseHero from './CaseHero.astro';
 import CaseMedia from './CaseMedia.astro';
 import Button from '../Button.astro';
 import { url } from '@/lib/url';
@@ -15,12 +18,32 @@ interface Props {
 }
 
 const { study: s } = Astro.props;
-const pad = (n: number) => String(n).padStart(2, '0');
+const { facts: x } = s;
+const facts: { label: string; values: string[]; href?: string; big?: boolean }[] = [
+  { label: 'Client', values: [s.client] },
+  { label: 'Industry', values: [x.industry] },
+  ...(x.year ? [{ label: 'Year', values: [x.year] }] : []),
+  ...(x.live ? [{ label: 'Website', values: [x.live.label], href: x.live.href }] : []),
+  { label: 'Services', values: x.services },
+  ...(x.stack ? [{ label: 'Tech Stack', values: x.stack, big: true }] : []),
+];
+// the frames' shapes in the design
+const FULL = 1360 / 789;
+const WIDE = 670 / 489;
+const TALL = 670 / 815;
+
+const blocks = await Promise.all(
+  s.blocks.map(async (b, i) => ({
+    ...b,
+    id: `case-${i + 1}`,
+    face: b.type === 'quote' && b.portrait ? (await getImage({ src: b.portrait, width: 210, format: 'webp' })).src : undefined,
+  })),
+);
 ---
 
-<!-- back to the home page, the card's flight in reverse (case-close.ts) -->
+<!-- back to the home page, where the visitor left it (case-close.ts) -->
 <div class="case_close">
-  <Button href={url('/#projects')} variant="secondary" icon={false} data-case-close data-case-slug={s.slug} aria-label="Close case study">
+  <Button href={url('/#projects')} variant="secondary" icon={false} data-case-close aria-label="Close case study">
     Close
     <svg class="case_close-x" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
       <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
@@ -29,147 +52,32 @@ const pad = (n: number) => String(n).padStart(2, '0');
 </div>
 
 <article class="case" data-case>
-  <!-- Hero: who, the promise, the facts -->
-  <header class="case_hero">
-    <p class="case_eyebrow" data-reveal>Case study</p>
-    <h1 class="case_client" data-reveal>{s.client}</h1>
-    <div class="case_lead">
-      <p class="case_title" data-reveal>{s.title}</p>
-      <p class="case_intro" data-reveal>{s.intro}</p>
-    </div>
+  <CaseHero study={s} />
 
-    <dl class="case_facts" data-reveal>
-      <div>
-        <dt>Industry</dt>
-        <dd>{s.facts.industry}</dd>
+  <section class="case_scope" aria-labelledby="case-scope">
+    <p class="case_label" data-reveal>Project Scope</p>
+    <div class="case_rule" data-reveal-line></div>
+    <div class="case_scope-grid">
+      <div class="case_scope-main">
+        <h2 class="case_scope-heading" id="case-scope" data-reveal-lines>{s.scope.heading}</h2>
+        <div class="case_scope-text">
+          {s.scope.body.map((p) => <p class="case_text" data-reveal-lines>{p}</p>)}
+        </div>
       </div>
-      <div>
-        <dt>Services</dt>
-        <dd>
-          <ul class="case_tags">{s.facts.services.map((t) => <li>{t}</li>)}</ul>
-        </dd>
-      </div>
-      {
-        s.facts.year && (
-          <div>
-            <dt>Year</dt>
-            <dd>{s.facts.year}</dd>
-          </div>
-        )
-      }
-      {
-        s.facts.live && (
-          <div>
-            <dt>Live site</dt>
-            <dd>
-              <a class="case_live" href={s.facts.live.href} target="_blank" rel="noopener" data-cursor="Visit">
-                {s.facts.live.label} <span aria-hidden="true">↗</span>
-              </a>
-            </dd>
-          </div>
-        )
-      }
-    </dl>
-  </header>
-
-  <div class="case_hero-media" data-reveal-media>
-    <CaseMedia media={s.hero} eager still transitionName="case-hero" />
-  </div>
-
-  <!-- 01 Context -->
-  <section class="case_chapter" aria-labelledby="case-context">
-    <p class="case_label" data-reveal><span>{pad(1)}</span> Context</p>
-    <div class="case_body">
-      <h2 class="case_heading" id="case-context" data-reveal>{s.context.heading}</h2>
-      {s.context.body.map((p) => <p class="case_text" data-reveal>{p}</p>)}
-    </div>
-  </section>
-
-  <!-- 02 Challenge: the problem, said big -->
-  <section class="case_chapter case_chapter--challenge" aria-labelledby="case-challenge">
-    <p class="case_label" data-reveal><span>{pad(2)}</span> Challenge</p>
-    <div class="case_body">
-      <h2 class="case_heading case_heading--big" id="case-challenge" data-reveal data-reveal-words>{s.challenge.heading}</h2>
-      {s.challenge.body.map((p) => <p class="case_text" data-reveal>{p}</p>)}
-    </div>
-  </section>
-
-  <!-- 03 Approach: the principles -->
-  <section class="case_chapter" aria-labelledby="case-approach">
-    <p class="case_label" data-reveal><span>{pad(3)}</span> Approach</p>
-    <div class="case_body">
-      <h2 class="case_heading" id="case-approach" data-reveal>{s.approach.heading}</h2>
-      {s.approach.intro && <p class="case_text" data-reveal>{s.approach.intro}</p>}
-    </div>
-    <ol class="case_principles">
-      {
-        s.approach.principles.map((p, i) => (
-          <li class="case_principle" data-reveal>
-            <span class="case_principle-index">{String.fromCharCode(65 + i)}</span>
-            <h3>{p.title}</h3>
-            <p>{p.text}</p>
-          </li>
-        ))
-      }
-    </ol>
-  </section>
-
-  <!-- The work: the visuals, in the order the case tells them -->
-  <section class="case_work" aria-label="The work">
-    {
-      s.work.map((v) => {
-        if (v.type === 'statement') {
-          return (
-            <p class="case_statement" data-reveal data-reveal-words>
-              {v.text}
-            </p>
-          );
-        }
-        if (v.type === 'full') {
-          return (
-            <figure class="case_figure" data-reveal-media>
-              <CaseMedia media={v.media} />
-              {v.caption && <figcaption>{v.caption}</figcaption>}
-            </figure>
-          );
-        }
-        if (v.type === 'pair') {
-          return (
-            <figure class="case_figure">
-              <div class="case_pair">
-                <CaseMedia media={v.media[0]} class="case_pair-a" sizes="(max-width: 767px) 100vw, 50vw" />
-                <CaseMedia media={v.media[1]} class="case_pair-b" sizes="(max-width: 767px) 100vw, 50vw" />
-              </div>
-              {v.caption && <figcaption data-reveal>{v.caption}</figcaption>}
-            </figure>
-          );
-        }
-        return (
-          <div class:list={['case_split', v.side === 'left' && 'case_split--flip']}>
-            <div class="case_split-media" data-reveal-media>
-              <CaseMedia media={v.media} sizes="(max-width: 767px) 100vw, 60vw" />
-            </div>
-            <div class="case_split-text">
-              {v.title && <h3 data-reveal>{v.title}</h3>}
-              <p data-reveal>{v.text}</p>
-            </div>
-          </div>
-        );
-      })
-    }
-  </section>
-
-  <!-- 04 Delivered -->
-  <section class="case_chapter" aria-labelledby="case-delivered">
-    <p class="case_label" data-reveal><span>{pad(4)}</span> Delivered</p>
-    <div class="case_body">
-      <h2 class="case_heading" id="case-delivered" data-reveal>What we made</h2>
-      <dl class="case_delivered">
+      <dl class="case_facts">
         {
-          s.delivered.map((d) => (
-            <div data-reveal>
-              <dt>{d.label}</dt>
-              <dd>{d.value}</dd>
+          facts.map((f) => (
+            <div class:list={[f.big && 'is-big']} data-reveal>
+              <dt>{f.label}</dt>
+              {f.values.map((v) => (
+                <dd>
+                  {f.href ? (
+                    <a class="case_live" href={f.href} target="_blank" rel="noopener">{v}</a>
+                  ) : (
+                    v
+                  )}
+                </dd>
+              ))}
             </div>
           ))
         }
@@ -177,47 +85,56 @@ const pad = (n: number) => String(n).padStart(2, '0');
     </div>
   </section>
 
-  <!-- 05 Outcome -->
-  <section class="case_chapter" aria-labelledby="case-outcome">
-    <p class="case_label" data-reveal><span>{pad(5)}</span> Outcome</p>
-    <div class="case_body">
-      <h2 class="case_heading" id="case-outcome" data-reveal>{s.outcome.heading}</h2>
-      {s.outcome.body.map((p) => <p class="case_text" data-reveal>{p}</p>)}
-    </div>
-    {
-      s.outcome.stats && (
-        <ul class="case_stats">
-          {s.outcome.stats.map((st) => (
-            <li data-reveal>
-              <span class="case_stat-value">{st.value}</span>
-              <span class="case_stat-label">{st.label}</span>
-            </li>
-          ))}
-        </ul>
-      )
-    }
-    {
-      s.outcome.quote && (
-        <blockquote class="case_quote" data-reveal>
-          <p>“{s.outcome.quote.text}”</p>
-          <footer>
-            {s.outcome.quote.portrait && <img src={s.outcome.quote.portrait} alt="" width="56" height="56" loading="lazy" />}
-            <span>
-              <strong>{s.outcome.quote.name}</strong>
-              {s.outcome.quote.role}
-            </span>
-          </footer>
-        </blockquote>
-      )
-    }
-  </section>
-
   {
-    s.facts.live && (
-      <div class="case_live-cta" data-reveal>
-        <Button href={s.facts.live.href} variant="secondary">Visit {s.client}</Button>
-      </div>
-    )
+    blocks.map((b) => {
+      if (b.type === 'full') {
+        return (
+          <figure class="case_block case_block--media" data-reveal-media>
+            <CaseMedia media={b.media} ratio={FULL} vw={95} />
+          </figure>
+        );
+      }
+      if (b.type === 'pair') {
+        return (
+          <div class="case_block case_block--media case_pair">
+            {b.media.map((m) => (
+              <CaseMedia media={m} ratio={b.tall ? TALL : WIDE} vw={47} />
+            ))}
+          </div>
+        );
+      }
+      if (b.type === 'statement') {
+        return (
+          <p class="case_block case_heading case_statement" data-reveal-lines>
+            {b.text}
+          </p>
+        );
+      }
+      if (b.type === 'section') {
+        return (
+          <section class="case_block" aria-labelledby={b.id}>
+            <p class="case_label" data-reveal>{b.label}</p>
+            <div class="case_rule" data-reveal-line />
+            <h2 class="case_heading" id={b.id} data-reveal-lines>{b.heading}</h2>
+            <div class="case_section-text">
+              {b.body.map((p) => <p class="case_text" data-reveal-lines>{p}</p>)}
+            </div>
+          </section>
+        );
+      }
+      return (
+        <figure class="case_block case_quote">
+          <blockquote data-reveal-lines>“{b.text}”</blockquote>
+          <figcaption data-reveal>
+            {b.face && <img src={b.face} alt="" width="70" height="70" loading="lazy" />}
+            <span>
+              {b.name}
+              <span>{b.company}</span>
+            </span>
+          </figcaption>
+        </figure>
+      );
+    })
   }
 </article>
 
@@ -266,341 +183,199 @@ const pad = (n: number) => String(n).padStart(2, '0');
   }
 
   .case {
-    --case-col: calc((100% - 11 * var(--page-gutter)) / 12);
-    padding: 0 var(--page-margin);
+    --case-radius: clamp(18px, 1.8vw, 34px); /* 26 @ 1440 */
+    --case-gap: clamp(5.5rem, 13.9vw, 17rem); /* 200 @ 1440: between blocks */
+    --case-gray: #64687d;
+    --case-rule: rgb(100 104 125 / 0.12);
     color: var(--color-fg);
-  }
-
-  /* Hero ------------------------------------------------------------ */
-  .case_hero {
-    padding-top: clamp(8rem, 16vh, 12rem);
-    display: grid;
-    grid-template-columns: repeat(12, 1fr);
-    column-gap: var(--page-gutter);
-  }
-  .case_eyebrow {
-    grid-column: 1 / -1;
-    font-size: var(--text-label);
-    color: var(--color-white-25);
-    margin: 0 0 1rem;
-  }
-  .case_client {
-    grid-column: 1 / -1;
-    margin: 0;
-    font-size: var(--text-display);
-    font-weight: 500;
-    line-height: 0.9;
-    letter-spacing: -0.03em;
-  }
-  .case_lead {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: subgrid;
-    margin-top: clamp(2rem, 4vw, 4rem);
-    row-gap: 1.25rem;
-  }
-  .case_title {
-    grid-column: 1 / 6;
-    margin: 0;
-    font-size: var(--text-h3);
-    line-height: var(--leading-h3);
     letter-spacing: var(--tracking);
   }
-  .case_intro {
-    grid-column: 7 / 12;
-    margin: 0;
-    font-size: var(--text-p-md);
-    line-height: 1.45;
-    color: rgb(255 255 255 / 0.7);
+  .case > :not(.case_hero) {
+    margin-inline: var(--page-margin);
+  }
+
+  /* boxes as tall as their letters, so the design's gaps hold exactly */
+  .case_label,
+  .case_text,
+  .case_facts :is(dt, dd),
+  .case_quote figcaption span {
+    text-box: trim-both cap alphabetic;
+  }
+
+  /* the words and lines the script splits a headline into: the indent is the
+     headline's, not theirs (case-study.ts) */
+  .case [data-reveal-lines] :global(*) {
+    text-indent: 0;
+  }
+
+  /* Label and rule --------------------------------------------------- */
+  .case_label {
+    font-size: var(--text-label);
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--case-gray);
+  }
+  .case_rule {
+    height: 2px;
+    margin: clamp(1.25rem, 2.2222vw, 2.6667rem) 0 clamp(2.5rem, 3.6806vw, 4.5rem);
+    background: var(--case-rule);
+    transform-origin: left;
+  }
+
+  /* Type -------------------------------------------------------------- */
+  .case_heading {
+    max-width: 17.75em;
+    font-size: var(--text-h2);
+    font-weight: 400;
+    line-height: 1;
+    text-indent: 1.46em;
+  }
+  .case_statement {
+    max-width: 20em;
+    text-indent: 1.7em;
+  }
+  .case_text {
+    max-width: 26.45em;
+    font-size: var(--text-label);
+    line-height: 1.18;
+  }
+  .case_text + .case_text {
+    margin-top: 1.9em;
+  }
+
+  /* Project Scope ----------------------------------------------------- */
+  .case_scope {
+    padding-top: clamp(4rem, 11.1vw, 13.5rem);
+  }
+  .case_scope .case_rule {
+    margin-bottom: clamp(2.5rem, 4.1667vw, 5rem);
+  }
+  .case_scope-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1064fr) minmax(0, 220fr);
+    column-gap: 5.6%;
+    align-items: start;
+  }
+  .case_scope-heading {
+    font-size: var(--text-h1);
+    font-weight: 400;
+    line-height: 1;
+    text-indent: 2.64em;
+  }
+  .case_scope-text {
+    max-width: calc(21.85 * var(--text-label));
+    margin-top: clamp(2.5rem, 5vw, 6rem);
   }
   .case_facts {
-    grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: var(--page-gutter);
-    margin: clamp(3rem, 6vw, 5rem) 0 clamp(1.5rem, 3vw, 2.5rem);
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--color-white-15);
-  }
-  .case_facts dt,
-  .case_delivered dt {
+    gap: clamp(1.875rem, 2.3611vw, 2.8333rem);
+    margin: 0;
     font-size: var(--text-p-sm);
-    color: var(--color-white-25);
-    margin-bottom: 0.5rem;
+    line-height: 1.16;
+  }
+  .case_facts dt {
+    margin-bottom: 0.875em;
+    color: var(--case-gray);
   }
   .case_facts dd {
     margin: 0;
-    font-size: var(--text-p-md);
-    line-height: 1.35;
   }
-  .case_tags {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  .case_facts dd + dd {
+    margin-top: 0.75em;
+  }
+  .case_facts .is-big dd {
+    font-size: var(--text-p-md);
+    line-height: 1.2;
+  }
+  .case_facts .is-big dd + dd {
+    margin-top: 0.6667em;
   }
   .case_live {
-    color: inherit;
-    text-decoration: none;
-    border-bottom: 1px solid var(--color-white-25);
-    transition: border-color 0.3s;
+    text-decoration: underline transparent 1px;
+    text-underline-offset: 0.25em;
+    transition: text-decoration-color 0.3s;
   }
   .case_live:hover {
-    border-color: var(--color-white);
+    text-decoration-color: currentColor;
   }
 
-  /* Chapters -------------------------------------------------------- */
-  .case_chapter {
-    display: grid;
-    grid-template-columns: repeat(12, 1fr);
-    column-gap: var(--page-gutter);
-    padding: clamp(5rem, 12vw, 11rem) 0 0;
+  /* Blocks ------------------------------------------------------------ */
+  .case_block {
+    margin-top: var(--case-gap);
   }
-  .case_label {
-    grid-column: 1 / 4;
-    align-self: start;
-    position: sticky;
-    top: 7rem;
-    margin: 0.4em 0 2rem;
-    font-size: var(--text-label);
-    color: rgb(255 255 255 / 0.55);
+  /* the first picture follows the scope closer, pictures form one group,
+     and the client's words belong to the picture above */
+  .case_scope + .case_block--media,
+  .case_block--media + .case_quote {
+    margin-top: clamp(4rem, 6.9444vw, 8.5rem);
   }
-  .case_label span {
-    display: inline-block;
-    min-width: 2.2em;
-    color: var(--color-white-25);
-    font-variant-numeric: tabular-nums;
+  .case_block--media + .case_block--media {
+    margin-top: var(--case-pair-gap);
   }
-  .case_body {
-    grid-column: 5 / 12;
-  }
-  .case_heading {
-    margin: 0 0 1.75rem;
-    font-size: var(--text-h3);
-    line-height: var(--leading-h3);
-    font-weight: 400;
-    letter-spacing: var(--tracking);
-  }
-  .case_heading--big {
-    font-size: var(--text-h2);
-    line-height: 1.04;
-  }
-  .case_text {
-    margin: 0 0 1.25rem;
-    max-width: 38em;
-    font-size: var(--text-p-md);
-    line-height: 1.5;
-    color: rgb(255 255 255 / 0.7);
-  }
-
-  /* Approach: principles ------------------------------------------- */
-  .case_principles {
-    grid-column: 1 / -1;
-    list-style: none;
-    margin: clamp(3rem, 6vw, 5rem) 0 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-    gap: var(--page-gutter);
-  }
-  .case_principle {
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--color-white-15);
-  }
-  .case_principle-index {
-    display: block;
-    margin-bottom: 2.5rem;
-    font-size: var(--text-label);
-    color: var(--color-white-25);
-  }
-  .case_principle h3 {
-    margin: 0 0 0.85rem;
-    font-size: var(--text-h4);
-    line-height: var(--leading-h4);
-    font-weight: 400;
-  }
-  .case_principle p {
-    margin: 0;
-    font-size: var(--text-p-sm);
-    line-height: 1.5;
-    color: rgb(255 255 255 / 0.65);
-  }
-
-  /* The work -------------------------------------------------------- */
-  .case_work {
-    display: flex;
-    flex-direction: column;
-    gap: clamp(1.5rem, 3vw, 3rem);
-    padding-top: clamp(5rem, 12vw, 11rem);
-  }
-  .case_figure {
-    margin: 0;
-  }
-  .case_figure figcaption {
-    margin-top: 1rem;
-    font-size: var(--text-p-sm);
-    color: rgb(255 255 255 / 0.5);
+  .case {
+    --case-pair-gap: clamp(12px, 1.3889vw, 26px); /* 20 @ 1440 */
   }
   .case_pair {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: clamp(1rem, 2vw, 2rem);
+    gap: var(--case-pair-gap);
   }
-  /* the second sits a little lower: the pair reads as two, not one strip */
-  .case_pair :global(.case_pair-b) {
-    margin-top: clamp(2rem, 8vw, 8rem);
+  .case_section-text {
+    margin-top: clamp(2.5rem, 6.0417vw, 7.25rem);
   }
-  .case_split {
-    display: grid;
-    grid-template-columns: repeat(12, 1fr);
-    column-gap: var(--page-gutter);
-    align-items: end;
+  .case_section-text {
+    margin-left: 49.265%;
   }
-  .case_split-media {
-    grid-column: 1 / 8;
+  .case > .case_quote {
+    margin-left: calc(var(--page-margin) + (100% - 2 * var(--page-margin)) * 0.49265);
   }
-  .case_split-text {
-    grid-column: 9 / 13;
-    padding-bottom: 0.5rem;
-  }
-  .case_split--flip .case_split-media {
-    grid-column: 6 / 13;
-    grid-row: 1;
-  }
-  .case_split--flip .case_split-text {
-    grid-column: 1 / 5;
-    grid-row: 1;
-  }
-  .case_split-text h3 {
-    margin: 0 0 1rem;
-    font-size: var(--text-h4);
-    font-weight: 400;
-  }
-  .case_split-text p {
+  .case_quote blockquote {
     margin: 0;
-    font-size: var(--text-h4);
-    line-height: 1.3;
-    color: rgb(255 255 255 / 0.85);
+    font-size: var(--text-h3);
+    line-height: 1.02;
   }
-  .case_statement {
-    margin: clamp(4rem, 10vw, 9rem) 0;
-    max-width: 16em;
-    font-size: var(--text-h2);
-    line-height: 1.04;
-    letter-spacing: var(--tracking);
-  }
-
-  /* Delivered ------------------------------------------------------- */
-  .case_delivered {
-    margin: 0;
-  }
-  .case_delivered div {
-    display: grid;
-    grid-template-columns: minmax(8rem, 1fr) 3fr;
-    gap: var(--page-gutter);
-    padding: 1.1rem 0;
-    border-top: 1px solid var(--color-white-15);
-  }
-  .case_delivered div:last-child {
-    border-bottom: 1px solid var(--color-white-15);
-  }
-  .case_delivered dt {
-    margin: 0;
-    align-self: baseline;
-  }
-  .case_delivered dd {
-    margin: 0;
-    font-size: var(--text-p-md);
-    line-height: 1.35;
-  }
-
-  /* Outcome --------------------------------------------------------- */
-  .case_stats {
-    grid-column: 5 / 12;
-    list-style: none;
-    margin: 2.5rem 0 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-    gap: var(--page-gutter);
-  }
-  .case_stats li {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--color-white-15);
-  }
-  .case_stat-value {
-    font-size: var(--text-h2);
-    line-height: 1;
-  }
-  .case_stat-label {
-    font-size: var(--text-p-sm);
-    color: rgb(255 255 255 / 0.55);
-  }
-  .case_quote {
-    grid-column: 5 / 12;
-    margin: 3.5rem 0 0;
-  }
-  .case_quote p {
-    margin: 0 0 1.5rem;
-    font-size: var(--text-h4);
-    line-height: 1.3;
-  }
-  .case_quote footer {
+  .case_quote figcaption {
     display: flex;
     align-items: center;
-    gap: 1rem;
-    font-size: var(--text-p-sm);
-    color: rgb(255 255 255 / 0.55);
+    gap: 0.9em;
+    margin-top: clamp(2rem, 4.1667vw, 5rem);
+    font-size: var(--text-label);
+    line-height: 1.18;
   }
-  .case_quote footer img {
+  .case_quote img {
+    width: 3.5em;
+    height: 3.5em;
     border-radius: 50%;
     object-fit: cover;
   }
-  .case_quote strong {
+  .case_quote figcaption span {
     display: block;
-    color: var(--color-fg);
-    font-weight: 500;
+  }
+  .case_quote figcaption span span {
+    margin-top: 0.5em;
+    opacity: 0.5;
   }
 
-  /* the client's live site, after the outcome */
-  .case_live-cta {
-    display: flex;
-    margin-top: clamp(2.5rem, 5vw, 4rem);
-  }
-
-  /* Small screens --------------------------------------------------- */
-  @media (max-width: 767px) {
-    .case_title,
-    .case_intro,
-    .case_label,
-    .case_body,
-    .case_stats,
-    .case_quote,
-    .case_split-media,
-    .case_split-text,
-    .case_split--flip .case_split-media,
-    .case_split--flip .case_split-text {
-      grid-column: 1 / -1;
-      grid-row: auto;
+  /* Small screens ------------------------------------------------------ */
+  @media (max-width: 991px) {
+    .case_scope-grid {
+      grid-template-columns: 1fr;
+      row-gap: 4rem;
     }
     .case_facts {
       grid-template-columns: 1fr 1fr;
-      row-gap: 1.75rem;
+      column-gap: var(--page-gutter);
     }
-    .case_label {
-      position: static;
-      margin-bottom: 1.5rem;
-    }
-    .case_split {
-      row-gap: 1.5rem;
-    }
+  }
+  @media (max-width: 767px) {
     .case_pair {
       grid-template-columns: 1fr;
     }
-    .case_pair :global(.case_pair-b) {
-      margin-top: 0;
+    .case_section-text {
+      margin-left: 0;
+    }
+    .case > .case_quote {
+      margin-left: var(--page-margin);
     }
   }
 </style>

@@ -5,11 +5,11 @@
  * The stage pins for a few screens. "Next project" and the next client's
  * name stand in the middle over a small card of the next project, and a line
  * under "(Keep scrolling)" fills as the visitor scrolls on. Meanwhile the
- * card grows into exactly where the next page's hero sits; at the end the
- * next page opens and the picture carries over (case-next.ts, page-lift.ts).
+ * card grows until it fills the screen, exactly as the next page's hero does;
+ * at the end that page opens behind it and only its text comes in (case-next.ts).
  */
 import type { CaseStudy } from '@/data/case-studies';
-import { caseRatio, heroImage } from '@/lib/case-hero';
+import { heroImage } from '@/lib/case-hero';
 import { url } from '@/lib/url';
 
 interface Props {
@@ -30,16 +30,14 @@ const height = pic?.height ?? next.hero.height ?? 9;
   aria-label="Next project"
   data-case-next
   data-next-href={href}
-  data-next-slug={next.slug}
-  data-next-ratio={caseRatio(width, height)}
-  style={`--next-ratio: ${caseRatio(width, height)}`}
 >
   <div class="case_next-stage">
     <div class="case_next-frame" data-next-frame aria-hidden="true">
       <img src={src} srcset={pic?.srcset} sizes={pic?.sizes} alt="" width={width} height={height} loading="lazy" decoding="async" />
+      <div class="case_shade" data-next-shade></div>
     </div>
 
-    <a class="case_next-text" href={href} data-next-text data-cursor="Next Project">
+    <a class="case_next-text" href={href} data-next-text>
       <span class="case_next-label">Next project</span>
       <span class="case_next-title">{next.client}</span>
     </a>
@@ -69,19 +67,24 @@ const height = pic?.height ?? next.hero.height ?? 9;
     overflow: hidden;
   }
 
-  /* positioned by case-next.ts: a small card in the middle, growing into the
-     next page's hero (left/top/width/height in screen px) */
+  /* positioned by case-next.ts: a small card in the middle, growing to
+     fill the screen (left/top/width/height in screen px) */
   .case_next-frame {
     position: absolute;
     left: 50%;
     top: 50%;
-    width: min(26vw, 380px);
-    aspect-ratio: var(--next-ratio, 16 / 9);
+    width: clamp(180px, 29.6vw, 568px);
+    aspect-ratio: 426 / 321;
     translate: -50% -50%;
     overflow: hidden;
-    border-radius: var(--radius-card);
+    border-radius: var(--radius-media);
     background: rgb(255 255 255 / 0.04);
     pointer-events: none;
+  }
+
+  /* the hero's shade, coming in as the card grows into it */
+  .case_next-frame .case_shade {
+    opacity: 0;
   }
 
   .case_next-frame img {
@@ -107,14 +110,13 @@ const height = pic?.height ?? next.hero.height ?? 9;
 
   .case_next-label {
     font-size: var(--text-label);
-    color: rgb(255 255 255 / 0.6);
   }
 
   .case_next-title {
-    font-size: var(--text-display);
-    font-weight: 500;
-    line-height: 0.9;
-    letter-spacing: -0.03em;
+    font-size: clamp(2.75rem, 7.5vw, 9rem); /* 108 @ 1440 */
+    font-weight: 400;
+    line-height: 1.05;
+    letter-spacing: var(--tracking);
   }
 
   .case_next-hint {

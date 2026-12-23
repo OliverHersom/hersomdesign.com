@@ -93,67 +93,157 @@ html.lenis body {
   pointer-events: none;
 }
 
-/* ---- page transitions: home page card ⇄ case study ----
-   (case-transition.ts, case-close.ts, the hand-off in Base.astro's head)
+/* over a case page's hero picture: its bottom runs into the page
+   (CaseHero.astro, CaseNext.astro) */
+.case_shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgb(9 9 12 / 0) 63.5%, var(--color-bg));
+}
+
+/* on phones and tablets the text stands higher, over the middle of the picture */
+@media (max-width: 991px) {
+  .case_shade {
+    background: linear-gradient(rgb(9 9 12 / 0) 25%, rgb(9 9 12 / 0.6) 50%, var(--color-bg));
+  }
+}
+
+/* ---- page transitions: home page ⇄ case study ----
+   (case-transition.ts, case-close.ts, case-next.ts, the hand-off in
+   Base.astro's head)
    Every page opts in to cross-document view transitions, but the head script
-   skips them unless a card or the close button started one. The picture
-   flies between the card's place and the hero's; around it the arriving page
-   fades and rises in. */
+   skips them unless a card, the close button or the next project started one.
+   open, close  the arriving page opens in a window: a thin strip at the bottom
+          centre that grows to the full screen while the page in it settles;
+          the leaving page grows past the viewer and dims
+   next   the same picture fills the screen on both sides: it just holds */
 @view-transition {
   navigation: auto;
 }
 
-/* the leaving page is already ink round the picture: it just stays behind */
-html[data-arrive]::view-transition-old(root) {
-  animation: none;
+:root {
+  --window-time: 0.8s;
 }
 
+html[data-arrive]::view-transition-old(root),
 html[data-arrive]::view-transition-new(root) {
-  /* a fade only: the background is the same colour on both pages, so only
-     the contents appear (moving the page would carry its background along) */
-  animation: case-arrive 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.55s both;
+  mix-blend-mode: normal;
 }
 
-html[data-arrive]::view-transition-group(case-hero) {
-  animation-duration: 1.1s;
-  animation-timing-function: cubic-bezier(0.7, 0, 0.15, 1);
-  /* the pictures in flight are stretched snapshots, their rounded corners
-     stretched with them: clip the flight to the one radius instead */
-  overflow: clip;
-  border-radius: var(--radius-card);
+html:is([data-arrive='open'], [data-arrive='close'])::view-transition-old(root) {
+  transform-origin: 50% 100%;
+  animation: page-out calc(var(--window-time) * 1.4) linear both;
 }
 
-/* the same picture on both sides: no crossfade. The arriving one draws over
-   the leaving one, which still shows if the new one hasn't painted yet */
-html[data-arrive='card']::view-transition-old(case-hero),
-html[data-arrive='card']::view-transition-new(case-hero),
-html[data-arrive='return']::view-transition-old(case-hero),
-html[data-arrive='return']::view-transition-new(case-hero) {
-  animation: none;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* into a case page: the hero may be cropped tighter than the card, so the
-   leaving picture (the whole image) flies, and the frame's own shape crops it
-   to just what the hero shows. The hero, sharper, fades in as it lands */
-html[data-arrive='card']::view-transition-new(case-hero) {
-  animation: case-land 1.1s linear both;
-}
-
-@keyframes case-land {
-  0%,
-  80% {
-    opacity: 0;
+/* The arriving page has a name of its own, so it gets its own frames: the group
+   and the image pair in it, both cutting off what is outside them. The group
+   moves to the window's top left corner, the pair back to its right edge, and
+   the page itself back to where it belongs: together they are the window.
+   Not a clip-path animation: Chrome draws a wrong frame of those now and then
+   as they start or end, a flash of the other page. */
+@media (prefers-reduced-motion: no-preference) {
+  html:is([data-arrive='open'], [data-arrive='close']) {
+    view-transition-name: page;
   }
 }
 
-@keyframes case-arrive {
+::view-transition-group(page),
+::view-transition-image-pair(page) {
+  overflow: hidden;
+}
+
+::view-transition-group(page) {
+  z-index: 1;
+  animation: window-corner calc(var(--window-time) * 1.4) linear both;
+}
+
+::view-transition-image-pair(page) {
+  animation: window-edge calc(var(--window-time) * 1.4) linear both;
+}
+
+/* the page settles a little longer than its window opens (scale, not
+   transform: the two add up) */
+::view-transition-new(page) {
+  mix-blend-mode: normal;
+  transform-origin: 50% 100%;
+  animation:
+    window-page calc(var(--window-time) * 1.4) linear both,
+    page-settle calc(var(--window-time) * 1.4) cubic-bezier(0.3, 0.9, 0.1, 1) both;
+}
+
+html[data-arrive='next']::view-transition-old(root) {
+  animation: none;
+}
+
+html[data-arrive='next']::view-transition-new(root) {
+  animation: page-fade 0.35s linear both;
+}
+
+/* the easings are written out: var() does not work in here */
+@keyframes page-out {
+  0% {
+    animation-timing-function: cubic-bezier(0.7, 0, 0.16, 1);
+  }
+  71.43%,
+  100% {
+    transform: scale(1.06);
+    filter: brightness(0.6);
+  }
+}
+
+/* the window starts 36% wide and 2% high at the bottom centre: 98% off at the
+   top, 32% at each side */
+@keyframes window-corner {
+  0% {
+    translate: 32% 98%;
+    animation-timing-function: cubic-bezier(0.7, 0, 0.16, 1);
+  }
+  71.43%,
+  100% {
+    translate: 0% 0%;
+  }
+}
+
+@keyframes window-edge {
+  0% {
+    translate: -64% -98%;
+    animation-timing-function: cubic-bezier(0.7, 0, 0.16, 1);
+  }
+  71.43%,
+  100% {
+    translate: 0% 0%;
+  }
+}
+
+@keyframes window-page {
+  0% {
+    translate: 32% 0%;
+    animation-timing-function: cubic-bezier(0.7, 0, 0.16, 1);
+  }
+  71.43%,
+  100% {
+    translate: 0% 0%;
+  }
+}
+
+@keyframes page-settle {
+  from {
+    scale: 1.08;
+  }
+}
+
+@keyframes page-fade {
   from {
     opacity: 0;
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  html[data-arrive]::view-transition-old(root),
+  html[data-arrive]::view-transition-new(root) {
+    animation: none !important;
+  }
+}
 
 /* phones: the cards' smaller corners */
 @media (max-width: 860px) {

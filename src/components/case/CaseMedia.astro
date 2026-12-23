@@ -4,37 +4,27 @@
  * plays while it is on screen (scripts/case-study.ts).
  */
 import type { Media } from '@/data/case-studies';
-import { caseRatio, heroImage } from '@/lib/case-hero';
+import { caseImage } from '@/lib/case-hero';
 
 interface Props {
   media: Media;
-  /** the hero loads at once; everything else lazily */
-  eager?: boolean;
-  class?: string;
-  /** names it for the page transition from the home page card */
-  transitionName?: string;
-  /** no drift while scrolling (the hero: it has to match the card exactly) */
-  still?: boolean;
-  /** the image's rendered width, for the browser's pick of file */
-  sizes?: string;
+  /** the frame's shape, width / height (never wider than square on phones) */
+  ratio: number;
+  /** the frame's width on larger screens, in vw */
+  vw?: number;
 }
 
-const { media, eager = false, class: className, transitionName, still = false, sizes } = Astro.props;
-// images from src/assets come resized, as the same files the home card preloads
-const local = typeof media.src === 'string' ? null : await heroImage(media.src, sizes);
+const { media, ratio, vw } = Astro.props;
+const local = typeof media.src === 'string' ? null : await caseImage(media.src, ratio, vw);
 const src = typeof media.src === 'string' ? media.src : local!.src;
 const width = local?.width ?? media.width;
 const height = local?.height ?? media.height;
-const ratio = width && height ? caseRatio(width, height) : undefined;
-const style = [ratio && `aspect-ratio: ${ratio}`, transitionName && `view-transition-name: ${transitionName}`]
-  .filter(Boolean)
-  .join('; ');
 ---
 
 <div
-  class:list={['case_media', still && 'case_media--still', className]}
-  style={style || undefined}
-  data-case-media={still ? undefined : ''}
+  class:list={['case_media', media.placeholder && 'case_media--placeholder']}
+  style={`--ratio: ${ratio}`}
+  data-case-media
 >
   {
     media.kind === 'video' ? (
@@ -45,8 +35,7 @@ const style = [ratio && `aspect-ratio: ${ratio}`, transitionName && `view-transi
         muted
         loop
         playsinline
-        preload={eager ? 'auto' : 'metadata'}
-        autoplay={eager}
+        preload="metadata"
         data-case-video
       />
     ) : (
@@ -57,19 +46,20 @@ const style = [ratio && `aspect-ratio: ${ratio}`, transitionName && `view-transi
         alt={media.alt}
         width={width}
         height={height}
-        loading={eager ? 'eager' : 'lazy'}
-        fetchpriority={eager ? 'high' : undefined}
-        decoding={eager ? 'sync' : 'async'}
+        loading="lazy"
+        decoding="async"
       />
     )
   }
+  {media.placeholder && <p>{media.placeholder}</p>}
 </div>
 
 <style>
   .case_media {
     position: relative;
+    aspect-ratio: var(--ratio);
     overflow: hidden;
-    border-radius: var(--radius-card);
+    border-radius: var(--case-radius);
     background: rgb(255 255 255 / 0.04);
   }
 
@@ -84,8 +74,25 @@ const style = [ratio && `aspect-ratio: ${ratio}`, transitionName && `view-transi
     transform-origin: 50% 50%;
   }
 
-  .case_media--still img,
-  .case_media--still video {
-    transform: none;
+  .case_media--placeholder img,
+  .case_media--placeholder video {
+    opacity: 0.2;
+  }
+
+  .case_media--placeholder p {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    font-size: var(--text-label);
+    line-height: 1.12;
+    text-align: center;
+  }
+
+  @media (max-width: 767px) {
+    .case_media {
+      aspect-ratio: min(1, var(--ratio));
+    }
   }
 </style>

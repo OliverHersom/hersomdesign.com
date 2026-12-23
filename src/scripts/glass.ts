@@ -695,10 +695,6 @@ export function createGlass(opts: GlassOptions) {
   let heat = 0;
   let glassK = opts.glassOnHover ? 0 : 1; // how much of the rim's refraction shows
   let lensTop = NaN; // the host's top on screen at the last drawn frame
-  // `settle()`: the pane eases flat (no hover, smear or wave) and stops
-  // taking the pointer, e.g. before it is lifted out for a page transition
-  let settling = false;
-  let lensK = 1; // how much of the wave shows
   let flagDrawn = 0; // the flag's amp at the last drawn frame
   let fresh = true;
   const map = [0, 0, 1, 1];
@@ -757,7 +753,7 @@ export function createGlass(opts: GlassOptions) {
 
     const k = Math.min(dt, 50) / (1000 / 60);
     const S = { ...SMEAR, ...opts.smearTune }; // live, like `tune`
-    const decay = Math.pow(settling ? Math.min(S.relax, 0.8) : S.relax, k);
+    const decay = Math.pow(S.relax, k);
 
     if (measure(el)) dirty = true;
     if (readShape()) dirty = true;
@@ -769,17 +765,6 @@ export function createGlass(opts: GlassOptions) {
         dirty = true;
       } else if (glassK !== to) {
         glassK = to;
-        dirty = true;
-      }
-    }
-    // settling: the wave eases away with the hover glass; and back in after
-    if (opts.lens) {
-      const to = settling ? 0 : 1;
-      if (Math.abs(to - lensK) > 0.002) {
-        lensK += (to - lensK) * (1 - Math.pow(1 - (opts.lens.ease ?? LENS.ease), k));
-        dirty = true;
-      } else if (lensK !== to) {
-        lensK = to;
         dirty = true;
       }
     }
@@ -885,7 +870,7 @@ export function createGlass(opts: GlassOptions) {
       // in the host's own px (the host may be scaled, e.g. the hover focus)
       const r = host.getBoundingClientRect();
       const s = r.height / Math.max(1, h);
-      gl.uniform4f(drawProg.loc('uLens'), r.top / s, window.innerHeight / s, L.band * Math.max(lensK, 0.01), lensK > 0.002 ? 1 : 0);
+      gl.uniform4f(drawProg.loc('uLens'), r.top / s, window.innerHeight / s, L.band, 1);
       // The swell may not reach past the screen's sides or the host's box (both
       // clip it to a straight edge): less on panes near the edge.
       let swell = L.swell;
@@ -969,36 +954,20 @@ export function createGlass(opts: GlassOptions) {
   /** draw again on the next frame (e.g. after `tune` changed) */
   const handle = {
     redraw: () => void (dirty = true),
-    /** `now`: flat at once (e.g. a page arriving with this card already flat) */
-    settle: (now = false) => {
-      settling = true;
-      hovering = false;
-      if (now) {
-        lensK = 0;
-        glassK = 0;
-      }
-      dirty = true;
-    },
-    /** the effects ease back in */
-    unsettle: () => {
-      settling = false;
-      dirty = true;
-    },
   };
 
   if (!smearOn) return handle;
   const target = opts.smear!;
   target.addEventListener('pointerenter', (e) => {
-    if (settling) return;
     hovering = true;
     heat = Math.max(heat, 1e-3);
     toUv(e);
   });
-  target.addEventListener('pointermove', (e) => !settling && toUv(e), { passive: true });
+  target.addEventListener('pointermove', toUv, { passive: true });
   target.addEventListener('pointerleave', () => {
     hovering = false;
   });
   // content scrolls under a still pointer: re-map it, so scrolling drags the smear too
-  window.addEventListener('scroll', () => hovering && !settling && toUv(), { passive: true });
+  window.addEventListener('scroll', () => hovering && toUv(), { passive: true });
   return handle;
 }

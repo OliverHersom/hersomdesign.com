@@ -1,0 +1,243 @@
+---
+/**
+ * The case page's hero: the project's picture over the whole screen, the
+ * promise and the client's name set over it.
+ *
+ * It opens on its own, in CSS (no script to wait for): the picture lands out
+ * of a heavy blur, larger and a little tilted; the text follows out of a
+ * lighter one, the name letter by letter. Opened by scrolling on from another
+ * case (CaseNext.astro), the picture already fills the screen and only the
+ * text comes in (html[data-from='next'], Base.astro's head).
+ */
+import type { CaseStudy } from '@/data/case-studies';
+import { heroImage } from '@/lib/case-hero';
+
+interface Props {
+  study: CaseStudy;
+}
+
+const { study: s } = Astro.props;
+const { hero } = s;
+const pic = typeof hero.src === 'string' ? null : await heroImage(hero.src);
+const src = pic?.src ?? (hero.src as string);
+
+// letters come in one by one, but a name only breaks between its words
+let n = 0;
+// (on phones it may break, so there the longest word sets the size)
+const longest = Math.max(...s.client.split(' ').map((w) => w.length));
+const words = s.client.split(' ').map((w) => [...w].map((c) => ({ c, i: n++ })));
+---
+
+<header class="case_hero" style={`--chars: ${s.client.length}; --longest: ${longest}`}>
+  <div class="case_hero-media">
+    <div class="case_hero-pic">
+      {
+        hero.kind === 'video' ? (
+          <video src={src} poster={hero.poster} aria-label={hero.alt} muted loop playsinline autoplay data-case-video />
+        ) : (
+          <img
+            src={src}
+            srcset={pic?.srcset}
+            sizes={pic?.sizes}
+            alt={hero.alt}
+            width={pic?.width ?? hero.width}
+            height={pic?.height ?? hero.height}
+            fetchpriority="high"
+            decoding="sync"
+          />
+        )
+      }
+    </div>
+    <div class="case_shade"></div>
+  </div>
+
+  <div class="case_hero-text">
+    <p class="case_hero-title">{s.title}</p>
+    <h1 class="case_hero-name" aria-label={s.client}>
+      {
+        words.map((w, i) => (
+          <>
+            {i > 0 && ' '}
+            <span class="case_hero-word" aria-hidden="true">
+              {w.map(({ c, i }) => <span class="case_hero-char" style={`--i: ${i}`}>{c}</span>)}
+            </span>
+          </>
+        ))
+      }
+    </h1>
+    <p class="case_hero-scroll" aria-hidden="true"><span>Scroll to explore</span></p>
+  </div>
+</header>
+
+<style>
+  .case_hero {
+    --in: cubic-bezier(0.16, 1, 0.3, 1); /* fast in, long settle */
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    height: 100vh;
+    height: 100svh;
+    min-height: 480px;
+    /* the name ends just above the menu bar at the screen's bottom */
+    padding: 0 var(--page-margin) 92px;
+    overflow: clip;
+    color: var(--color-fg);
+  }
+
+  .case_hero-media {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    /* fades into the page's own background scene */
+    mask-image: linear-gradient(#000 90%, transparent);
+  }
+
+  .case_hero-pic {
+    position: absolute;
+    inset: 0;
+    /* a softer start than the text's curve, and a long glide to rest: most of
+       the turn is still to come once the page has opened */
+    animation: hero-pic 1.75s cubic-bezier(0.24, 0.4, 0.12, 1) both;
+    will-change: transform, filter;
+  }
+
+  .case_hero-pic img,
+  .case_hero-pic video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .case_hero-text {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: last baseline;
+    column-gap: var(--page-gutter);
+  }
+
+  .case_hero-title {
+    grid-column: 1 / -1;
+    margin: 0 0 clamp(2.5rem, 20.5svh, 15rem);
+    max-width: 12.1em;
+    font-size: clamp(1.5rem, 2.0833vw, 2.5rem);
+    line-height: 1.1;
+    letter-spacing: var(--tracking);
+    animation: hero-text 1s var(--in) 0.2s both;
+  }
+
+  /* 148 @ 1440, or as the longest name fits on one line */
+  .case_hero-name {
+    margin: 0 0 0 -0.02em;
+    font-size: min(clamp(4rem, 10.2778vw, 12.5rem), calc((100vw - 2 * var(--page-gutter)) / (var(--chars) * 0.5)));
+    font-weight: 400;
+    line-height: 1.1;
+    letter-spacing: var(--tracking);
+  }
+
+  .case_hero-word {
+    display: inline-block;
+    white-space: nowrap;
+  }
+
+  .case_hero-char {
+    display: inline-block;
+    animation: hero-char 1s var(--in) calc(0.22s + var(--i) * 0.03s) both;
+  }
+
+  /* rises out of a mask */
+  .case_hero-scroll {
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--text-p-md);
+    line-height: 1.2;
+    white-space: nowrap;
+    color: rgb(255 255 255 / 0.5);
+  }
+
+  .case_hero-scroll span {
+    display: block;
+    animation: hero-rise 0.9s var(--in) 0.45s both;
+  }
+
+  @keyframes hero-pic {
+    from {
+      transform: scale(1.32) rotate(5deg);
+      filter: blur(var(--hero-blur, 48px));
+    }
+    to {
+      transform: none;
+      filter: blur(0);
+    }
+  }
+
+  @keyframes hero-text {
+    from {
+      opacity: 0;
+      transform: translateY(0.9em);
+      filter: blur(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+      filter: blur(0);
+    }
+  }
+
+  @keyframes hero-char {
+    from {
+      opacity: 0;
+      transform: translateY(0.28em);
+      filter: blur(0.14em);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+      filter: blur(0);
+    }
+  }
+
+  @keyframes hero-rise {
+    from {
+      transform: translateY(110%);
+    }
+    to {
+      transform: none;
+    }
+  }
+
+  :global(html[data-from='next']) .case_hero-pic {
+    animation: none;
+  }
+
+  @media (max-width: 767px) {
+    .case_hero {
+      --hero-blur: 28px;
+      padding-bottom: 116px;
+    }
+    .case_hero-text {
+      grid-template-columns: 1fr;
+    }
+    .case_hero-title {
+      margin-bottom: 2rem;
+    }
+    .case_hero-name {
+      font-size: min(5rem, calc((100vw - 2 * var(--page-gutter)) / (var(--longest) * 0.56)));
+      line-height: 0.95;
+    }
+    .case_hero-scroll {
+      margin-top: 1.5rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .case_hero-pic,
+    .case_hero-title,
+    .case_hero-char,
+    .case_hero-scroll span {
+      animation: none;
+    }
+  }
+</style>

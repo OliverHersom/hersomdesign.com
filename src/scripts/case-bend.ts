@@ -217,7 +217,7 @@ export function initCaseBend(root: HTMLElement) {
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.clearColor(0, 0, 0, 0);
 
-  const items: Item[] = [...root.querySelectorAll<HTMLElement>('.case_media')].flatMap((frame) => {
+  const items: Item[] = [...root.querySelectorAll<HTMLElement>('.case_media:not(.case_media--placeholder)')].flatMap((frame) => {
     const img = frame.querySelector('img');
     return img && readable(img) ? [{ frame, img, tex: null }] : [];
   });

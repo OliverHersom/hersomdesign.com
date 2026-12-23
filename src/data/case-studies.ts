@@ -1,30 +1,25 @@
 /**
  * Case studies: one entry per project, rendered by the shared template
- * (components/case/CaseStudy.astro) at /projects/<slug>.
+ * (components/case/CaseStudy.astro, Figma 158:22) at /projects/<slug>.
  *
- * Every case tells the same story, in the same order, so a visitor always
- * knows where they are:
+ *   Hero           full screen: the client's name and the one-line promise
+ *   Project Scope  the project in one big sentence, a short intro, the facts
+ *   blocks         the story, in any order: pictures (full, pair), a large
+ *                  line on its own (statement), sections with a label, a
+ *                  headline and a text, the client's words (quote)
+ *   Next project   keep scrolling to open it (CaseNext.astro)
  *
- *   Hero        who the client is, the one-line promise, the facts
- *   01 Context  where the client stood and what they asked for
- *   02 Challenge the problem in one sentence, then why it was hard
- *   03 Approach the 2–4 principles the solution stands on
- *   The work    the visuals, told as a sequence of blocks (full, pair,
- *               split with text, statement) — the only free-form part
- *   04 Delivered what was made, as label / value pairs
- *   05 Outcome  what changed: numbers if there are any, a client quote
- *   Next case   keep scrolling to open the next project (CaseNext.astro)
- *
- * Optional fields (year, stats, quote, …) simply drop out when missing.
+ * Optional fields (year, stack, live, …) simply drop out when missing.
  */
 
 import type { ImageMetadata } from 'astro';
-import voltaraCard from '@/assets/projects/voltara.jpg';
-import voltara2 from '@/assets/case/voltara/voltara-2.jpg';
-import voltara3 from '@/assets/case/voltara/voltara-3.jpg';
-import voltara6 from '@/assets/case/voltara/voltara-6.jpg';
-import voltara7 from '@/assets/case/voltara/voltara-7.jpg';
-import voltara8 from '@/assets/case/voltara/voltara-8.jpg';
+import voltaraHero from '@/assets/case/voltara/voltara-hero.jpg';
+import voltaraLaptop from '@/assets/case/voltara/voltara-laptop.jpg';
+import voltaraPhone from '@/assets/case/voltara/voltara-phone.jpg';
+import voltaraHouse from '@/assets/case/voltara/voltara-house.jpg';
+import voltaraTablet from '@/assets/case/voltara/voltara-tablet.jpg';
+import voltaraPhoneStorage from '@/assets/case/voltara/voltara-phone-storage.jpg';
+import voltaraPortrait from '@/assets/case/voltara/jana.jpg';
 import bitcoinCard from '@/assets/projects/21-bitcoin.jpg';
 import conevaCard from '@/assets/projects/coneva.jpg';
 import dynamisCard from '@/assets/projects/dynamis-group.jpg';
@@ -40,51 +35,46 @@ export interface Media {
   height?: number;
   /** video only: a still shown until it plays */
   poster?: string;
+  /** stands in for a visual still to be made: dimmed, with this note over it */
+  placeholder?: string;
 }
 
-/** The blocks "The work" is told with. */
-export type Visual =
+/** The blocks a case is told with, after the Project Scope. */
+export type Block =
   /** one visual across the full width */
-  | { type: 'full'; media: Media; caption?: string }
-  /** two visuals side by side */
-  | { type: 'pair'; media: [Media, Media]; caption?: string }
-  /** a visual beside a short text */
-  | { type: 'split'; media: Media; title?: string; text: string; side?: 'left' | 'right' }
+  | { type: 'full'; media: Media }
+  /** two visuals side by side, landscape or (tall) portrait */
+  | { type: 'pair'; media: [Media, Media]; tall?: boolean }
   /** one large line on its own */
-  | { type: 'statement'; text: string };
+  | { type: 'statement'; text: string }
+  /** a chapter: label and rule, headline, text in the right half */
+  | { type: 'section'; label: string; heading: string; body: string[] }
+  /** the client's words, in the right half */
+  | { type: 'quote'; text: string; name: string; company: string; portrait?: ImageMetadata };
 
 export interface CaseStudy {
   slug: string;
   client: string;
   /** the one-line promise under the client's name */
   title: string;
-  intro: string;
   seo: { title: string; description: string };
   facts: {
     industry: string;
     services: string[];
+    stack?: string[];
     year?: string;
     /** the client's own site */
     live?: { label: string; href: string };
   };
   hero: Media;
-  context: { heading: string; body: string[] };
-  challenge: { heading: string; body: string[] };
-  approach: { heading: string; intro?: string; principles: { title: string; text: string }[] };
-  work: Visual[];
-  delivered: { label: string; value: string }[];
-  outcome: {
-    heading: string;
-    body: string[];
-    stats?: { value: string; label: string }[];
-    quote?: { text: string; name: string; role: string; portrait?: string };
-  };
+  scope: { heading: string; body: string[] };
+  blocks: Block[];
 }
 
 /**
  * A placeholder case, until the real one is written: the template filled
- * with stand-in copy and the home page card's image, so the card transition
- * and the next-project flow work for every project.
+ * with stand-in copy and the home page card's image, so the next-project flow
+ * works for every project.
  */
 function placeholder(slug: string, client: string, image: ImageMetadata): CaseStudy {
   const lorem =
@@ -93,29 +83,19 @@ function placeholder(slug: string, client: string, image: ImageMetadata): CaseSt
     slug,
     client,
     title: 'Case study coming soon',
-    intro: `Placeholder: the ${client} case study is being written. ${lorem}`,
     seo: {
       title: `${client} – Case study | hersom design`,
       description: `The ${client} case study by hersom design, coming soon.`,
     },
     facts: { industry: 'Placeholder', services: ['Web design', 'Branding'] },
     hero: { kind: 'image', src: image, alt: `The ${client} project` },
-    context: { heading: 'Placeholder: where the client stood.', body: [lorem] },
-    challenge: { heading: 'Placeholder: the problem in one sentence.', body: [lorem] },
-    approach: {
-      heading: 'Placeholder: the principles the solution stands on.',
-      principles: [
-        { title: 'Principle one', text: lorem },
-        { title: 'Principle two', text: lorem },
-        { title: 'Principle three', text: lorem },
-      ],
-    },
-    work: [{ type: 'statement', text: 'Placeholder: the visuals of this project go here.' }],
-    delivered: [
-      { label: 'Website', value: 'Placeholder' },
-      { label: 'Brand', value: 'Placeholder' },
+    scope: { heading: `Placeholder: the ${client} case study is being written.`, body: [lorem] },
+    blocks: [
+      { type: 'full', media: { kind: 'image', src: image, alt: `The ${client} project` } },
+      { type: 'statement', text: 'Placeholder: one large line about the project.' },
+      { type: 'section', label: 'Visual Identity', heading: 'Placeholder: what we created, in one sentence.', body: [lorem] },
+      { type: 'section', label: 'Deliveries & Results', heading: 'Placeholder: what changed.', body: [lorem] },
     ],
-    outcome: { heading: 'Placeholder: what changed.', body: [lorem] },
   };
 }
 
@@ -123,89 +103,91 @@ function placeholder(slug: string, client: string, image: ImageMetadata): CaseSt
 export const caseStudies: CaseStudy[] = [
   {
     slug: 'voltara',
-    client: 'Voltara',
-    title: 'Redefining Premium Energy Solutions',
-    intro:
-      'Voltara specializes in smart, sustainable home energy solutions. Together, we relaunched their website and digital brand presence, creating a comprehensive brand design system for future use cases and touchpoints.',
+    client: 'Voltara Energy',
+    title: 'Redefining Premium Energy Solutions for the individual user and beyond',
     seo: {
       title: 'Voltara – Redefining Premium Energy Solutions | hersom design',
       description:
         'Website relaunch and brand design system for Voltara, a premium provider of smart, sustainable home energy solutions.',
     },
     facts: {
-      industry: 'Smart home energy',
-      services: ['Website relaunch', 'Web design', 'Brand design system', 'Digital branding'],
+      industry: 'Home Energy Systems',
+      year: '2025',
       live: { label: 'voltara.energy', href: 'https://www.voltara.energy/' },
+      services: [
+        'Website Relaunch',
+        'Digital Brand Presence',
+        'Brand Design System',
+        'UI/UX Design',
+        'Animation & Interaction',
+        '3D Product Rendering',
+      ],
+      stack: ['GSAP', 'Webflow', 'Astro', 'Unicorn Studio'],
     },
-    // the home page card's image: the card flies into this spot (case-transition.ts)
-    hero: { kind: 'image', src: voltaraCard, alt: 'The Voltara website shown on devices' },
-    context: {
-      heading: 'A premium energy brand that lets its quality speak.',
+    // full screen: at least 2000px wide, better 2800
+    hero: { kind: 'image', src: voltaraHero, alt: 'The Voltara website on a laptop in a server rack' },
+    scope: {
+      heading:
+        'Redesigning personal energy ecosystems and turning complex hardware into seamless digital experiences.',
       body: [
-        'Voltara’s brand story and history embody a transparent and honest approach to the market, prioritizing quality over loud promotion to showcase their services.',
+        'Voltara specializes in smart, sustainable home energy solutions. Together, we relaunched their website and digital brand presence, creating a comprehensive brand design system for future use cases and touchpoints.',
       ],
     },
-    challenge: {
-      // draft copy, built from the live case study: review before launch
-      heading: 'Stand out in a fiercely competitive energy sector, without shouting.',
-      body: [
-        'The new presence had to carry Voltara’s quiet, quality-first attitude into every touchpoint, present premium hardware and software products side by side without blurring them, and give the brand a system it can grow into.',
-      ],
-    },
-    approach: {
-      heading: 'A standout lighthouse visual identity.',
-      principles: [
-        {
-          title: 'A defined visual core',
-          text: 'The core brand colors, along with the font and image style, define the key visual identity.',
-        },
-        {
-          title: 'Light and dark, with purpose',
-          text: 'A thoughtful mix of light and dark sections establishes contrast, clear website structure, and effectively separates hardware and software products.',
-        },
-        {
-          title: 'Product meets interface',
-          text: 'The fusion of industrial design products with UI elements and animation defined the standout style of Voltara’s brand appearance.',
-        },
-      ],
-    },
-    work: [
+    blocks: [
       {
-        type: 'split',
-        media: { kind: 'image', src: voltara2, alt: 'The Voltara wallbox page on a phone, among blue charging cables' },
+        type: 'full',
+        media: { kind: 'image', src: voltaraLaptop, alt: 'The Voltara home page on a laptop: welcome to the future of smart home energy' },
+      },
+      {
+        type: 'statement',
         text: 'A state-of-the-art digital design that pushes boundaries and embeds a premium feel in the user’s experience.',
       },
       {
-        type: 'full',
-        media: { kind: 'image', src: voltara3, alt: 'The Voltara home page on a laptop: lower energy costs with smart control' },
-      },
-      { type: 'statement', text: 'A sophisticated and intuitive digital experience.' },
-      {
         type: 'pair',
         media: [
-          { kind: 'image', src: voltara6, alt: 'A Voltara energy cost page on a tablet' },
-          { kind: 'image', src: voltara7, alt: 'A Voltara storage product on a phone' },
+          { kind: 'image', src: voltaraPhone, alt: 'The Voltara wallbox page on a phone, among blue charging cables' },
+          // to come: a product render or an animation
+          { kind: 'image', src: voltaraPhone, alt: '', placeholder: 'Product render or animation' },
         ],
-        caption: 'Hardware and software, each in its own world.',
+      },
+      { type: 'full', media: { kind: 'image', src: voltaraHouse, alt: 'The Voltara product world on a laptop' } },
+      {
+        type: 'section',
+        label: 'Visual Identity',
+        heading: 'In the fiercely competitive energy sector, we created a standout lighthouse visual & brand identity.',
+        body: [
+          'Voltara’s brand story and history embody a transparent and honest approach to the market, prioritizing quality over loud promotion to showcase their services.',
+          'The visual language we developed ensures this ethos is clearly reflected in their digital presence, delivering an industry-leading identity that captivates audiences while highlighting premium products and the opportunities they offer to both individuals and clients.',
+        ],
+      },
+      {
+        type: 'pair',
+        tall: true,
+        media: [
+          { kind: 'image', src: voltaraTablet, alt: 'A Voltara energy cost page on a tablet' },
+          { kind: 'image', src: voltaraPhoneStorage, alt: 'A Voltara storage product on a phone' },
+        ],
+      },
+      {
+        // the design repeats the headline and text above: final copy to come
+        type: 'section',
+        label: 'Deliveries & Results',
+        heading: 'In the fiercely competitive energy sector, we created a standout lighthouse visual & brand identity.',
+        body: ['Voltara’s brand story and history embody a transparent and honest approach to the market, prioritizing quality over loud promotion to showcase their services.'],
       },
       {
         type: 'full',
-        media: { kind: 'image', src: voltara8, alt: 'The Voltara product world on a laptop' },
+        media: { kind: 'image', src: voltaraLaptop, alt: 'The Voltara home page on a laptop' },
+      },
+      {
+        // STAND-IN TEXT from the design, not the client's words: replace before launch
+        type: 'quote',
+        text: 'After a rough quarter, we needed hands fast. Their team jumped in with clear pricing and flexible coverage for weekend rushes and supplier delays. They’ve become our first call when operations get tight.',
+        name: 'Jana Terpetschnig',
+        company: 'Voltara Energy',
+        portrait: voltaraPortrait,
       },
     ],
-    delivered: [
-      { label: 'Website', value: 'Relaunch of voltara.energy' },
-      { label: 'Brand', value: 'A design system for future use cases and touchpoints' },
-      { label: 'Products', value: 'Separate worlds for hardware and software' },
-      { label: 'Motion', value: 'UI animation fused with industrial product renders' },
-    ],
-    outcome: {
-      heading: 'An industry-leading identity that captivates.',
-      body: [
-        'The visual language we developed ensures this ethos is clearly reflected in their digital presence, delivering an industry-leading identity that captivates audiences while highlighting premium products and the opportunities they offer to both individuals and clients.',
-      ],
-      // stats and the client quote (Jana Terpetschnig, Voltara Energy) go here once we have them
-    },
   },
   placeholder('21-bitcoin', '21 Bitcoin', bitcoinCard),
   placeholder('coneva', 'coneva', conevaCard),

@@ -1,33 +1,34 @@
 /**
- * Home page card → case study page, and back.
+ * Page transitions between the home page's project cards and the case pages.
  *
- * Out: on click the card's picture is lifted out over the page (page-lift.ts),
- * which fades to ink round it while the case page's hero image loads. Then
- * the browser navigates, and the cross-document view transition flies the
- * picture into the hero's place while the case page fades and rises in.
+ * The arriving page opens in a window that grows from the bottom of the screen
+ * while the leaving one grows past and dims (cross-document view transitions,
+ * styles in global.css);
+ * the case page's hero then opens by itself (CaseHero.astro). Nothing waits
+ * on the click but the hero's picture, briefly, and that is loaded as soon as
+ * the pointer comes over the card.
  *
- * Back (the case page's close button, case-close.ts): the case page goes
- * back in history, Base.astro's head names this card for the hero, and the
- * hero flies back into it while the page fades and rises in round it.
- *
- * Without cross-document view transitions (Firefox for now), with reduced
- * motion, or for a new-tab click, the link just works as a link.
+ * Without cross-document view transitions (Firefox for now) the pages simply
+ * change and the hero opens the same way.
  */
-import { getLenis, gsap, prefersReducedMotion } from './motion';
-import { fadeOut, handOff, lift, transitionsSupported, type Lift } from './page-lift';
 
-/** the card's bend, hover smear and wave ease away for this long before its
- *  picture is lifted out, so the plain copy takes over from a flat card, ms */
-const SETTLE = 420;
-/** at most this long waiting for the hero image, after the fade, ms */
-const LOAD_WAIT = 900;
+/** at most this long waiting for the hero's picture after the click, ms */
+const LOAD_WAIT = 250;
 
-function preload(srcset: string, sizes: string) {
-  const img = new Image();
-  img.sizes = sizes;
-  img.srcset = srcset;
-  return img.decode().catch(() => {});
+/** tell the next page (Base.astro's head script) how it is being opened:
+ *  open: a case page, from a card; next: from the case before it;
+ *  close: the home page, from a case page */
+export function handOff(kind: 'open' | 'next' | 'close') {
+  // leaving while this page is still arriving: it is the old one now
+  delete document.documentElement.dataset.arrive;
+  try {
+    sessionStorage.setItem('hd-arrive', kind);
+  } catch {}
 }
+
+/** a click the page handles itself, not one for a new tab or window */
+export const plainClick = (e: MouseEvent) =>
+  !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
 /** the home page is one step back from the case pages opened from it (case-close.ts) */
 const setHomeBehind = (on: boolean) => {
@@ -42,49 +43,25 @@ export function initCaseTransition(root: HTMLElement) {
   setHomeBehind(false);
   window.addEventListener('pageshow', (e) => e.persisted && setHomeBehind(false));
 
-  /** the picture lifted out of the card that was clicked, and that card's image box */
-  let lifted: { l: Lift; link: HTMLAnchorElement } | null = null;
-  let busy = false; // a card was clicked and is on its way
-
   root.querySelectorAll<HTMLAnchorElement>('a[data-case-srcset]').forEach((link) => {
+    let loaded: Promise<unknown> | null = null;
+    const load = () => {
+      if (loaded) return loaded;
+      const img = new Image();
+      img.sizes = link.dataset.caseSizes!;
+      img.srcset = link.dataset.caseSrcset!;
+      return (loaded = img.decode().catch(() => {}));
+    };
+    link.addEventListener('pointerenter', load);
+    link.addEventListener('focus', load);
+
     link.addEventListener('click', async (e) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      setHomeBehind(true);
-      if (!transitionsSupported() || prefersReducedMotion()) return;
-      const media = link.querySelector<HTMLElement>('[data-work-media]');
-      const inner = link.querySelector<HTMLElement>('[data-work-inner]');
-      const img = link.querySelector<HTMLImageElement>('img');
-      if (!media || !inner || !img) return;
+      if (!plainClick(e)) return;
       e.preventDefault();
-      if (busy) return;
-      busy = true;
-      getLenis()?.stop();
-
-      const loaded = preload(link.dataset.caseSrcset!, link.dataset.caseSizes!);
-      // the card settles first: the glass eases flat, the picture back to its place
-      link.dispatchEvent(new Event('case:settle'));
-      gsap.to(inner, { x: 0, y: 0, duration: SETTLE / 1000, ease: 'power2.out', overwrite: 'auto' });
-      await new Promise((r) => setTimeout(r, SETTLE));
-      // the copy starts as the card shows it (parallax and all)
-      const l = lift(media, img, getComputedStyle(inner).transform);
-      lifted = { l, link };
-      await fadeOut(l);
-      await Promise.race([loaded, new Promise((r) => setTimeout(r, LOAD_WAIT))]);
-
-      handOff('card', link.dataset.caseCard);
+      await Promise.race([load(), new Promise((r) => setTimeout(r, LOAD_WAIT))]);
+      setHomeBehind(true);
+      handOff('open');
       location.href = link.href;
     });
-  });
-
-  // back from the case page out of the back/forward cache: the card comes
-  // back as it was (Base.astro's head names it for the hero's flight home)
-  window.addEventListener('pageshow', (e) => {
-    if (!e.persisted || !lifted) return;
-    lifted.l.remove();
-    // flown back into (the 'return' arrival) or just shown again
-    lifted.link.dispatchEvent(new Event(document.documentElement.dataset.arrive === 'return' ? 'case:land' : 'case:unsettle'));
-    lifted = null;
-    busy = false;
-    getLenis()?.start();
   });
 }

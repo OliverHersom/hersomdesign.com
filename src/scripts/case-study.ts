@@ -1,7 +1,9 @@
 /**
  * Case study page motion (components/case/CaseStudy.astro):
- * - [data-reveal] text rises and fades in as it scrolls into view
+ * - [data-reveal] rises and fades in out of a soft blur as it scrolls into view
+ * - [data-reveal-lines] the same, line by line; [data-reveal-line] a rule draws in
  * - [data-reveal-words] big lines come in word by word
+ * (the hero opens in CSS: CaseHero.astro)
  * - [data-reveal-media] visuals open from a slightly smaller, rounded frame,
  *   and every visual drifts a little inside its frame while scrolling
  *   (not on touch screens, where it would judder against the page)
@@ -11,6 +13,9 @@
 import { gsap, ScrollTrigger, SplitText, prefersReducedMotion, touchScroll } from './motion';
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
+
+/** text comes in like the hero's: fast, out of a soft blur, with a long settle */
+const SOFT = { opacity: 0, filter: 'blur(10px)', duration: 1, ease: 'expo.out' };
 
 export function initCaseStudy() {
   const root = document.querySelector<HTMLElement>('[data-case]');
@@ -56,20 +61,38 @@ export function initCaseStudy() {
 
   root.querySelectorAll<HTMLElement>('[data-reveal]:not([data-reveal-words])').forEach((el) => {
     gsap.from(el, {
-      y: 28,
-      opacity: 0,
-      duration: 1,
-      ease: 'power3.out',
+      ...SOFT,
+      y: 24,
+      clearProps: 'filter',
       scrollTrigger: { trigger: el, start: 'top 90%', once: true },
     });
   });
 
+  root.querySelectorAll<HTMLElement>('[data-reveal-lines]').forEach((el) => {
+    // split again when the lines change (font loaded, resize)
+    SplitText.create(el, {
+      type: 'lines',
+      autoSplit: true,
+      onSplit: (split) => {
+        // the lines are blocks of their own, without the indent (CaseStudy.astro): the first takes it over
+        (split.lines[0] as HTMLElement).style.textIndent = getComputedStyle(el).textIndent;
+        return gsap.from(split.lines, {
+          ...SOFT,
+          yPercent: 55,
+          stagger: 0.08,
+          clearProps: 'filter',
+          scrollTrigger: { trigger: el, start: 'top 88%', once: true },
+        });
+      },
+    });
+  });
+
+  root.querySelectorAll<HTMLElement>('[data-reveal-line]').forEach((el) => {
+    gsap.from(el, { scaleX: 0, duration: 1.2, ease: 'expo.out', scrollTrigger: { trigger: el, start: 'top 92%', once: true } });
+  });
+
   // visuals open up from a slightly smaller frame
-  // arriving from the home page card, the hero is already in place (the card
-  // flew into it, case-transition.ts): don't open it a second time
-  const arrived = document.documentElement.dataset.arrive === 'card';
   root.querySelectorAll<HTMLElement>('[data-reveal-media]').forEach((el) => {
-    if (arrived && el.classList.contains('case_hero-media')) return;
     gsap.from(el, {
       clipPath: 'inset(6% 4% 6% 4% round 24px)',
       duration: 1.4,
