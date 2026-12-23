@@ -44,6 +44,11 @@ const SLIDERS = [
   [finale.arches, 'flip', 0, 1, 1, 'flip (0/1)'],
   [finale.arches.texture, 'amount', 0, 3, 0.05, 'texture'],
   [finale.arches.texture, 'bump', 0, 4, 0.05, 'bump'],
+  ['Stone'],
+  [finale.stone, 'chips', 0, 3, 0.05, 'broken pieces'],
+  [finale.stone, 'size', 0.1, 2, 0.05, 'chip and dent size'],
+  [finale.stone, 'dents', 0, 3, 0.05, 'dents'],
+  [finale.stone, 'wear', 0, 3, 0.05, 'worn edges'],
 ];
 
 const round = (v) => Math.round(v * 1000) / 1000;
@@ -91,6 +96,12 @@ function snippet() {
     lowerRight: ${round(a.lowerRight)},
     flip: ${!!a.flip},
     texture: { amount: ${round(a.texture.amount)}, bump: ${round(a.texture.bump)} },
+  },
+  stone: {
+    chips: ${round(finale.stone.chips)},
+    size: ${round(finale.stone.size)},
+    dents: ${round(finale.stone.dents)},
+    wear: ${round(finale.stone.wear)},
   },`;
 }
 

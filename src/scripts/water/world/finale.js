@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { clamp, smoothstep } from '../utils/math.js';
+import { arcadeGeometry, stepGeometry } from './stone.js';
 
 /* ------------------------------------------------------------------ */
 /* Material                                                            */
@@ -16,15 +17,16 @@ function stepMaterial(color, riser, wetness) {
     shader.uniforms.uRiser = { value: riser };
     shader.uniforms.uWetHeight = wetness;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWN;\nvarying float vWY;')
+      .replace('#include <common>', '#include <common>\nattribute float aDeep;\nvarying float vDeep;\nvarying vec3 vWN;\nvarying float vWY;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvWN = normalize(mat3(modelMatrix) * objectNormal);')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWY = (modelMatrix * vec4(transformed, 1.0)).y;');
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvDeep = aDeep;\nvWY = (modelMatrix * vec4(transformed, 1.0)).y;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uRiser;\nuniform float uWetHeight;\nvarying vec3 vWN;\nvarying float vWY;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uRiser;\nuniform float uWetHeight;\nvarying float vDeep;\nvarying vec3 vWN;\nvarying float vWY;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         diffuseColor.rgb = mix(diffuseColor.rgb, uRiser, clamp(vWN.z, 0.0, 1.0) * 0.8);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.55, 0.54, 0.63), vDeep); // less light gets into the breaks
         // wet band just above the water, taller while the stairs are still emerging
         float wet = 1.0 - smoothstep(0.0, uWetHeight, vWY);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.84, 0.87, 0.92), wet * 0.7);`,
@@ -46,31 +48,11 @@ const ARCH_H = 354;
 const ARCH_PATH =
   'M1641 354H1608V93C1608 59.3106 1580.69 32 1547 32C1513.31 32 1486 59.3106 1486 93V354H1436V93C1436 59.3106 1408.69 32 1375 32C1341.31 32 1314 59.3106 1314 93V354H1264V93C1264 59.3106 1236.69 32 1203 32C1169.31 32 1142 59.3106 1142 93V354H1092V93C1092 59.3106 1064.69 32 1031 32C997.311 32 970 59.3106 970 93V354H920V93C920 59.3106 892.689 32 859 32C825.311 32 798 59.3106 798 93V354H748V93C748 59.3106 720.689 32 687 32C653.311 32 626 59.3106 626 93V354H576V93C576 59.3106 548.689 32 515 32C481.311 32 454 59.3106 454 93V354H404V93C404 59.3106 376.689 32 343 32C309.311 32 282 59.3106 282 93V354H232V93C232 59.3106 204.689 32 171 32C137.311 32 110 59.3106 110 93V354H60V93C60 59.6446 33.2281 32.5429 0 32.0088V0H1641V354Z';
 
-/** Extrude the arcade; mirror = true flips it so the solid end leg faces the river on the right too. */
-function archGeometry({ height, depth }, mirror) {
+/** The arcade, weathered (stone.js); mirror = true flips it so the solid end leg faces the river on the right too. */
+function archGeometry({ height, depth }, mirror, look) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ARCH_W} ${ARCH_H}"><path d="${ARCH_PATH}"/></svg>`;
   const shape = SVGLoader.createShapes(new SVGLoader().parse(svg).paths[0])[0];
-  const scale = height / ARCH_H;
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: depth / scale, bevelEnabled: false, curveSegments: 28 });
-  // SVG y points down: flip it, put the leg bottoms at y = 0 and the front face at z = 0
-  geo.translate(0, -ARCH_H, -depth / scale);
-  geo.scale(mirror ? -scale : scale, -scale, scale);
-  if (mirror !== true) {
-    // flipping one axis turns the faces inside out; put the winding back
-    const idx = geo.index;
-    if (idx) for (let i = 0; i < idx.count; i += 3) { const a = idx.getX(i); idx.setX(i, idx.getX(i + 2)); idx.setX(i + 2, a); }
-    else {
-      const p = geo.attributes.position;
-      for (const name of Object.keys(geo.attributes)) {
-        const a = geo.attributes[name];
-        for (let i = 0; i < a.count; i += 3) for (let c = 0; c < a.itemSize; c++) {
-          const t = a.getComponent(i, c); a.setComponent(i, c, a.getComponent(i + 2, c)); a.setComponent(i + 2, c, t);
-        }
-      }
-    }
-  }
-  geo.computeVertexNormals();
-  return geo;
+  return arcadeGeometry(shape, { unit: height / ARCH_H, height, depth, mirror, seed: mirror ? 2 : 1, look });
 }
 
 /**
@@ -87,9 +69,9 @@ function archMaterial(color, glow, tex = { amount: 1, bump: 1 }) {
     shader.uniforms.uTex = { value: tex.amount };
     shader.uniforms.uBump = { value: tex.bump };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWN;\nvarying vec3 vWP;\nvarying vec3 vLP;\nvarying vec3 vLN;')
+      .replace('#include <common>', '#include <common>\nattribute float aDeep;\nvarying float vDeep;\nvarying vec3 vWN;\nvarying vec3 vWP;\nvarying vec3 vLP;\nvarying vec3 vLN;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvWN = normalize(mat3(modelMatrix) * objectNormal);\nvLN = objectNormal;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvLP = transformed;');
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvDeep = aDeep;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvLP = transformed;');
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -97,6 +79,7 @@ function archMaterial(color, glow, tex = { amount: 1, bump: 1 }) {
         uniform vec3 uGlow;
         uniform float uTex;
         uniform float uBump;
+        varying float vDeep;
         varying vec3 vWN;
         varying vec3 vWP;
         varying vec3 vLP;
@@ -119,6 +102,7 @@ function archMaterial(color, glow, tex = { amount: 1, bump: 1 }) {
         '#include <color_fragment>',
         `#include <color_fragment>
         diffuseColor.rgb = mix(diffuseColor.rgb, uGlow, (1.0 - abs(vWN.z)) * 0.85);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.76, 0.72, 0.76), vDeep); // less light gets into the breaks
         // triplanar in the arcade's own space: each face takes the pattern
         // from the plane it faces most, blended on the curves, so nothing stretches
         vec3 tw = pow(abs(normalize(vLN)), vec3(4.0));
@@ -191,7 +175,7 @@ export function createFinale({ palette, settings, pathLength }) {
   const pieces = [];
   radii.forEach((r, k) => {
     const top = startY + (k + 1) * rise;
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, top - bottom, Math.max(48, Math.round(r * 16))), plain);
+    const disc = new THREE.Mesh(stepGeometry(r, top - bottom, { seed: k + 1, tread: shrink * k0, rise, look: settings.stone }), plain);
     disc.position.set(x, (top + bottom) / 2, z);
     group.add(disc);
     pieces.push({ mesh: disc, y: disc.position.y, top, bottom, lead: (k + 1) / radii.length, circle: [x, settings.z + z, r], radius: r });
@@ -215,7 +199,7 @@ export function createFinale({ palette, settings, pathLength }) {
       pivot.rotation.y = -side * turn;
       // the plain shape has its open half arch at the left and the solid leg at the right
       const mirror = side > 0 !== !!A.flip;
-      const mesh = new THREE.Mesh(archGeometry(size, mirror), mat);
+      const mesh = new THREE.Mesh(archGeometry(size, mirror, settings.stone), mat);
       // place it so it reaches outward from the pivot: [-width, 0] on the left, [0, width] on the right
       mesh.position.x = (side < 0 ? -width : 0) - (mirror ? -width : 0);
       pivot.add(mesh);

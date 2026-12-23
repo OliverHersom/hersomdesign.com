@@ -156,6 +156,13 @@ export const finale = {
     texture: { amount: 2, bump: 1.5 }, // weathered plaster: 0 = plain, 1 = as designed; bump: how raised it looks
     flip: true, // true = the open half arch faces the river, the solid end leg is on the outside
   },
+  /** Damage to the platforms and arcades, in their shape (world/stone.js); 0 = none. */
+  stone: {
+    chips: 1.3, // how many pieces are broken off the edges
+    size: 0.5, // how large those and the dents are
+    dents: 1, // how many shallow hollows are in the faces
+    wear: 1, // rounded edges and slightly wavering outlines
+  },
   /** The silver ball at the river end of the right arcade (world/finale.js). */
   orb: {
     top: true, // true = resting on top of the arcade's end; false = floating over the water in front of it
