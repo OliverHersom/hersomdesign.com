@@ -47,20 +47,27 @@ export const PORTAL_START = 'top 60%';
  *  it goes to the closing: everything before keeps its place. */
 export const CLOSE_EXTRA = 1.1;
 
+/** Screens of scrolling the end scene rests for, the camera at the stairs,
+ *  before the way out starts to grow: so nobody scrolls into it by accident
+ *  (Portal.astro, --pt-hold). */
+export const HOLD = 1;
+
 /** the section's progress (0 → 1) at a scroll position: even up to
- *  CLOSE_START, then the closing stretched over its extra screens */
+ *  CLOSE_START, resting there for HOLD, then the closing stretched over its extra screens */
 export function portalProgress(st: ScrollTrigger) {
   const extra = CLOSE_EXTRA * window.innerHeight;
-  const base = Math.max(1, st.end - st.start - extra); // the length without it
-  const d = st.scroll() - st.start;
+  const hold = HOLD * window.innerHeight;
+  const base = Math.max(1, st.end - st.start - extra - hold); // the length without them
   const closeAt = CLOSE_START * base;
+  let d = st.scroll() - st.start;
   if (d <= closeAt) return clamp01(d / base);
+  d = Math.max(closeAt, d - hold);
   return clamp01(CLOSE_START + ((1 - CLOSE_START) * (d - closeAt)) / (base - closeAt + extra));
 }
 
 /** where in the scroll the section reaches progress p (before the closing) */
-const portalScrollAt = (st: ScrollTrigger, p: number) =>
-  st.start + p * Math.max(1, st.end - st.start - CLOSE_EXTRA * window.innerHeight);
+export const portalScrollAt = (st: ScrollTrigger, p: number) =>
+  st.start + p * Math.max(1, st.end - st.start - (CLOSE_EXTRA + HOLD) * window.innerHeight);
 
 export const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 

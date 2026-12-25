@@ -115,10 +115,10 @@ const shots = [
            scrolls into view (scripts/footer.ts). On phones, and with reduced
            motion, nothing moves: these are the ones shown, and the footer
            leaves its copies out (Footer.astro). -->
-      <p class="cta_title" data-cta-title-slot data-cta-reveal role="heading" aria-level="2">
+      <p class="cta_title" data-cta-title-slot role="heading" aria-level="2">
         {CTA_LINES.map((l, i) => <span class:list={['cta_line', i > 0 && 'cta_line--dim']} data-cta-line>{l}</span>)}
       </p>
-      <div class="cta_actions" data-cta-actions-slot data-cta-reveal>
+      <div class="cta_actions" data-cta-actions-slot>
         <Button href={url('/contact')} variant="primary">Start your Project</Button>
         <Button href={url('/contact#call')} variant="secondary" icon={false}>Book a 30-Minute Call</Button>
       </div>
@@ -143,7 +143,7 @@ const shots = [
   .cta {
     /* two screens, and the portal's longer closing (CLOSE_EXTRA in portal.ts) */
     --cta-lead: calc(200vh + 110vh);
-    --cta-rest: 200vh; /* the cards and heading come in here, after the portal (cta.ts, ARRIVE), then it holds */
+    --cta-rest: 120vh; /* the cards and heading come in here, after the portal (cta.ts, ARRIVE), then it holds */
 
     position: relative;
     margin-top: calc(-1 * var(--cta-lead));

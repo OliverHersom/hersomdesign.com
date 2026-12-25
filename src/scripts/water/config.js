@@ -122,6 +122,7 @@ export const path = {
   length: 330, // how far scrolling can travel (camera stops in front of the stairs)
   height: 1.45, // camera height above the water
   endLift: 2.8, // camera rises this much over the last stretch to look down onto the stairs
+  endLook: 2.6, // ...and looks up this much more there, so the stairs sit low and the way out is in the middle
   lookAhead: 30,
   scrollSpeed: 0.035, // world units per wheel delta pixel
 };
@@ -185,22 +186,35 @@ export const finale = {
     head: 1.5, // how much the head looks around (0 = still)
     body: 1, // how much it shifts its weight and stretches (0 = still)
   },
-  /** The way out: after the finale a round opening appears behind the platforms,
-   *  then grows and flies at the camera until it fills the screen and the page
-   *  behind shows through (portal-world.ts draws its rim). */
+  /** The way out: a glass door floating just over the middle of the top platform,
+   *  turning for ever; it rises out of the water with the stairs. At the end it
+   *  stops, faces the viewer, tints dark and grows to the full screen, and the
+   *  page behind shows through (portal-world.ts draws it). */
   exit: {
-    y: 9, // height of its centre where it starts (floating above the platforms)
-    behind: 4, // how far behind the back of the bottom platform it starts
-    cover: 1.15, // its final size (1 ≈ just past the screen's corners)
-    grow: 1.6, // >1 = stays small at first and grows faster towards the end
-    approach: 2.2, // >1 = holds back longer before rushing at the camera
-    warp: 0.032, // how much its rim wavers (of its radius, ×3)
-    film: 1, // the film look as it opens: a soft vignette and colour fringing at the edges (0 = off)
-    bend: 0.06, // how much the world around it bends towards it, like a lens (of the screen)
-    glow: 0.8, // how bright its halo is
-    spin: 0.3, // how fast its colours turn anticlockwise (radians a second)
-    sparks: 1, // how bright the small sparks streaming out from behind the ring are (0 = none)
-    sparkReach: 0.3, // how far past the ring they get before fading (0.3 ≈ a third of its radius)
+    height: 9, // in world units (a platform is about 0.5 high)
+    width: 0.47, // of its height
+    thick: 0.055, // of its height
+    float: 0.55, // how far over the step it hovers
+    bob: 0.12, // how much it rises and sinks there
+    rise: [58, 14], // it comes up between these distances from the end of the path
+    turn: 14, // seconds for a full turn
+    lens: 0.1, // how much its faces bend the world (0 = flat, like a window)
+    color: '#4080b3', // the glass's own tint...
+    tint: 1, // ...and how strong it is (0 = clear)
+    white: 0.16, // a breath of white in it (0 = none, 1 = solid white)
+    reflect: 0.13, // how much its faces mirror the world, seen straight on
+    rainbow: 1, // how far the colours split in it (0 = not at all)
+    edges: 1, // the light along its edges
+    night: '#1f305c', // the colour it darkens through on the way out
+    ripple: 0.09, // the waves the mouse leaves on its surface (0 = none)
+    rippleSize: 1, // how wide those waves are
+    rippleSpeed: 0.42, // how fast they run (half door heights a second)
+    air: 0.42, // how strongly the scene is bent round it (0 = not at all)
+    airReach: 0.95, // how far out that goes, of half its height
+    airWaves: 1, // the slow waves running outwards through it (0 = still)
+    shadow: 0.8, // the soft shadow at its foot (0 = none)
+    full: 0.6, // half its height once it fills the screen (0.5 = just touching top and bottom)
+    film: 1, // the film look as it grows: a soft vignette and colour fringing at the edges (0 = off)
   },
   openSeaAfter: 30, // the hills start to fall away this far behind the platforms' centre (negative = in front) → open horizon
   wave: {

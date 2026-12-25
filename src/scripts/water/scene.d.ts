@@ -11,9 +11,13 @@ export interface WaterScene {
   output(): THREE.Texture;
   /** Rebuild the platforms and arches from config.finale (dev slider panel). */
   rebuildFinale(): void;
-  /** The way out at k (0..1): its disc on screen (x, y: 0..1 from the bottom
-   *  left; r: of the screen height), or null while k is 0. */
-  exit(k: number): { x: number; y: number; r: number } | null;
+  /** the world all round the end scene, as a cube texture */
+  around(): import('three').CubeTexture;
+  /** The way out (the glass door), turned by spin radians, at k (0..1): its
+   *  middle on screen (x, y: 0..1 from the bottom left), r (half its height, of
+   *  the screen height), and the step it stands on (floor, edge); null while it
+   *  is under water. */
+  exit(spin: number, k: number, time: number): { x: number; y: number; r: number; floor: number; edge: number } | null;
 }
 
 export function createWaterScene(

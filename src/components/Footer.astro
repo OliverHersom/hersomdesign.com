@@ -128,13 +128,19 @@ const year = 2027; // as in Figma
      the smear (touch, no WebGL) the box stays dark with white letters. */
   .ft {
     --mark-spill: clamp(24px, 4vw, 56px);
-    --mark-h: calc((100vw - 2 * var(--page-margin)) * 290 / 1360 * 0.78 + var(--mark-spill));
+    /* Not from --page-margin: its percentage would mean something else in a
+       height, and in the margins of what lies inside the footer. */
+    --mark-h: calc(
+      (min(100vw, var(--page-max)) - 2 * var(--page-gutter)) * 290 / 1360 * 0.78 + var(--mark-spill)
+    );
+    --to-edge: calc(50vw - 50%); /* from the content column out to the screen edge */
 
     position: relative;
     /* fades in from clear at the top, so it meets the section above (whose
        backdrop is a slightly different dark) without an edge */
-    background: linear-gradient(rgb(7 7 7 / 0), var(--color-ink) min(36vh, 45%)) top / 100% calc(100% - var(--mark-h))
-      no-repeat;
+    background:
+      linear-gradient(rgb(7 7 7 / 0), var(--color-ink) min(36vh, 45%)) top / 100% calc(100% - var(--mark-h) + 2px) no-repeat,
+      linear-gradient(var(--color-ink), var(--color-ink)) bottom / 100% 2px no-repeat; /* the 2px: no hairline of light at the seams */
     display: flex;
     flex-direction: column;
     padding: calc(var(--nav-h) + clamp(24px, 2.2vw, 32px)) var(--page-margin) 0;
@@ -198,7 +204,7 @@ const year = 2027; // as in Figma
   /* ---- slim line across the whole screen ---- */
   .ft_rule {
     height: 0;
-    margin: clamp(32px, 2.8vw, 40px) calc(-1 * var(--page-margin)) 0;
+    margin: clamp(32px, 2.8vw, 40px) calc(-1 * var(--to-edge)) 0;
     border: 0;
     border-top: 1px solid var(--color-white-15);
   }
@@ -293,8 +299,8 @@ const year = 2027; // as in Figma
     height: var(--mark-h);
     background: var(--color-ink);
     /* a set gap under the links (the spill adds its own room above the letters) */
-    margin: clamp(24px, 3vw, 56px) calc(-1 * var(--page-margin)) 0;
-    padding: var(--mark-spill) var(--page-margin) 0;
+    margin: clamp(24px, 3vw, 56px) calc(-1 * var(--to-edge)) 0;
+    padding: var(--mark-spill) var(--to-edge) 0;
     overflow: hidden;
   }
 

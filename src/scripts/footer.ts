@@ -183,16 +183,6 @@ function initHeadlineTravel() {
     };
     ScrollTrigger.addEventListener('refreshInit', remeasure);
 
-    // they rise in with the CTA, as the placeholders would
-    const reveal = gsap.from([...lines.map((l) => l.firstElementChild), ...Array.from(actions.children)], {
-      y: 36,
-      opacity: 0,
-      duration: 1.2,
-      ease: 'hd.out',
-      stagger: 0.12,
-      scrollTrigger: { trigger: cta.querySelector('[data-cta-content]') ?? cta, start: 'top 60%', once: true },
-    });
-
     return () => {
       titleSlot.classList.remove('is-traveling');
       actionsSlot.classList.remove('is-traveling');
@@ -201,7 +191,6 @@ function initHeadlineTravel() {
       down.kill();
       up.kill();
       tween.revert();
-      reveal.revert();
     };
   });
 }

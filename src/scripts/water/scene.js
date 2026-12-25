@@ -107,7 +107,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
 
   // the silver ball's reflections: a small snapshot of the scene around it,
   // refreshed every few frames while the finale shows (config.finale.orb.reflect)
-  const orbProbe = new THREE.WebGLCubeRenderTarget(128, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const orbProbe = new THREE.WebGLCubeRenderTarget(256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const orbCamera = new THREE.CubeCamera(0.1, 600, orbProbe);
   let orbFrame = 0;
   const useProbe = (f) => {
@@ -152,15 +152,28 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
       seatCat();
     })
     .catch((e) => console.warn("origami cat:", e)); // no cat, the scene carries on
-  // The way out (config.finale.exit): a disc facing the camera that flies at
-  // it from behind the platforms. Only its outline on screen is needed: the
-  // portal pass draws the hole, its ring of light and the bending around it.
-  const exitFrom = new THREE.Vector3();
-  const exitTo = new THREE.Vector3();
+  // the way out (config.finale.exit): the portal pass draws it, from exit()
   const exitPos = new THREE.Vector3();
-  const exitEdge = new THREE.Vector3();
-  const forward = new THREE.Vector3();
-  const exitShape = { x: 0.5, y: 0.5, r: 0 };
+  const exitEye = new THREE.Vector3();
+  const exitShape = { x: 0.5, y: 0.5, r: 0, floor: 0, edge: 1 };
+  // ...and the soft shadow at its foot
+  const doorShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new THREE.ShaderMaterial({
+      uniforms: { uK: { value: 0 }, uHalf: { value: new THREE.Vector2() } },
+      vertexShader: `uniform vec2 uHalf; varying vec2 vP; void main() { vP = position.xz * (uHalf * 2.0 + 5.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform float uK; uniform vec2 uHalf; varying vec2 vP;
+        void main() {
+          float d = length(max(abs(vP) - uHalf, 0.0));
+          float a = (0.45 * exp(-d * 5.0) + 0.55 * exp(-d * 1.3)) * (1.0 - smoothstep(1.6, 2.5, d));
+          gl_FragColor = vec4(0.2, 0.3, 0.52, a * uK);
+        }`,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  doorShadow.visible = false;
+  scene.add(doorShadow);
   const petals = createPetals({ settings: config.petals, fog: config.fog, palette: config.palette });
   scene.add(petals.mesh);
   await nextFrame();
@@ -238,7 +251,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
         z,
       );
       // (portal-world.ts keeps the mission statement on this sightline: LOOK_RISE)
-      look.set(state.pointerSmooth.x * 5, path.height + 0.9 + lift * 0.6 + state.pointerSmooth.y * 2, z - path.lookAhead);
+      look.set(state.pointerSmooth.x * 5, path.height + 0.9 + lift * 0.6 + (lift / path.endLift) * path.endLook + state.pointerSmooth.y * 2, z - path.lookAhead);
       camera.lookAt(look);
 
       sky.update(time, camera);
@@ -259,31 +272,42 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
       return post.composer.readBuffer.texture;
     },
     /**
-     * The way out at k (0 → 1): where its disc shows on screen, as
-     * { x, y } (0..1 across the screen, from the bottom left) and r (of the
-     * screen height). Call after update(). Returns null while k is 0.
+     * The way out (the glass door, config.finale.exit), turned by `spin`
+     * radians, at k (0..1) of the way through (time: for its hovering). Returns where it stands on
+     * screen: { x, y } its middle (0..1 across the screen, from the bottom
+     * left), r half its height (of the screen height), and floor and edge:
+     * the height of the step it stands on and the distance to that step's
+     * front edge, from the camera, in units of its own distance. Call after
+     * update(). Returns null while it is under water.
      */
-    exit(k) {
-      if (k <= 0) return null;
-      const F = config.finale;
-      const E = F.exit;
-      const S = F.steps;
-      const scale = S.scale ?? 1;
-      // starts behind the back of the bottom platform, above the stack
-      exitFrom.set(S.center[0], E.y, F.z + S.center[1] * scale - S.radius * scale - E.behind);
-      camera.getWorldDirection(forward);
-      exitTo.copy(camera.position).addScaledVector(forward, camera.near * 4);
-      exitPos.lerpVectors(exitFrom, exitTo, Math.pow(k, E.approach));
-      const dist = Math.max(camera.near * 4, exitPos.distanceTo(camera.position));
-      const radius = dist * E.cover * Math.pow(k, E.grow) + 1e-4;
-      // its top edge, straight up from the centre as the camera sees it
-      exitEdge.set(0, 1, 0).applyQuaternion(camera.quaternion).multiplyScalar(radius).add(exitPos);
+    exit(spin, k, time) {
+      const E = config.finale.exit;
+      const top = finale.tiers[finale.tiers.length - 1];
+      const rise = smoothstep(path.length - E.rise[0], path.length - E.rise[1], state.travel);
+      doorShadow.visible = rise > 0.02;
+      if (rise <= 0) return null;
+      const step = finale.group.position.y + top.mesh.position.y + (top.top - top.bottom) / 2;
+      const floor = Math.max(0, step); // the water's surface, until the step is out
+      camera.updateMatrixWorld();
+      exitPos.set(top.circle[0], step + E.float + Math.sin(time * 0.8) * E.bob + E.height / 2 - (1 - rise) * (E.height + E.float + 1), top.circle[1]);
+      const far = -exitEye.copy(exitPos).applyMatrix4(camera.matrixWorldInverse).z;
       exitPos.project(camera);
-      exitEdge.project(camera);
       exitShape.x = exitPos.x * 0.5 + 0.5;
       exitShape.y = exitPos.y * 0.5 + 0.5;
-      exitShape.r = Math.abs(exitEdge.y - exitPos.y) * 0.5;
+      exitShape.r = E.height / 2 / far / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+      exitShape.floor = (floor - camera.position.y) / far;
+      exitShape.edge = (camera.position.z - top.circle[1] - top.radius) / far;
+      const { uHalf } = doorShadow.material.uniforms;
+      uHalf.value.set(E.width, E.thick).multiplyScalar(E.height / 2);
+      doorShadow.scale.set(uHalf.value.x * 2 + 5, 1, uHalf.value.y * 2 + 5);
+      doorShadow.rotation.y = spin;
+      doorShadow.position.set(top.circle[0], step + 0.03, top.circle[1]);
+      doorShadow.material.uniforms.uK.value = E.shadow * rise * (1 - smoothstep(0, 0.12, k));
       return exitShape;
+    },
+    /** the world all round the end scene, as a cube texture (the silver ball's snapshot) */
+    around() {
+      return orbProbe.texture;
     },
     /** Rebuild the platforms and arches from config.finale (used by the dev slider panel). */
     rebuildFinale() {

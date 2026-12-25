@@ -1,12 +1,40 @@
 /**
- * Dev-only slider panel for the finale (platforms + arches).
+ * Dev-only slider panel for the finale (glass door, platforms, arches).
  * Loaded only by `astro dev` (see portal-world.ts); never shipped in the build.
- * Moving a slider edits config.finale in memory and rebuilds the finale live.
+ * Moving a slider edits config.finale in memory and rebuilds the finale live
+ * (the door reads its settings every frame, so it needs no rebuild).
  * "Copy" puts the current values on the clipboard, ready to paste into config.js.
  */
 import { finale } from './config.js';
 
+const door = finale.exit;
+
 const SLIDERS = [
+  ['Door'],
+  [door, 'height', 3, 16, 0.1, 'height'],
+  [door, 'width', 0.2, 1.2, 0.01, 'width'],
+  [door, 'thick', 0.01, 0.2, 0.005, 'thickness'],
+  [door, 'float', 0, 4, 0.05, 'hover height'],
+  [door, 'bob', 0, 1, 0.01, 'bobbing'],
+  [door, 'turn', 2, 60, 1, 'turn (sec)'],
+  [door, 'shadow', 0, 2, 0.05, 'shadow'],
+  ['Door glass'],
+  [door, 'color', 'tint colour'],
+  [door, 'tint', 0, 15, 0.1, 'tint'],
+  [door, 'white', 0, 1, 0.01, 'whiteness'],
+  [door, 'reflect', 0, 0.8, 0.01, 'reflection'],
+  [door, 'lens', 0, 0.5, 0.01, 'bending'],
+  [door, 'rainbow', 0, 6, 0.1, 'rainbow'],
+  [door, 'edges', 0, 2.5, 0.05, 'edge light'],
+  [door, 'night', 'dark colour'],
+  ['Door effects'],
+  [door, 'ripple', 0, 0.4, 0.01, 'mouse waves'],
+  [door, 'rippleSize', 0.4, 3, 0.05, 'wave size'],
+  [door, 'rippleSpeed', 0.05, 1.5, 0.01, 'wave speed'],
+  [door, 'air', 0, 1.5, 0.01, 'distortion'],
+  [door, 'airReach', 0.1, 2.5, 0.05, 'its reach'],
+  [door, 'airWaves', 0, 2, 0.05, 'its waves'],
+  [door, 'film', 0, 2, 0.05, 'exit film look'],
   ['Platforms'],
   [finale, 'z', -400, -300, 1, 'distance (z)'],
   [finale.steps, 'scale', 0.4, 2, 0.01, 'scale'],
@@ -55,6 +83,8 @@ const round = (v) => Math.round(v * 1000) / 1000;
 
 function snippet() {
   const s = finale.steps;
+  const value = (v) => (Array.isArray(v) ? `[${v.join(', ')}]` : typeof v === 'string' ? `'${v}'` : round(v));
+  const exit = Object.entries(door).map(([key, v]) => `    ${key}: ${value(v)},`).join('\n');
   const a = finale.arches;
   return `finale.z: ${round(finale.z)}
 
@@ -102,6 +132,9 @@ function snippet() {
     size: ${round(finale.stone.size)},
     dents: ${round(finale.stone.dents)},
     wear: ${round(finale.stone.wear)},
+  },
+  exit: {
+${exit}
   },`;
 }
 
@@ -148,26 +181,32 @@ export function mountFinalePanel(water) {
       body.append(h);
       return;
     }
-    const [obj, key, min, max, step, label] = row;
+    const isColor = row.length === 3; // [object, key, label]
+    const [obj, key, min, max, step] = row;
+    const label = row[row.length - 1];
     const wrap = document.createElement('label');
     wrap.style.cssText = 'display:grid;grid-template-columns:78px 1fr 44px;gap:6px;align-items:center;margin:3px 0;';
     const name = document.createElement('span');
     name.textContent = label;
     const input = document.createElement('input');
-    Object.assign(input, { type: 'range', min, max, step, value: Number(obj[key]) });
-    input.style.cssText = 'width:100%;accent-color:#f6bfc4;';
+    if (isColor) Object.assign(input, { type: 'color', value: obj[key] });
+    else Object.assign(input, { type: 'range', min, max, step, value: Number(obj[key]) });
+    input.style.cssText = isColor
+      ? 'width:100%;height:20px;padding:0;border:0;background:none;cursor:pointer;'
+      : 'width:100%;accent-color:#f6bfc4;';
     const out = document.createElement('span');
     out.style.cssText = 'text-align:right;font-variant-numeric:tabular-nums;';
     const isBool = typeof obj[key] === 'boolean';
-    out.textContent = round(Number(obj[key]));
+    const show = () => (out.textContent = isColor ? '' : round(Number(obj[key])));
+    show();
     input.oninput = () => {
-      obj[key] = isBool ? input.value === '1' : parseFloat(input.value);
-      out.textContent = round(Number(obj[key]));
-      rebuild();
+      obj[key] = isColor ? input.value : isBool ? input.value === '1' : parseFloat(input.value);
+      show();
+      if (obj !== door) rebuild();
     };
     wrap.append(name, input, out);
     body.append(wrap);
-    inputs.push({ obj, key, input, out });
+    inputs.push({ obj, key, input, show, isColor });
   });
 
   const actions = document.createElement('div');
@@ -195,8 +234,8 @@ export function mountFinalePanel(water) {
   btn('Reset', () => {
     inputs.forEach((it, i) => {
       it.obj[it.key] = initial[i];
-      it.input.value = Number(initial[i]);
-      it.out.textContent = round(Number(initial[i]));
+      it.input.value = it.isColor ? initial[i] : Number(initial[i]);
+      it.show();
     });
     rebuild();
   });
