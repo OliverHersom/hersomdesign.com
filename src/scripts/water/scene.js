@@ -142,7 +142,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
     orb.visible = true;
   };
 
-  // the origami cat on the steps (config.finale.cat): loads in the background,
+  // the cat on the steps (config.finale.cat): loads in the background,
   // stands on its platform so it rises out of the water with it
   let cat = null;
   const seatCat = () => {
@@ -161,15 +161,15 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
     // the model looks along +z, towards the camera; facing turns it from there
     cat.object.rotation.y = THREE.MathUtils.degToRad(C.facing ?? 0);
   };
-  loadCat(`${import.meta.env.BASE_URL.replace(/\/+$/, '')}/models/origami-cat.fbx`, {
-    color: config.palette.wall,
+  loadCat(`${import.meta.env.BASE_URL.replace(/\/+$/, '')}/models/cat.bin`, {
+    color: new THREE.Color(config.finale.cat.color),
     settings: config.finale.cat,
   })
     .then((c) => {
       cat = c;
       seatCat();
     })
-    .catch((e) => console.warn("origami cat:", e)); // no cat, the scene carries on
+    .catch((e) => console.warn("cat:", e)); // no cat, the scene carries on
   // the way out (config.finale.exit): the portal pass draws it, from exit()
   const exitPos = new THREE.Vector3();
   const exitEye = new THREE.Vector3();

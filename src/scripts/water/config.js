@@ -190,11 +190,12 @@ export const finale = {
     oil: 1, // the oily rainbow sheen (0 = plain silver)
     reflect: 30, // refresh its reflections every N frames while the finale shows (higher = cheaper)
   },
-  /** The origami cat standing on the steps (world/cat.js). */
+  /** The cat standing on the steps (world/cat.js). */
   cat: {
     tier: 5, // which platform it stands on (0 = the bottom one, 5 = the top)
     angle: 35, // degrees round the stack from the front; + = to the right
     size: 2.2, // its height
+    color: '#75777f', // its coat (the eyes are coloured in scripts/build-cat.mjs)
     facing: -20, // degrees: 0 = looking straight at the camera, − = turned towards the middle, + = towards the right
     tail: 1.5, // how much the tail sways (0 = still)
     head: 1.5, // how much the head looks around (0 = still)
@@ -219,9 +220,9 @@ export const finale = {
     reflect: 0.13, // how much its faces mirror the world, seen straight on
     rainbow: 1, // how far the colours split in it (0 = not at all)
     edges: 1, // the light along its edges
-    ripple: 0.09, // the waves the mouse leaves on its surface (0 = none)
-    rippleSize: 1, // how wide those waves are
-    rippleSpeed: 0.42, // how fast they run (half door heights a second)
+    ripple: 0.12, // the big wave where the mouse comes onto it (0 = none)
+    rippleSize: 2.1, // how wide that wave is
+    rippleSpeed: 0.85, // how fast they run (half door heights a second)
     air: 0.42, // how strongly the scene is bent round it (0 = not at all)
     airReach: 0.95, // how far out that goes, of half its height
     airWaves: 1, // the slow waves running outwards through it (0 = still)

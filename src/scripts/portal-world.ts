@@ -220,17 +220,16 @@ const frag = /* glsl */ `
     vec3 a = abs(p) - h + b;
     return length(max(a, 0.0)) + min(max(a.x, max(a.y, a.z)), 0.0) - b;
   }
-  // waves the mouse leaves on its faces: rings running out from where it
-  // touched, dying away (at: on the face, 1 = half the door's height)
+  // waves on its faces: rings running out from where the mouse came onto it, dying away (at: on the face, 1 = half the door's height)
   vec2 ripples(vec2 at) {
     vec2 sum = vec2(0.0);
     for (int i = 0; i < 8; i++) {
       vec4 q = uRipples[i]; // where, how long ago (s), how strong
-      if (q.w <= 0.0 || q.z > 3.5) continue;
+      if (q.w <= 0.0 || q.z < 0.0 || q.z > 5.0) continue;
       vec2 away = at - q.xy;
       float r = length(away);
       float x = (r - q.z * uRippleLook.y) / uRippleLook.x; // from the ring's crest
-      float wave = cos(x * 25.0) * exp(-x * x * 42.0) * exp(-q.z * 1.4) * smoothstep(0.0, 0.05, r);
+      float wave = cos(x * 25.0) * exp(-x * x * 42.0) * exp(-q.z * 0.85) * smoothstep(0.0, 0.15, r) * smoothstep(0.0, 0.25, q.z);
       sum += away / max(r, 1e-3) * wave * q.w;
     }
     return sum;
@@ -799,17 +798,23 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   };
   let spin = 0.5; // how far it has turned, radians
 
-  // the mouse on the door: where its ray meets the face, a ripple every
-  // short way it moves
+  // the mouse on the door: one big wave (and its softer echo) from the point
+  // where it comes onto the face; the next only after it has left
   const rayAt = new THREE.Vector3();
   const rayTo = new THREE.Vector3();
   const back = new THREE.Matrix3();
-  const lastTouch = new THREE.Vector2(9, 9);
+  const outside = new THREE.Vector2(9, 9); // where it last was beside the face
+  let onDoor = false;
+  let sinceWave = 99; // s
   let nextRipple = 0;
   const touchGlass = (mouse: Mouse, dt: number) => {
     const list = uniforms.uRipples.value;
     for (const q of list) q.z += dt;
-    if (!mouse) return;
+    sinceWave += dt;
+    if (!mouse) {
+      onDoor = false;
+      return;
+    }
     const tan = uniforms.uGlassTan.value;
     const c = uniforms.uGlassC.value;
     const half = uniforms.uGlassH.value;
@@ -820,17 +825,34 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     const s = (Math.sign(rayAt.z) * half.z * tan - rayAt.z) / rayTo.z;
     const x = (rayAt.x + rayTo.x * s) / (half.y * tan);
     const y = (rayAt.y + rayTo.y * s) / (half.y * tan);
-    if (Math.abs(x) > half.x / half.y || Math.abs(y) > 1) {
-      lastTouch.set(9, 9);
+    const px = mouse.x + mouse.y * 1000; // the mouse itself moves, not the door turning under it
+    const moved = px !== lastPointer;
+    lastPointer = px;
+    const wide = half.x / half.y;
+    const beside = (u: number, v: number) => Math.abs(u) > wide || Math.abs(v) > 1;
+    if (beside(x, y)) {
+      outside.set(x, y);
+      onDoor = false;
       return;
     }
-    const px = mouse.x + mouse.y * 1000; // only when the mouse itself moves, not as the door turns under it
-    if (px === lastPointer) return;
-    lastPointer = px;
-    if (Math.hypot(x - lastTouch.x, y - lastTouch.y) < 0.24) return;
-    lastTouch.set(x, y);
-    list[nextRipple].set(x, y, 0, E.ripple);
-    nextRipple = (nextRipple + 1) % list.length;
+    const enters = !onDoor && moved && sinceWave > 0.4;
+    onDoor = true;
+    if (!enters) return;
+    sinceWave = 0;
+    // a fast mouse is already well inside: go back to where it crossed the edge
+    let a = 0;
+    let b = 1;
+    for (let i = 0; i < 12; i++) {
+      const m = (a + b) / 2;
+      if (beside(outside.x + (x - outside.x) * m, outside.y + (y - outside.y) * m)) a = m;
+      else b = m;
+    }
+    const ex = outside.x + (x - outside.x) * b;
+    const ey = outside.y + (y - outside.y) * b;
+    for (const [late, k] of [[0, 1], [0.55, 0.5]]) {
+      list[nextRipple].set(ex, ey, -late, E.ripple * k);
+      nextRipple = (nextRipple + 1) % list.length;
+    }
   };
   let lastPointer = 0;
 
