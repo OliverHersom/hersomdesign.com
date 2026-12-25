@@ -103,7 +103,7 @@ export const terrain = {
     to: -178, // ...and runs straight again, towards the stairs
   },
   /** it opens out for the stairs: this much wider each side, between these two points (z) */
-  basin: { width: 3.5, from: -165, to: -205 },
+  basin: { width: 0, from: -165, to: -205 },
   width: 280,
   zStart: 60,
   zEnd: -520,
@@ -143,7 +143,7 @@ export const path = {
 
 /** The stairs waiting at the end of the path. */
 export const finale = {
-  z: -225, // front edge of the bottom step
+  z: -231.4, // front edge of the bottom step
   riseFromWater: true, // emerges from the water as you approach
   riseDistance: 75, // the stairs rise over the last N units of travel, where they are close enough to see
   stagger: 0.9, // 0 = all steps rise together, 1 = top steps lead the most (each step still rises gradually)
@@ -153,10 +153,10 @@ export const finale = {
     scale: 1.16, // size of the whole stack (radii and step height); the front edge stays put
     rise: 0.43,
     startY: -0.3,
-    center: [-0.5, -19], // x, z (back from the front edge of the bottom platform)
+    center: [-0.5, -13.5], // x, z (back from the front edge of the bottom platform)
     tiers: 6, // how many platforms
-    radius: 19, // radius of the bottom platform
-    shrink: 1.1, // each platform is this much smaller in radius than the one below
+    radius: 13.5, // radius of the bottom platform
+    shrink: 0.9, // each platform is this much smaller in radius than the one below
   },
   /** Arcades from Arch.svg, extruded, one each side behind the landing. */
   arches: {
@@ -164,8 +164,8 @@ export const finale = {
     rotation: -19, // degrees; turns each arcade around its inner leg. + swings the outer ends toward you (a V that opens to the camera), − away
     height: 21.5, // world height of the whole shape (legs included)
     depth: 2.3, // extrusion thickness
-    inner: 14.7, // distance from the river's centre line to the end that faces the river
-    z: -30.5, // front face, measured from the front of the first step
+    inner: 10.5, // distance from the river's centre line to the end that faces the river
+    z: -24.1, // front face, measured from the front of the first step
     sink: 1.1, // how far the legs reach below the water
     lowerRight: 3.5, // the right arcade only: how much lower it stands (its ball rides along)
     texture: { amount: 2, bump: 1.5 }, // weathered plaster: 0 = plain, 1 = as designed; bump: how raised it looks
