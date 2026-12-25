@@ -8,7 +8,7 @@
  * glides on to them if scrolling stops on the way there (LAND).
  */
 import { gsap, ScrollTrigger, getLenis, prefersReducedMotion } from './motion';
-import { CLOSE_START, HOLD, PORTAL_START, exitShift, portalProgress, portalScrollAt } from './portal';
+import { CLOSE_START, HOLD, PORTAL_START, exitShift, onPortalCover, portalProgress, portalScrollAt } from './portal';
 
 type Burst = {
   play(): void;
@@ -49,6 +49,15 @@ export function initCta(root: HTMLElement) {
   let burst: Burst | null = null;
   let loading = false;
   let onScreen = false;
+  let covered = false; // hidden behind the portal's world
+  const run = () => {
+    if (onScreen && !covered) burst?.play();
+    else burst?.pause();
+  };
+  onPortalCover((on) => {
+    covered = on;
+    run();
+  });
 
   const start = async () => {
     if (burst || loading) return;
@@ -65,7 +74,7 @@ export function initCta(root: HTMLElement) {
       }
       host.dataset.variant = variant();
       arrival.attach(burst);
-      if (!onScreen) burst.pause();
+      run();
       requestAnimationFrame(() => host.classList.add('is-live'));
     } catch {
       // no WebGL: the poster stays
@@ -97,9 +106,7 @@ export function initCta(root: HTMLElement) {
       if (onScreen) gsap.ticker.add(followScroll);
       else gsap.ticker.remove(followScroll);
     }
-    if (!burst) return;
-    if (onScreen) burst.play();
-    else burst.pause();
+    run();
   }).observe(root);
 }
 

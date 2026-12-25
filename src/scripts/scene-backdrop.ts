@@ -11,6 +11,7 @@
  *  2. Liquid Logo: no longer used; the layer is kept hidden.
  */
 import { gsap, ScrollTrigger } from './motion';
+import { onPortalCover } from './portal';
 
 type Layer = {
   id: string;
@@ -22,6 +23,7 @@ type Layer = {
 
 type UnicornScene = {
   element?: HTMLElement;
+  paused?: boolean;
   layers: Layer[];
   getLayer: (id: string) => Layer | null;
   setProp: (layer: string, prop: string, value: number) => UnicornScene;
@@ -312,6 +314,7 @@ function boot(scene: UnicornScene) {
   // longer lights up or moves its shapes into the wordmark
   // initFooterGlow();
   initExploreSwirl(scene);
+  onPortalCover((on) => (scene.paused = on)); // nothing of it shows behind the portal
 }
 
 window.addEventListener(

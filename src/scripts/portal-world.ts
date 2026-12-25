@@ -16,7 +16,7 @@
  */
 import * as THREE from 'three';
 import { gsap, getLenis } from './motion';
-import { OPEN_END, CLOSE_START, MISSION, clamp01, exitShift, type PortalState } from './portal';
+import { OPEN_END, CLOSE_START, MISSION, clamp01, exitShift, setPortalCover, type PortalState } from './portal';
 import { createWaterScene } from './water/scene.js';
 import { render as RENDER, palette, path, finale as FINALE } from './water/config.js';
 import { createStatement, STATEMENT_LOOK } from './portal-statement';
@@ -27,6 +27,7 @@ import { createStatement, STATEMENT_LOOK } from './portal-statement';
 const QUALITY = {
   maxDpr: RENDER.maxPixelRatio,
   minDpr: RENDER.minPixelRatio,
+  minGap: 10.5, // ms between two pictures at least: 60 a second on a 120 Hz screen (75 and 90 Hz screens keep theirs)
   slowMs: 22,
   step: 0.25,
 };
@@ -188,7 +189,7 @@ const frag = /* glsl */ `
   // the fog bank in front of the camera: three layers of billows that swell
   // towards the viewer as it flies, parting from the middle as it clears
   float fogAt(vec2 p, float d) {
-    if (uFog >= 1.0) return 0.0;
+    if (uFog >= 1.0 || (d < 0.35 && uFogHaze.x <= 0.0)) return 0.0; // none in the middle
     float dens = 0.0;
     for (int i = 0; i < 3; i++) {
       float k = fract(uFogFly + float(i) / 3.0); // 0 far … 1 past the camera
@@ -497,9 +498,14 @@ const frag = /* glsl */ `
 
       // the world round it: bent by the air near the door, and on the way out
       // the film look (colour fringing, a soft vignette)
+      vec2 dx = dFdx(c0);
+      vec2 dy = dFdy(c0);
+      // only near the door is there anything to trace
+      vec2 off = (c0 - uGlassC + 0.5) * uAsp;
+      bool by = length(off) < (length(uGlassH) + uGlassH.y * uAir.y) * 1.5;
       float ff = uFilm * smoothstep(0.0, 0.35, uShift);
       vec2 v0 = vUv - 0.5;
-      vec3 bent = uAir.x > 0.0 ? airAt(c0) : vec3(0.0);
+      vec3 bent = by && uAir.x > 0.0 ? airAt(c0) : vec3(0.0);
       vec2 air = bent.xy / uAsp;
       if (ff > 0.0 || dot(air, air) > 1e-9) {
         float r2 = dot(v0 * uAsp, v0 * uAsp);
@@ -516,10 +522,10 @@ const frag = /* glsl */ `
       // several rays a pixel, for smooth edges
       vec3 g = vec3(0.0);
       float covered = 0.0;
-      vec2 dx = dFdx(c0);
-      vec2 dy = dFdy(c0);
       float px = abs(dy.y) * uGlassTan;
-      if (uGlassRays > 1.5) {
+      if (!by) {
+        covered = 0.0;
+      } else if (uGlassRays > 1.5) {
         for (int i = 0; i < 4; i++) {
           vec2 o4 = i == 0 ? vec2(-0.125, -0.375) : i == 1 ? vec2(0.375, -0.125) : i == 2 ? vec2(0.125, 0.375) : vec2(-0.375, 0.125);
           float one = 0.0;
@@ -812,6 +818,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   const frame = () => {
     const p = state.p;
     const now = performance.now();
+    if (now - prev < QUALITY.minGap) return; // the last picture stays up
     const dt = Math.min((now - prev) / 1000, 1 / 20);
     prev = now;
     const t = reduced ? 0 : (now - start) / 1000;
@@ -822,6 +829,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     const shift = exitShift(p);
     const open = shift >= 0.999 ? 0 : opening;
     uniforms.uShift.value = shift;
+    setPortalCover(opening >= 1 && shift <= 0);
     // the mouse, where it points in the shifted scene
     const mouse = pointer && { x: pointer.x, y: pointer.y - 2 * uniforms.uTravel.value * shift };
 
@@ -882,7 +890,10 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
       lastAt = 0;
       prev = performance.now();
       if (on) gsap.ticker.add(frame);
-      else gsap.ticker.remove(frame);
+      else {
+        gsap.ticker.remove(frame);
+        setPortalCover(false);
+      }
     },
   };
 }

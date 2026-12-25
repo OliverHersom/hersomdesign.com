@@ -77,6 +77,21 @@ export const exitShift = (p: number) => {
 export const portalScrollAt = (st: ScrollTrigger, p: number) =>
   st.start + p * Math.max(1, st.end - st.start - (CLOSE_EXTRA + HOLD) * window.innerHeight);
 
+/** While the portal's world fills the whole screen, whatever lies behind it
+ *  (the page's backdrop scene, the CTA's cards) need not be drawn: it pauses,
+ *  told by this. fn is called at once, then on every change. */
+let covered = false;
+const coverFns = new Set<(on: boolean) => void>();
+export function onPortalCover(fn: (on: boolean) => void) {
+  coverFns.add(fn);
+  fn(covered);
+}
+export function setPortalCover(on: boolean) {
+  if (on === covered) return;
+  covered = on;
+  coverFns.forEach((fn) => fn(on));
+}
+
 export const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /** The portal is never left half open: once scrolling stops partway through

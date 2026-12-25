@@ -44,6 +44,7 @@ export function createGrass({ palette, sunDirection, fog, wind, terrain, setting
   const shared = {
     ...terrainUniforms(terrain),
     ...heightmap.uniforms,
+    ...heightmap.tufts,
     uOpenZ: { value: openZ },
     uTime: { value: 0 },
     uCamZ: { value: 0 },

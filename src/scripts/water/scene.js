@@ -179,10 +179,8 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
   scene.add(petals.mesh);
   await nextFrame();
 
-  // tone mapping, then the lens pass; the result stays in the composer's
-  // buffer for the portal to show
+  // tone mapping, then the lens pass; the result stays in a texture for the portal to show
   const post = createPost(renderer, scene, camera, config.post);
-  post.composer.renderToScreen = false;
   post.setSize(width, height, dpr);
 
   const state = {
@@ -278,7 +276,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
       post.render(time);
     },
     output() {
-      return post.composer.readBuffer.texture;
+      return post.texture;
     },
     /**
      * The way out (the glass door, config.finale.exit), turned by `spin`
