@@ -12,7 +12,7 @@ export function createPost(renderer, scene, camera, settings) {
   // The scene is drawn multisampled: without it thin grass blades turn into
   // jagged, flickering lines. The two passes after it draw no edges, so their
   // targets are plain (an EffectComposer would multisample those too).
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: settings.msaa ?? 4, resolveDepthBuffer: false });
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, resolveDepthBuffer: false });
   const flat = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   const toned = flat();
   const final = flat();
@@ -30,6 +30,7 @@ export function createPost(renderer, scene, camera, settings) {
       uVignette: { value: settings.vignette },
       uSaturation: { value: settings.saturation ?? 1 },
       uDepth: { value: settings.depth ?? 1 },
+      uTaps: { value: 8 },
       uResolution: { value: new THREE.Vector2(1, 1) },
     },
     vertexShader,
@@ -40,6 +41,12 @@ export function createPost(renderer, scene, camera, settings) {
     lens,
     /** the finished picture */
     texture: final.texture,
+    setQuality({ msaa, taps }) {
+      lens.uniforms.uTaps.value = taps;
+      if (target.samples === msaa) return;
+      target.samples = msaa;
+      target.dispose(); // made anew with it at the next picture
+    },
     setSize(w, h, dpr) {
       for (const t of [target, toned, final]) t.setSize(Math.round(w * dpr), Math.round(h * dpr));
       lens.uniforms.uResolution.value.set(w * dpr, h * dpr);

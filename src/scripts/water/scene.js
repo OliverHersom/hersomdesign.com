@@ -35,6 +35,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
  *    pointer in -1..1 (null when there is none, e.g. touch)
  *  - render(): draws the frame into the scene's own target
  *  - output(): that frame's texture, tone mapped and in display colours
+ *  - setQuality(level): how much is drawn (config.render.levels), before setSize
  *  - setSize(width, height, pixelRatio)
  */
 export async function createWaterScene(renderer, { width, height, pixelRatio }) {
@@ -96,9 +97,13 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
   });
   scene.add(grass.mesh);
   // the reflection is blurred and rippled, so a fraction of the blades is plenty there
+  let level = config.render.levels[0];
+  let picture = 0;
   water.wrapReflection(
-    () => grass.thin(config.render.reflectionGrass),
-    () => grass.thin(1),
+    // on the lighter levels every other picture will do, and none for the silver ball's snapshot
+    (from) => level.reflectionEvery < 2 || (from === camera && picture % level.reflectionEvery === 0),
+    () => grass.thin(level.reflectionGrass),
+    () => grass.thin(...level.grass),
   );
 
   let lastTime = 0;
@@ -107,7 +112,8 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
 
 
   // the silver ball's reflections: a small snapshot of the scene around it,
-  // refreshed every few frames while the finale shows (config.finale.orb.reflect)
+  // refreshed every few frames while the finale shows (config.finale.orb.reflect):
+  // all six sides at first, then one at a time, so no single frame takes long
   const orbProbe = new THREE.WebGLCubeRenderTarget(256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const orbCamera = new THREE.CubeCamera(0.1, 600, orbProbe);
   let orbFrame = 0;
@@ -118,10 +124,20 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
   const reflectOrb = () => {
     const orb = finale.orb;
     if (!orb || !finale.group.visible) return;
-    if (orbFrame++ % Math.max(1, Math.round(config.finale.orb.reflect ?? 30)) !== 0) return;
+    const every = Math.max(1, Math.round((config.finale.orb.reflect ?? 30) / 6));
+    const n = orbFrame++;
+    if (n % every !== 0) return;
     orb.visible = false;
     orb.getWorldPosition(orbCamera.position);
-    orbCamera.update(renderer, scene);
+    if (n === 0) orbCamera.update(renderer, scene);
+    else {
+      orbCamera.updateMatrixWorld();
+      const side = (n / every) % 6;
+      const before = renderer.getRenderTarget();
+      renderer.setRenderTarget(orbProbe, side);
+      renderer.render(scene, orbCamera.children[side]);
+      renderer.setRenderTarget(before);
+    }
     orb.visible = true;
   };
 
@@ -214,6 +230,14 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
   return {
     scene,
     camera,
+    setQuality(to) {
+      level = to;
+      const [near, far] = level.grass;
+      grass.thin(near, far);
+      grass.widen(Math.pow(near, -0.3), Math.pow(far, -0.4));
+      water.setScale(level.reflection);
+      post.setQuality(level);
+    },
     setSize(w, h, ratio) {
       dpr = ratio;
       camera.aspect = w / h;
@@ -273,6 +297,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
       grass.update(time, camera.position.z, grassPush);
     },
     render(time) {
+      picture++;
       post.render(time);
     },
     output() {

@@ -54,7 +54,6 @@ export const water = {
   chroma: 0.17, // rainbow split in the reflection
   iridescence: 0.12,
   minReflect: 0.38, // 0 = physically correct Fresnel, 1 = perfect mirror
-  resolutionScale: 0.8, // reflection render target vs. screen size
   caustics: {
     strength: 0.18, // brightness of the caustic light network (0 = off)
     scale: 2.35, // larger = smaller cells
@@ -248,10 +247,26 @@ export const finale = {
  * with the soft look. If frames run slow, the pixel ratio steps down automatically.
  */
 export const render = {
-  maxPixelRatio: 1.5,
-  minPixelRatio: 0.75,
-  adaptive: true,
-  reflectionGrass: 0.2, // share of grass blades drawn in the (blurred) water reflection
+  /**
+   * How much is drawn, from the full look to a light one; portal-quality.ts
+   * picks the level that runs smoothly on the machine (?perf shows which).
+   *  sharp            pixels to a CSS pixel at most
+   *  pixels           ...and this many million in all (big screens)
+   *  grass            share of the blades, close by and far; fewer are drawn wider
+   *  msaa             edge smoothing samples
+   *  reflection       the water's mirror picture, size against the screen
+   *  reflectionGrass  share of the blades in it (it is blurred and rippled)
+   *  reflectionEvery  draw it every how many pictures
+   *  taps             samples of the lens blur at the screen's edges
+   *  rays             rays a pixel through the glass door (4 or 1)
+   *  fog              detail of the fog bank (sizes of billow in it, 4 to 1)
+   */
+  levels: [
+    { name: 'Full', sharp: 1.5, pixels: Infinity, grass: [1, 1], msaa: 4, reflection: 0.8, reflectionGrass: 0.2, reflectionEvery: 1, taps: 8, rays: 4, fog: 4 },
+    { name: 'High', sharp: 1.25, pixels: 3, grass: [0.8, 0.65], msaa: 4, reflection: 0.65, reflectionGrass: 0.14, reflectionEvery: 1, taps: 8, rays: 4, fog: 4 },
+    { name: 'Medium', sharp: 1, pixels: 1.7, grass: [0.6, 0.4], msaa: 2, reflection: 0.5, reflectionGrass: 0.09, reflectionEvery: 2, taps: 6, rays: 1, fog: 2 },
+    { name: 'Light', sharp: 0.75, pixels: 0.9, grass: [0.42, 0.22], msaa: 2, reflection: 0.4, reflectionGrass: 0.05, reflectionEvery: 2, taps: 5, rays: 1, fog: 1 },
+  ],
 };
 
 /** Blossom petals drifting through the air from top-left to bottom-right. */
@@ -273,7 +288,6 @@ export const debug = {
 };
 
 export const post = {
-  msaa: 4, // anti-aliasing samples (0 = off; 4 keeps the grass smooth)
   aberration: 0.064, // colour fringing, grows towards the edges
   edgeBlur: 0.006, // blur radius at the screen corners (in screen UV)
   edgeStart: 0.28, // how far from the centre the blur/fringing begins (0 = centre, 0.7 = corner)

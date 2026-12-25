@@ -181,4 +181,6 @@ export function initPortal(section: HTMLElement) {
     { rootMargin: '200% 0px' },
   );
   io.observe(section);
+  // ?perf: how it runs on this machine, in a small box
+  if (new URLSearchParams(location.search).has('perf')) import('./portal-perf').then((m) => m.mountPerf());
 }

@@ -15,7 +15,7 @@ uniform vec2  uResolution;
 
 varying vec2 vUv;
 
-#define TAPS 8
+uniform int uTaps; // samples of the edge blur, 8 at most
 
 float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
 
@@ -40,16 +40,17 @@ void main() {
     // sharp centre: no blur needed, just the colour split
     col = vec3(texture2D(tDiffuse, vUv - ca).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + ca).b);
   } else {
-  for (int i = 0; i < TAPS; i++) {
+  for (int i = 0; i < 8; i++) {
+    if (i >= uTaps) break;
     float fi = float(i);
     float a = fi * 2.39996 + jitter;
-    float rr = sqrt((fi + 0.5) / float(TAPS)) * radius;
+    float rr = sqrt((fi + 0.5) / float(uTaps)) * radius;
     vec2 o = vUv + vec2(cos(a), sin(a)) * rr * aspect;
     col.r += texture2D(tDiffuse, o - ca).r;
     col.g += texture2D(tDiffuse, o).g;
     col.b += texture2D(tDiffuse, o + ca).b;
   }
-  col /= float(TAPS);
+  col /= float(uTaps);
   }
 
   // the grade: richer colour, deeper light tones

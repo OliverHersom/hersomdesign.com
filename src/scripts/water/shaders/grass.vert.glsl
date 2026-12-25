@@ -16,6 +16,7 @@ uniform vec2  uWindDir;
 uniform float uWindStrength;
 
 uniform float uTufts;
+uniform float uBroad; // blades drawn wider, when there are fewer of them
 uniform sampler2D uTuftMap; // baked (world/heightmap.js): how tall the tufts are, which way they lean
 uniform float uTuftSize;    // world units it covers
 
@@ -67,7 +68,7 @@ void main() {
 
   float h = uv.y;
   vec3 p = position;
-  p.x *= aScale.y * min(grow, 1.0); // shrink width with height so growing-in blades stay slender
+  p.x *= aScale.y * uBroad * min(grow, 1.0); // shrink width with height so growing-in blades stay slender
   p.y *= aScale.x * grow;
   float c = cos(aOffset.z), s = sin(aOffset.z);
   p.xz = mat2(c, -s, s, c) * p.xz;

@@ -9,8 +9,9 @@ import fragmentShader from '../shaders/water.frag.glsl?raw';
  * the custom shader then ripples, tints and fogs that reflection.
  */
 export function createWater({ palette, sunDirection, fog, wind, settings, trail, swell, pixelRatio = 1 }) {
+  let scale = 0.8;
   const size = (ratio = pixelRatio) => {
-    const dpr = ratio * settings.resolutionScale;
+    const dpr = ratio * scale;
     return { w: Math.round(innerWidth * dpr), h: Math.round(innerHeight * dpr) };
   };
   const { w, h } = size();
@@ -80,10 +81,17 @@ export function createWater({ palette, sunDirection, fog, wind, settings, trail,
       u.uTrail.value = trail.texture; // ping-pong target changes every frame
       u.uTrailCenter.value.copy(trail.center); // grid follows the camera
     },
-    /** Run something just before / after the reflection is rendered (e.g. thin out the grass). */
-    wrapReflection(before, after) {
+    /** the reflection's size against the screen; resize() must follow */
+    setScale(k) {
+      scale = k;
+    },
+    /** Run something just before / after the reflection is rendered (e.g. thin
+     *  out the grass). wanted(camera): false keeps the last reflection, which
+     *  still sits right: it is looked up from where it was taken. */
+    wrapReflection(wanted, before, after) {
       const render = mesh.onBeforeRender;
       mesh.onBeforeRender = function (...args) {
+        if (!wanted(args[2])) return;
         before();
         render.apply(this, args);
         after();

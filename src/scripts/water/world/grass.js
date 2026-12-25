@@ -103,7 +103,7 @@ export function createGrass({ palette, sunDirection, fog, wind, terrain, setting
       vertexShader: terrainGLSL + '\n' + heightmapGLSL + '\n' + grassVert,
       fragmentShader: grassFrag,
       side: THREE.DoubleSide,
-      uniforms: { ...shared, uPatchLength: { value: length }, uBehind: { value: behind } },
+      uniforms: { ...shared, uPatchLength: { value: length }, uBehind: { value: behind }, uBroad: { value: 1 } },
     });
     const mesh = new THREE.Mesh(geo, material);
     mesh.frustumCulled = false; // positions are computed on the GPU
@@ -117,9 +117,14 @@ export function createGrass({ palette, sunDirection, fog, wind, terrain, setting
   return {
     mesh: group,
     uniforms: shared,
-    /** draw only this share of the blades (1 = all) */
-    thin(k) {
-      for (const p of patches) p.mesh.geometry.instanceCount = Math.round(p.n * k);
+    /** draw only this share of the blades (1 = all), close by and far */
+    thin(near, far = near) {
+      [near, far].forEach((k, i) => (patches[i].mesh.geometry.instanceCount = Math.round(patches[i].n * k)));
+    },
+    /** how much wider the blades are, to make up for fewer of them: hardly
+     *  close by, where each one shows */
+    widen(near, far) {
+      [near, far].forEach((k, i) => (patches[i].mesh.material.uniforms.uBroad.value = k));
     },
     update(time, cameraZ, pushSim) {
       shared.uTime.value = time;

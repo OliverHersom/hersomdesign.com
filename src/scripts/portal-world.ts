@@ -20,17 +20,15 @@ import { OPEN_END, CLOSE_START, MISSION, clamp01, exitShift, setPortalCover, typ
 import { createWaterScene } from './water/scene.js';
 import { render as RENDER, palette, path, finale as FINALE } from './water/config.js';
 import { createStatement, STATEMENT_LOOK } from './portal-statement';
+import { createQuality, graphicsName } from './portal-quality';
 
-/** How sharp it renders: the pixel ratio is capped at maxDpr, and if frames
- *  take longer than slowMs on average it drops in steps of `step` down to
- *  minDpr. */
-const QUALITY = {
-  maxDpr: RENDER.maxPixelRatio,
-  minDpr: RENDER.minPixelRatio,
-  minGap: 10.5, // ms between two pictures at least: 60 a second on a 120 Hz screen (75 and 90 Hz screens keep theirs)
-  slowMs: 22,
-  step: 0.25,
-};
+/** ms between two pictures at least: 60 a second on a 120 Hz screen (75 and
+ *  90 Hz screens keep theirs). How much each one draws: portal-quality.ts */
+const MIN_GAP = 10.5;
+/** pictures the graphics chip may still be working on when the next one starts.
+ *  Browsers let them pile up on a slow chip: the scroll lags behind and nothing
+ *  looks slow from here. So it waits, and the time between pictures is honest. */
+const MAX_AHEAD = 3;
 
 /** The mission statement in the world (portal-statement.ts, which also
  *  holds its look). As the portal opens the camera glides `lead` world
@@ -163,6 +161,7 @@ const frag = /* glsl */ `
   uniform float uSpread; // blur length along the radius at the rim
   uniform float uFog;    // the fog bank: 0 thick … 1 broken through
   uniform float uFogFly; // how far through it the camera has flown
+  uniform float uFogFine; // how many sizes of billow it is made of, 4 at most
   uniform vec2 uFogLook; // its billows' size, rolling speed
   uniform vec3 uFogCol;
   uniform vec2 uFogHaze; // its strength: in the clearest wisps, in the thickest
@@ -178,12 +177,15 @@ const frag = /* glsl */ `
   float fbm(vec2 q) {
     float v = 0.0;
     float a = 0.5;
+    float all = 0.0;
     for (int i = 0; i < 4; i++) {
+      if (float(i) >= uFogFine) break;
+      all += a;
       v += a * noise(q);
       q = q * 2.03 + 7.1;
       a *= 0.5;
     }
-    return v;
+    return v * 0.9375 / all; // as thick with fewer
   }
 
   // the fog bank in front of the camera: three layers of billows that swell
@@ -421,6 +423,12 @@ const frag = /* glsl */ `
     vec2 p = (sUv - 0.5) * uAsp;
     float d = length(p);
     vec2 dir = p / max(d, 1e-4);
+    vec3 col;
+    float outA = 1.0;
+    if (uShift <= 0.0 && uR >= uMax * 1.59) {
+      // fully open the rim lies past the corners: the plain picture
+      col = mix(texture2D(tScene, sUv).rgb, uFogCol, clamp(fogAt(p, d), 0.0, 1.0));
+    } else {
     float a = atan(p.y, p.x);
     float on = smoothstep(0.0, 0.06, uR);
 
@@ -487,8 +495,9 @@ const frag = /* glsl */ `
 
     // a pale light just outside the rim, gone once the portal fills the screen
     float glow = exp(-max(e, 0.0) * 18.0) * smoothstep(-uSoft, uSoft, e) * uGlow * on * (1.0 - smoothstep(0.85, 1.0, uR / uMax));
-    vec3 col = sc * m * alpha + vec3(0.8, 0.84, 1.0) * glow * (1.0 - alpha);
-    float outA = alpha + glow * (1.0 - alpha);
+    col = sc * m * alpha + vec3(0.8, 0.84, 1.0) * glow * (1.0 - alpha);
+    outA = alpha + glow * (1.0 - alpha);
+    }
 
     // the end: a door of glass, turning on the top step. Rays are
     // bent into it, carried through (bouncing once inside where they must) and
@@ -575,7 +584,9 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
 
   let w = Math.max(1, stage.clientWidth);
   let h = Math.max(1, stage.clientHeight);
-  let dpr = Math.min(window.devicePixelRatio || 1, QUALITY.maxDpr);
+  let level = RENDER.levels[0];
+  const sharpness = () => Math.min(window.devicePixelRatio || 1, level.sharp, Math.max(0.5, Math.sqrt((level.pixels * 1e6) / (w * h))));
+  let dpr = sharpness();
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
 
@@ -647,6 +658,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     uTime: { value: 0 },
     uFog: { value: 0 },
     uFogFly: { value: 0 },
+    uFogFine: { value: 4 },
     uFogLook: { value: new THREE.Vector2(FOG.scale, reduced ? 0 : FOG.drift) },
     uFogHaze: { value: new THREE.Vector2(FOG.haze[0], FOG.haze[1]) },
     uFogCol: { value: new THREE.Vector3(FOG.color.r, FOG.color.g, FOG.color.b) },
@@ -687,6 +699,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   const resize = () => {
     w = Math.max(1, stage.clientWidth);
     h = Math.max(1, stage.clientHeight);
+    dpr = sharpness();
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
     water.setSize(w, h, dpr);
@@ -696,8 +709,22 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     const halfWide = Math.tan(THREE.MathUtils.degToRad(water.camera.fov / 2)) * STATEMENT.near * (w / h);
     statement.group.scale.setScalar(Math.min(1, (0.92 * halfWide) / (STATEMENT_LOOK.radius * STATEMENT_LOOK.textWidth)));
   };
+  const setLevel = (i: number) => {
+    level = RENDER.levels[i];
+    water.setQuality(level);
+    uniforms.uGlassRays.value = level.rays;
+    uniforms.uFogFine.value = level.fog;
+    resize();
+  };
+  const gpu = graphicsName(renderer.getContext());
+  const quality = createQuality(RENDER.levels.length, gpu, setLevel);
+  setLevel(quality.level);
   new ResizeObserver(resize).observe(stage);
-  resize();
+  let report: ((ms: number) => void) | null = null;
+  if (new URLSearchParams(location.search).has('perf')) {
+    const { connectPerf } = await import('./portal-perf');
+    report = connectPerf({ quality, names: RENDER.levels.map((l) => l.name), gpu, size: () => ({ w: canvas.width, h: canvas.height, dpr }) });
+  }
 
   // the mouse, -1..1 (y up), for the wake on the water and the push in the grass
   type Mouse = { x: number; y: number } | null;
@@ -714,24 +741,30 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     );
   }
 
-  // slow-frame watch: if frames stay slow, step the resolution down
+  // which pictures the graphics chip has not finished yet
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  let pending: { sync: WebGLSync; at: number }[] = [];
+  const behind = (now: number) => {
+    pending = pending.filter(({ sync, at }) => {
+      // (one that never reports back, after a lost context, is let go)
+      if (gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED && now - at < 1500) return true;
+      gl.deleteSync(sync);
+      return false;
+    });
+    return pending.length >= MAX_AHEAD;
+  };
+  const sent = (now: number) => {
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (sync) pending.push({ sync, at: now });
+  };
+
+  // how long each picture took, for the quality level (and the ?perf readout)
   let lastAt = 0;
-  let sum = 0;
-  let count = 0;
   const watch = (now: number) => {
-    const dt = now - lastAt;
+    const ms = lastAt ? now - lastAt : 0;
     lastAt = now;
-    if (dt <= 0 || dt > 250) return; // first frame back, or a hidden tab
-    sum += dt;
-    count++;
-    if (count < 60) return;
-    const avg = sum / count;
-    sum = 0;
-    count = 0;
-    if (avg > QUALITY.slowMs && dpr > QUALITY.minDpr) {
-      dpr = Math.max(QUALITY.minDpr, dpr - QUALITY.step);
-      resize();
-    }
+    quality.sample(ms);
+    report?.(ms);
   };
 
   // ---- each frame ----
@@ -818,7 +851,8 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   const frame = () => {
     const p = state.p;
     const now = performance.now();
-    if (now - prev < QUALITY.minGap) return; // the last picture stays up
+    if (now - prev < MIN_GAP) return; // the last picture stays up
+    if (behind(now)) return;
     const dt = Math.min((now - prev) / 1000, 1 / 20);
     prev = now;
     const t = reduced ? 0 : (now - start) / 1000;
@@ -846,6 +880,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
       renderer.setRenderTarget(null);
       renderer.clear();
       placeText(0);
+      lastAt = 0;
       return;
     }
 
@@ -878,6 +913,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     renderer.render(post, postCam);
     renderer.outputColorSpace = outputSpace;
 
+    sent(now);
     watch(now);
   };
 
@@ -889,8 +925,10 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
       running = on;
       lastAt = 0;
       prev = performance.now();
-      if (on) gsap.ticker.add(frame);
-      else {
+      if (on) {
+        quality.enter();
+        gsap.ticker.add(frame);
+      } else {
         gsap.ticker.remove(frame);
         setPortalCover(false);
       }
