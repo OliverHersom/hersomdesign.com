@@ -22,7 +22,7 @@ export function createSky({ palette, sunDirection, cloudCover = 0.38, cloudScale
     },
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(450, 48, 24), material);
-  mesh.renderOrder = -1;
+  mesh.renderOrder = 1; // after the land and the water, so only what shows of it is drawn
   mesh.frustumCulled = false;
 
   return {

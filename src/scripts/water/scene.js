@@ -100,8 +100,9 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
   let level = config.render.levels[0];
   let picture = 0;
   water.wrapReflection(
-    // on the lighter levels every other picture will do, and none for the silver ball's snapshot
-    (from) => level.reflectionEvery < 2 || (from === camera && picture % level.reflectionEvery === 0),
+    // on the lighter levels every other picture will do. Never for the silver
+    // ball's snapshot: three's Reflector loses track of the side being drawn
+    (from) => from === camera && picture % level.reflectionEvery === 0,
     () => grass.thin(level.reflectionGrass),
     () => grass.thin(...level.grass),
   );

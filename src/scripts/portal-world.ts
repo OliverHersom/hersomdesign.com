@@ -27,8 +27,11 @@ import { createQuality, graphicsName } from './portal-quality';
 const MIN_GAP = 10.5;
 /** pictures the graphics chip may still be working on when the next one starts.
  *  Browsers let them pile up on a slow chip: the scroll lags behind and nothing
- *  looks slow from here. So it waits, and the time between pictures is honest. */
-const MAX_AHEAD = 3;
+ *  looks slow from here. So it waits, and the time between pictures is honest.
+ *  But only once the oldest is lateMs later than this browser's quickest: some
+ *  (Safari) report a finished picture several screen refreshes after it is
+ *  done, which is no reason to wait. */
+const AHEAD = { pictures: 3, lateMs: 45 };
 
 /** The mission statement in the world (portal-statement.ts, which also
  *  holds its look). As the portal opens the camera glides `lead` world
@@ -720,10 +723,11 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   const quality = createQuality(RENDER.levels.length, gpu, setLevel);
   setLevel(quality.level);
   new ResizeObserver(resize).observe(stage);
+  const chip = { ms: 0, waits: 0, quickest: 100 }; // for ?perf: how long until it reports a picture, how often it was waited for
   let report: ((ms: number) => void) | null = null;
   if (new URLSearchParams(location.search).has('perf')) {
     const { connectPerf } = await import('./portal-perf');
-    report = connectPerf({ quality, names: RENDER.levels.map((l) => l.name), gpu, size: () => ({ w: canvas.width, h: canvas.height, dpr }) });
+    report = connectPerf({ quality, names: RENDER.levels.map((l) => l.name), gpu, size: () => ({ w: canvas.width, h: canvas.height, dpr }), chip: () => chip });
   }
 
   // the mouse, -1..1 (y up), for the wake on the water and the push in the grass
@@ -749,9 +753,13 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
       // (one that never reports back, after a lost context, is let go)
       if (gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED && now - at < 1500) return true;
       gl.deleteSync(sync);
+      chip.ms += (now - at - chip.ms) * 0.1;
+      chip.quickest = Math.min(chip.quickest, now - at);
       return false;
     });
-    return pending.length >= MAX_AHEAD;
+    const wait = pending.length >= AHEAD.pictures && now - pending[0].at > chip.quickest + AHEAD.lateMs;
+    if (wait) chip.waits++;
+    return wait;
   };
   const sent = (now: number) => {
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);

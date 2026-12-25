@@ -12,6 +12,8 @@ export interface PerfSource {
   gpu: string;
   /** the picture's size in pixels, and pixels to a CSS pixel */
   size(): { w: number; h: number; dpr: number };
+  /** ms until the graphics chip reports a picture done, how often it was waited for */
+  chip(): { ms: number; waits: number };
 }
 
 let box: HTMLElement | null = null;
@@ -64,6 +66,7 @@ export function connectPerf(src: PerfSource) {
   let changes = '';
   let was = src.quality.level;
   let lastPicture = 0;
+  let waits = 0;
   const show = () => {
     const now = performance.now();
     const idle = now - lastPicture > 900;
@@ -77,6 +80,7 @@ export function connectPerf(src: PerfSource) {
       idle ? 'Portal not on screen' : `${fps} pictures/s (slowest ${worst} ms)`,
       `Level ${q.level} ${src.names[q.level]}${q.pinned ? ', held' : ', automatic'}`,
       `Sharpness ${s.dpr.toFixed(2)} (${s.w} × ${s.h}), screen ${devicePixelRatio}`,
+      `Chip reports after ${src.chip().ms.toFixed(0)} ms, waited ${src.chip().waits - waits}×`,
       src.gpu,
       changes && `Changes: ${changes}`,
     ]
@@ -84,6 +88,7 @@ export function connectPerf(src: PerfSource) {
       .join('\n');
     all.forEach((b, i) => (b.style.background = (q.pinned ? q.level + 1 : 0) === i ? 'rgba(255,255,255,.28)' : 'none'));
     times = [];
+    waits = src.chip().waits;
     at = now;
   };
   setInterval(() => performance.now() - at > 1200 && show(), 500);

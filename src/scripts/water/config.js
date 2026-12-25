@@ -261,11 +261,12 @@ export const render = {
    *  rays             rays a pixel through the glass door (4 or 1)
    *  fog              detail of the fog bank (sizes of billow in it, 4 to 1)
    */
+  // (Medium's grass is as thin as it may get)
   levels: [
     { name: 'Full', sharp: 1.5, pixels: Infinity, grass: [1, 1], msaa: 4, reflection: 0.8, reflectionGrass: 0.2, reflectionEvery: 1, taps: 8, rays: 4, fog: 4 },
-    { name: 'High', sharp: 1.25, pixels: 3, grass: [0.8, 0.65], msaa: 4, reflection: 0.65, reflectionGrass: 0.14, reflectionEvery: 1, taps: 8, rays: 4, fog: 4 },
+    { name: 'High', sharp: 1.25, pixels: 3, grass: [0.8, 0.65], msaa: 4, reflection: 0.65, reflectionGrass: 0.14, reflectionEvery: 2, taps: 6, rays: 4, fog: 3 },
     { name: 'Medium', sharp: 1, pixels: 1.7, grass: [0.6, 0.4], msaa: 2, reflection: 0.5, reflectionGrass: 0.09, reflectionEvery: 2, taps: 6, rays: 1, fog: 2 },
-    { name: 'Light', sharp: 0.75, pixels: 0.9, grass: [0.42, 0.22], msaa: 2, reflection: 0.4, reflectionGrass: 0.05, reflectionEvery: 2, taps: 5, rays: 1, fog: 1 },
+    { name: 'Light', sharp: 0.75, pixels: 0.9, grass: [0.6, 0.4], msaa: 2, reflection: 0.4, reflectionGrass: 0.05, reflectionEvery: 2, taps: 5, rays: 1, fog: 1 },
   ],
 };
 

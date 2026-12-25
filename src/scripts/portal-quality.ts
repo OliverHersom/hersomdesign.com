@@ -10,7 +10,7 @@
  * instead of jumping back and forth.
  */
 const WATCH = {
-  slowMs: 22, // a typical picture taking longer than this is too slow (60 a second = 16.7)
+  slowMs: 22, // pictures taking longer than this on average are too slow (60 a second = 16.7)
   verySlowMs: 45, // ...and longer than this: two levels at once
   settle: 450, // ms left out after the start or a change (new textures, first use)
   window: 700, // ms looked at before deciding
@@ -27,10 +27,16 @@ export function graphicsName(gl: WebGLRenderingContext | WebGL2RenderingContext)
   return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
 }
 
+/** a Mac with an Apple chip, but not the big Pro, Max and Ultra ones (Safari
+ *  only says "Apple GPU"; phones and tablets draw less as it is) */
+const appleLaptop = (name: string) => /apple/i.test(name) && !/\b(pro|max|ultra)\b/i.test(name) && !matchMedia('(pointer: coarse)').matches;
+
 /** the level to start with: the full look, unless the chip is known to be weak */
 function firstLevel(name: string, last: number) {
   if (/swiftshader|llvmpipe|software|basic render/i.test(name)) return last;
   const weak = /intel.*(hd|uhd|iris|graphics)/i.test(name) && !/\barc\b/i.test(name);
+  // Apple's chips: High is where a MacBook's M3 runs smoothly
+  if (appleLaptop(name)) return Math.min(1, last);
   if (weak || /radeon\(tm\) (graphics|vega|r\d)/i.test(name)) return Math.min(2, last);
   return 0;
 }
@@ -48,6 +54,7 @@ export function createQuality(count: number, gpu: string, apply: (level: number)
   } catch {
     /* no storage: start afresh */
   }
+  if (appleLaptop(gpu)) tooSlow.add(0); // ...and it does not try Full on its own
   const first = level;
   let pinned = false; // chosen by hand (the ?perf readout)
   let locked = false; // the screen itself is slow: nothing to gain
@@ -99,7 +106,10 @@ export function createQuality(count: number, gpu: string, apply: (level: number)
       times.push(ms);
       spent += ms;
       if (times.length < WATCH.least || spent < WATCH.window) return;
-      const typical = times.sort((a, b) => a - b)[times.length >> 1];
+      // the average, without the slowest one (a hitch is no reason): on a slow
+      // chip pictures come in bursts, so the middle one would look fine
+      times.sort((a, b) => a - b).pop();
+      const typical = times.reduce((a, b) => a + b, 0) / times.length;
       spent = 0;
       times = [];
       if (typical <= WATCH.slowMs) {
@@ -129,6 +139,7 @@ export function createQuality(count: number, gpu: string, apply: (level: number)
       firstMs = 0;
       if (to === null) {
         tooSlow.clear();
+        if (appleLaptop(gpu)) tooSlow.add(0);
         go(first);
       } else go(Math.max(0, Math.min(last, to)));
     },
