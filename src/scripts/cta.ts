@@ -4,11 +4,11 @@
  * three.js and the scene load only once the section is within a screen of
  * the viewport (a separate chunk, so the rest of the page never waits on it),
  * and the scene only animates while the section is on screen. The heading
- * and buttons rise in on their own once the portal has closed, and the page
+ * and buttons rise in on their own once the portal's scene has gone, and the page
  * glides on to them if scrolling stops on the way there (LAND).
  */
 import { gsap, ScrollTrigger, getLenis, prefersReducedMotion } from './motion';
-import { CLOSE_START, HOLD, PORTAL_START, portalProgress, portalScrollAt } from './portal';
+import { CLOSE_START, HOLD, PORTAL_START, exitShift, portalProgress, portalScrollAt } from './portal';
 
 type Burst = {
   play(): void;
@@ -104,60 +104,48 @@ export function initCta(root: HTMLElement) {
 }
 
 /**
- * The section starts over the end of the portal section (Cta.astro), but its
- * cards and heading wait until the portal has closed: none of it shows in
- * the portal's light world. Then, with scroll:
- *  - the cards swirl up out of the tunnel's depths into place (spiral.js
- *    `enter`), fading in at first;
- *  - the heading and buttons rise in over them, white on the dark page: set
- *    off by the scroll, but in their own time;
+ * The section starts over the end of the portal section (Cta.astro). As the
+ * portal's scene shifts up and away (exitShift in portal.ts), the cards' layer
+ * rises with its lower edge from below the screen, never showing over the
+ * light scene (its top fades out, so the two melt into each other):
+ *  - as soon as the dark page shows, the cards fly up from below and wind
+ *    into the spiral (spiral.js `enter`): set off by the scroll, but in
+ *    their own time;
+ *  - the heading and buttons rise in over them the same way, white on the dark
+ *    page, once the scene has all but gone;
  *  - once the real heading has scrolled into the same place, it takes over.
- * Distances are in screen heights of scrolling after the portal has fully
- * closed (before it, negative): the cards start while the portal's way out
- * still grows, blurred and small, and come into focus as it fills the screen.
+ * cards and heading: how far the scene has shifted (0..1) when each sets off
+ * (and, going up, turns back).
  */
 const ARRIVE = {
-  // the portal's way out takes about 1.1 screens (CLOSE_EXTRA), so from about
-  // -1.1 the cards already show through the growing hole
-  fade: [-1.05, -0.6], // the cards fade in
-  enter: [-1.1, 0.5], // ...and swirl into place
-  focus: [-1.05, 0.05], // ...coming into focus: blurred and smaller at first
-  blur: 18, // px of blur at the start
-  scale: 0.72, // size at the start
-  heading: -0.12, // passing this sets off the heading's rise (and, going up, its way out)
-  rise: 48, // from this many px lower
+  cards: 0.05,
+  fly: 3, // seconds for the cards to come in, first to last
+  flyOut: 2, // the way out's pace (1: as fast as the way in)
+  heading: 0.9,
+  wait: 0.3, // seconds the heading lets the cards go first
+  rise: 48, // the heading comes from this many px lower
   duration: 1.1,
   stagger: 0.12, // line one, line two, then the buttons
-  out: 2.2, // the way out's pace (1: as fast as the way in)
-  // the ink turns white over this part of the portal's closing (0 → 1)
-  ink: [0.45, 0.85],
-  dark: [22, 22, 26],
-  light: [255, 255, 255],
+  out: 3.2, // its way out's pace
 };
 
 /** The way from the portal to the heading is never left half done: once
- *  scrolling stops between the portal starting to close and the heading
+ *  scrolling stops between the scene starting to shift up and the heading
  *  standing over the cards, the page glides on to the heading (or, if the last
- *  scroll was upwards, back to where the portal is still open). */
+ *  scroll was upwards, back to where the scene stands in place). */
 const LAND = {
   at: 0.6, // where it lands, in screens after the portal has closed
   near: 0.35, // scrolled up by less than this from there: it returns to the heading
   wait: 120, // ms without scrolling before it glides
   crawl: 6, // px per frame; slower than this counts as stopped
-  duration: 2.4, // seconds for the whole way; shorter ones take their share
+  duration: 3.4, // seconds for the whole way; shorter ones take their share
   min: 1.1,
-  slip: 0.12, // screens into the closing before it glides on: less is a slip, and stays
+  slip: 0.12, // screens into the way out before it glides on: less is a slip, and stays
   margin: 0.02, // screens; this close to the heading counts as there
-};
-
-const smooth = (a: number, b: number, v: number) => {
-  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
 };
 
 function initArrival(root: HTMLElement) {
   const bg = root.querySelector<HTMLElement>('.cta_bg');
-  const scene = root.querySelector<HTMLElement>('[data-cta-scene]');
   const early = root.querySelector<HTMLElement>('[data-cta-early]');
   const hold = root.querySelector<HTMLElement>('.cta_hold');
   const portal = document.querySelector<HTMLElement>('[data-portal]');
@@ -166,25 +154,33 @@ function initArrival(root: HTMLElement) {
   const base = items.map((el) => parseFloat(getComputedStyle(el).opacity) || 1);
   const reduced = prefersReducedMotion();
   let burst: Burst | null = null;
-  let enter = 1;
 
-  // where the early heading's ink is, dark → white
-  const ink = (k: number) => {
-    if (!early) return;
-    const c = ARRIVE.dark.map((d, i) => Math.round(d + (ARRIVE.light[i] - d) * k));
-    early.style.color = `rgb(${c.join(',')})`;
+  // the cards' own entrance
+  const way = { enter: reduced ? 1 : 0 };
+  const fly = gsap.to(way, {
+    enter: 1,
+    duration: ARRIVE.fly,
+    ease: 'none', // each card eases on its own (spiral.js)
+    paused: true,
+    onUpdate: () => burst?.set?.('enter', way.enter),
+  });
+  let flown = false;
+  const bring = (on: boolean) => {
+    if (reduced || on === flown) return;
+    flown = on;
+    if (on) fly.timeScale(1).play();
+    else fly.timeScale(ARRIVE.flyOut).reverse();
   };
 
   // the heading's own entrance
   gsap.set(items, { opacity: 0, y: reduced ? 0 : ARRIVE.rise });
-  const rise = gsap.to(items, {
+  const rise = gsap.timeline({ paused: true }).to(items, {
     opacity: (i: number) => base[i],
     y: 0,
     duration: reduced ? 0.01 : ARRIVE.duration,
     ease: 'hd.out',
     stagger: reduced ? 0 : ARRIVE.stagger,
-    paused: true,
-  });
+  }, reduced ? 0 : ARRIVE.wait);
   let shown: boolean | null = null;
   const show = (on: boolean) => {
     if (on === shown) return;
@@ -194,35 +190,26 @@ function initArrival(root: HTMLElement) {
     else rise.timeScale(ARRIVE.out).reverse();
   };
 
-  // s: screens scrolled since the portal closed
-  const place = (s: number) => {
-    if (bg) bg.style.opacity = String(smooth(ARRIVE.fade[0], ARRIVE.fade[1], s));
-    enter = reduced ? 1 : smooth(ARRIVE.enter[0], ARRIVE.enter[1], s);
-    burst?.set?.('enter', enter);
-    if (scene && !reduced) {
-      const f = smooth(ARRIVE.focus[0], ARRIVE.focus[1], s);
-      scene.style.filter = f < 1 ? `blur(${((1 - f) * ARRIVE.blur).toFixed(2)}px)` : '';
-      scene.style.transform = f < 1 ? `scale(${(ARRIVE.scale + (1 - ARRIVE.scale) * f).toFixed(4)})` : '';
+  // shift: how far the portal's scene has moved up and away (0..1)
+  const place = (shift: number) => {
+    if (bg) {
+      bg.style.visibility = shift > 0 ? '' : 'hidden';
+      bg.style.transform = shift < 1 ? `translate3d(0, ${((1 - shift) * 100).toFixed(3)}%, 0)` : '';
     }
-    show(s >= ARRIVE.heading);
+    bring(shift >= ARRIVE.cards);
+    show(shift >= ARRIVE.heading);
   };
 
   // the portal has closed once its bottom reaches the bottom of the screen
   const since = () =>
     portal ? (innerHeight - portal.getBoundingClientRect().bottom) / innerHeight : -root.getBoundingClientRect().top / innerHeight;
-  const track = () => place(since());
-  ScrollTrigger.create({ trigger: root, start: 'top bottom', end: 'bottom bottom', onUpdate: track, onRefresh: track });
-  track();
-
-  // the ink follows the portal closing
-  ink(0);
   if (portal) {
-    const follow = (st: ScrollTrigger) =>
-      ink(smooth(ARRIVE.ink[0], ARRIVE.ink[1], (portalProgress(st) - CLOSE_START) / (1 - CLOSE_START)));
+    const follow = (st: ScrollTrigger) => place(exitShift(portalProgress(st)));
     const st = ScrollTrigger.create({ trigger: portal, start: PORTAL_START, end: 'bottom bottom', onUpdate: follow, onRefresh: follow });
+    follow(st);
     if (!reduced) initLanding(st, since);
   } else {
-    ink(1);
+    place(1);
   }
 
   // until the real heading reaches the middle, the early one stands in
@@ -241,7 +228,7 @@ function initArrival(root: HTMLElement) {
   return {
     attach(b: Burst) {
       burst = b;
-      b.set?.('enter', enter);
+      b.set?.('enter', way.enter);
     },
   };
 }
@@ -259,7 +246,7 @@ function initLanding(portal: ScrollTrigger, since: () => number) {
     if (!lenis || held || gliding || lenis.isStopped) return;
     const y = window.scrollY;
     const px = window.innerHeight;
-    const open = portalScrollAt(portal, CLOSE_START) + HOLD * px; // where the way out starts to grow
+    const open = portalScrollAt(portal, CLOSE_START) + HOLD * px; // where the scene starts to shift
     const land = y + (LAND.at - since()) * px;
     if (y <= open + LAND.slip * px || y >= land - LAND.margin * px) return;
     const to = down || land - y < LAND.near * px ? land : open;

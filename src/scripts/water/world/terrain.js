@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import terrainGLSL from '../shaders/terrain.glsl?raw';
+import { terrainUniforms } from './heightmap.js';
 import heightmapGLSL from '../shaders/heightmap.glsl?raw';
 
 /**
@@ -19,12 +20,10 @@ export function createTerrain({ palette, settings, heightmap, openZ = -1e5 }) {
   geo.translate(0, 0, (settings.zStart + settings.zEnd) / 2);
 
   const uniforms = {
-    uChannel: { value: settings.channel },
+    ...terrainUniforms(settings),
     uOpenZ: { value: openZ },
     uLow: { value: palette.terrainLow },
     uHigh: { value: palette.terrainHigh },
-    uShore: { value: palette.shore },
-    uShoreWet: { value: palette.shoreWet },
     ...heightmap.uniforms,
   };
 
@@ -39,7 +38,8 @@ export function createTerrain({ palette, settings, heightmap, openZ = -1e5 }) {
         ${terrainGLSL}
         ${heightmapGLSL}
         varying float vTH;
-        varying float vVar;`,
+        varying float vVar;
+        varying vec2 vXZ;`,
       )
       .replace(
         '#include <beginnormal_vertex>',
@@ -54,6 +54,7 @@ export function createTerrain({ palette, settings, heightmap, openZ = -1e5 }) {
         '#include <begin_vertex>',
         `vec3 transformed = vec3(position.x, sampleHeight(position.xz), position.z);
         vTH = transformed.y;
+        vXZ = position.xz;
         vVar = tNoise(position.xz * 0.12) * 0.6 + tNoise(position.xz * 0.6) * 0.4;`,
       );
 
@@ -63,19 +64,24 @@ export function createTerrain({ palette, settings, heightmap, openZ = -1e5 }) {
         `#include <common>
         uniform vec3 uLow;
         uniform vec3 uHigh;
-        uniform vec3 uShore;
-        uniform vec3 uShoreWet;
         varying float vTH;
-        varying float vVar;`,
+        varying float vVar;
+        varying vec2 vXZ;
+        float gHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 9137.31); }
+        float gNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(gHash(i), gHash(i + vec2(1, 0)), f.x), mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), f.x), f.y);
+        }`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        vec3 land = mix(uLow, uHigh, smoothstep(0.0, 18.0, vTH) * 0.7 + vVar * 0.3);
-        // the beach: darker wet sand at the water's edge, drying up the slope,
-        // with a faint grain; then the land, where the grass starts
-        vec3 sand = mix(uShoreWet, uShore, smoothstep(0.0, 0.2, vTH)) * (0.95 + vVar * 0.1);
-        diffuseColor.rgb = mix(sand, land, smoothstep(0.34, 0.85, vTH + (vVar - 0.5) * 0.2));`,
+        vec3 land = mix(uLow, uHigh, smoothstep(0.0, 18.0, vTH) * 0.6 + vVar * 0.4);
+        // tufts, so the hills beyond the last blades still read as grass
+        land *= 0.74 + 0.5 * (gNoise(vXZ * 1.1) * 0.6 + gNoise(vXZ * 3.7) * 0.4);
+        // darker where the roots meet the water
+        diffuseColor.rgb = land * mix(0.8, 1.0, smoothstep(0.0, 0.7, vTH));`,
       );
   };
 

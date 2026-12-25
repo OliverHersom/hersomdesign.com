@@ -23,6 +23,32 @@ float inside(vec2 uv) {
   return step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
 }
 
+#ifdef LEAN
+uniform float uStep;
+uniform float uStiffness;
+uniform float uDrag;
+// The brush through the grass: RG = which way the blades lean and how far,
+// BA = how fast that is changing. Each spot is a damped spring; the pointer
+// pushes it along its path and out to both sides.
+void main() {
+  vec2 uv = vUv + uShift;
+  vec4 s = texture2D(uPrev, uv) * inside(uv);
+  vec2 ab = uB - uA;
+  float len = length(ab);
+  float h = clamp(dot(vUv - uA, ab) / max(len * len, 1e-8), 0.0, 1.0);
+  vec2 away = vUv - (uA + ab * h);
+  float d = length(away);
+  float press = uForce * exp(-(d * d) / (uRadius * uRadius));
+  vec2 along = len > 1e-6 ? ab / len : vec2(0.0);
+  vec2 out2 = away / max(d, 1e-6) * smoothstep(0.0, uRadius * 0.5, d);
+  s.zw += (along * 0.7 + out2 * 0.8) * press;
+  s.zw += (-uStiffness * s.xy - uDrag * s.zw) * uStep;
+  s.xy += s.zw * uStep;
+  float l = length(s.xy);
+  if (l > 1.3) s.xy *= 1.3 / l;
+  gl_FragColor = s;
+}
+#else
 float heightAt(vec2 uv) { return texture2D(uPrev, uv).r * inside(uv); }
 
 void main() {
@@ -49,3 +75,4 @@ void main() {
 
   gl_FragColor = vec4(h, cur, 0.0, 1.0);
 }
+#endif

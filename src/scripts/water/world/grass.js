@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { terrainUniforms } from './heightmap.js';
 import terrainGLSL from '../shaders/terrain.glsl?raw';
 import heightmapGLSL from '../shaders/heightmap.glsl?raw';
 import grassVert from '../shaders/grass.vert.glsl?raw';
@@ -33,88 +34,97 @@ function bladeGeometry(segments = 4) {
 }
 
 /**
- * Wind-blown grass on both banks. A fixed set of blades travels with the camera
- * (see grass.vert.glsl), so the path can be as long as you like.
+ * Wind-blown grass over both banks, right down to the water. Two fixed sets
+ * of blades travel with the camera (see grass.vert.glsl), so the path can be
+ * as long as you like: a dense patch of fine blades close by, and a long one
+ * of fewer, broader blades out to the fog.
  */
-export function createGrass({ palette, sunDirection, fog, wind, terrain, settings, push, heightmap, openZ = -1e5 }) {
-  const blade = bladeGeometry(4);
-  const geo = new THREE.InstancedBufferGeometry();
-  geo.index = blade.index;
-  geo.setAttribute('position', blade.getAttribute('position'));
-  geo.setAttribute('uv', blade.getAttribute('uv'));
+export function createGrass({ palette, sunDirection, fog, wind, terrain, settings, push, heightmap, openZ = -1e5, share = 1 }) {
+  // shared by both patches
+  const shared = {
+    ...terrainUniforms(terrain),
+    ...heightmap.uniforms,
+    uOpenZ: { value: openZ },
+    uTime: { value: 0 },
+    uCamZ: { value: 0 },
+    uTufts: { value: settings.tufts },
+    uWindDir: { value: wind.direction },
+    uWindStrength: { value: settings.windStrength },
+    uBase: { value: palette.grassBase },
+    uTip: { value: palette.grassTip },
+    uWindColor: { value: palette.grassWind },
+    uWindWaves: { value: settings.windWaves },
+    uSoftness: { value: settings.softness },
+    uNearSoftness: { value: settings.nearSoftness },
+    uPush: { value: null },
+    uPushCenter: { value: new THREE.Vector2() },
+    uPushSize: { value: push.size },
+    uPushStrength: { value: push.strength },
+    uSunColor: { value: palette.sun },
+    uSunDir: { value: sunDirection },
+    uFogColor: { value: palette.fog },
+    uFogNear: { value: fog.near },
+    uFogFar: { value: fog.far },
+  };
 
-  const n = settings.count;
-  const offsets = new Float32Array(n * 4);
-  const scales = new Float32Array(n * 2);
-  const rands = new Float32Array(n);
-  const rand = seeded(7);
-  const [hMin, hMax] = settings.height;
-  const [wMin, wMax] = settings.width;
+  const patch = ({ count, length, behind, spread, segments, broad }, seed) => {
+    const blade = bladeGeometry(segments);
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.index = blade.index;
+    geo.setAttribute('position', blade.getAttribute('position'));
+    geo.setAttribute('uv', blade.getAttribute('uv'));
 
-  for (let i = 0; i < n; i++) {
-    const side = rand() < 0.5 ? -1 : 1;
-    // denser near the water, thinning out up the hills
-    const fromShore = Math.pow(rand(), 1.7) * settings.spread;
-    offsets[i * 4 + 0] = side * (terrain.channel + (terrain.beach ?? 0) * 0.1 - 3.5 + fromShore);
-    offsets[i * 4 + 1] = 0;
-    offsets[i * 4 + 2] = rand() * settings.patchLength;
-    offsets[i * 4 + 3] = rand() * Math.PI * 2;
-    // width follows height: short blades are also thin, so nothing reads as a stubby spike
-    const t = rand();
-    scales[i * 2 + 0] = hMin + t * (hMax - hMin);
-    scales[i * 2 + 1] = (wMin + t * (wMax - wMin)) * (0.75 + rand() * 0.25);
-    rands[i] = rand();
-  }
-  geo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(offsets, 4));
-  geo.setAttribute('aScale', new THREE.InstancedBufferAttribute(scales, 2));
-  geo.setAttribute('aRand', new THREE.InstancedBufferAttribute(rands, 1));
-  geo.instanceCount = n;
+    const n = Math.round(count * share);
+    const offsets = new Float32Array(n * 3);
+    const scales = new Float32Array(n * 2);
+    const rands = new Float32Array(n);
+    const rand = seeded(seed);
+    const [hMin, hMax] = settings.height;
+    const [wMin, wMax] = settings.width;
+    for (let i = 0; i < n; i++) {
+      const side = rand() < 0.5 ? -1 : 1;
+      // from the river's middle; denser near the water, thinning out up the hills
+      offsets[i * 3] = side * (terrain.channel - 4 + Math.pow(rand(), 1.5) * spread);
+      offsets[i * 3 + 1] = rand() * length;
+      offsets[i * 3 + 2] = rand() * Math.PI * 2;
+      // width follows height: short blades are also thin, so nothing reads as a stubby spike
+      const t = rand();
+      scales[i * 2] = hMin + t * (hMax - hMin);
+      scales[i * 2 + 1] = (wMin + t * (wMax - wMin)) * (0.75 + rand() * 0.25) * broad;
+      rands[i] = rand();
+    }
+    geo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(offsets, 3));
+    geo.setAttribute('aScale', new THREE.InstancedBufferAttribute(scales, 2));
+    geo.setAttribute('aRand', new THREE.InstancedBufferAttribute(rands, 1));
+    geo.instanceCount = n;
 
-  const material = new THREE.ShaderMaterial({
-    vertexShader: terrainGLSL + '\n' + heightmapGLSL + '\n' + grassVert,
-    fragmentShader: grassFrag,
-    side: THREE.DoubleSide,
-    uniforms: {
-      uChannel: { value: terrain.channel },
-      uOpenZ: { value: openZ },
-      ...heightmap.uniforms,
-      uTime: { value: 0 },
-      uCamZ: { value: 0 },
-      uPatchLength: { value: settings.patchLength },
-      uBehind: { value: settings.behind },
-      uWindDir: { value: wind.direction },
-      uWindStrength: { value: settings.windStrength },
-      uBase: { value: palette.grassBase },
-      uTip: { value: palette.grassTip },
-      uWindColor: { value: palette.grassWind },
-      uWindWaves: { value: settings.windWaves },
-      uSoftness: { value: settings.softness },
-      uNearSoftness: { value: settings.nearSoftness ?? 0.6 },
-      uPush: { value: null },
-      uPushCenter: { value: new THREE.Vector2() },
-      uPushSize: { value: push.size },
-      uPushTexel: { value: 1 / push.resolution },
-      uPushStrength: { value: push.strength },
-      uSunColor: { value: palette.sun },
-      uSunDir: { value: sunDirection },
-      uFogColor: { value: palette.fog },
-      uFogNear: { value: fog.near },
-      uFogFar: { value: fog.far },
-    },
-  });
+    const material = new THREE.ShaderMaterial({
+      vertexShader: terrainGLSL + '\n' + heightmapGLSL + '\n' + grassVert,
+      fragmentShader: grassFrag,
+      side: THREE.DoubleSide,
+      uniforms: { ...shared, uPatchLength: { value: length }, uBehind: { value: behind } },
+    });
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.frustumCulled = false; // positions are computed on the GPU
+    return { mesh, n };
+  };
 
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.frustumCulled = false; // positions are computed on the GPU
+  const patches = [patch(settings.near, 7), patch(settings.far, 11)];
+  const group = new THREE.Group();
+  group.add(...patches.map((p) => p.mesh));
 
   return {
-    mesh,
-    uniforms: material.uniforms,
+    mesh: group,
+    uniforms: shared,
+    /** draw only this share of the blades (1 = all) */
+    thin(k) {
+      for (const p of patches) p.mesh.geometry.instanceCount = Math.round(p.n * k);
+    },
     update(time, cameraZ, pushSim) {
-      const u = material.uniforms;
-      u.uTime.value = time;
-      u.uCamZ.value = cameraZ;
-      u.uPush.value = pushSim.texture;
-      u.uPushCenter.value.copy(pushSim.center);
+      shared.uTime.value = time;
+      shared.uCamZ.value = cameraZ;
+      shared.uPush.value = pushSim.texture;
+      shared.uPushCenter.value.copy(pushSim.center);
     },
   };
 }

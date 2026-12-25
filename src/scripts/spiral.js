@@ -7,8 +7,9 @@
  * and slide over the cards as they pass. Like the burst, a post pass adds
  * blur and colour split: at the screen's edges (near the lens) and towards
  * the vanishing point.
- * Autoplays; `enter` (0 → 1, set by the page as it scrolls in) brings the
- * tunnel in: the cards swirl up out of its depths into their places.
+ * Autoplays; `enter` (0 → 1, played by the page as it comes in) brings the
+ * tunnel in: the cards fly up from below the screen one after the other, far
+ * ones first, in a wide sweep that winds tight into the turning tunnel.
  *
  * Usage (same as burst.js):
  *   import { createSpiral } from "./spiral.js";
@@ -45,15 +46,12 @@ const DEFAULTS = {
   rippleSharp: 15,      // line sharpness: higher = thinner, harder lines
   rippleShadow: 0.67,   // how much the cells between the lines darken the card
   rippleWarm: 0.28,     // 0 = all cool blue light, 1 = all warm
-  enter: 1,             // the way in: 0 = all down in the tunnel's depths, 1 = in place
-  enterDepth: 1.3,      // how deep they start, in camera distances (deeper: a smaller ring)
-  enterFade: 2.6,       // seconds a new card takes to fade in while they are still coming:
-                        // pushed down the tube, it would show at once instead of
-                        // arriving from in front of the lens
-  enterTwist: 2.6,      // radians the tunnel turns as they come: always the way it drifts
-                        // (counterclockwise), whether they come in or go back down
-  enterEase: 0.9,       // seconds that turn takes to play out: the tunnel speeds up and
-                        // slows down smoothly as scrolling moves the cards, never at once
+  enter: 1,             // the way in: 0 = all below the screen, 1 = in place
+  enterStagger: 0.45,   // share of the way in between the first card setting off and the last
+  enterDrop: 1.15,      // how far below they start, in screen heights
+  enterWide: 0.9,       // how much wider than the tunnel they sweep at first (0 = not at all)
+  enterTwist: 2.2,      // radians they wind round the tunnel on the way
+  enterTumble: 1.3,     // radians they tip as they fly
   maxDpr: 2,
 };
 
@@ -340,38 +338,34 @@ export function createSpiral(container, opts = {}) {
       lean: hash(n + 0.75) * 2 - 1,                // times o.pitch
       size: 0.8 + 0.4 * hash(n + 0.33),
       phase: hash(n + 0.25) * Math.PI * 2,
-      twist: 0,                                    // turned so far by the way in and out
-      pending: 0,                                  // ...and still to turn (enterEase)
-      away: null,                                  // how far down it was last frame
     });
   }
 
-  function poseCard(c, dt = 0) {
+  function poseCard(c) {
     const { mesh, pic } = c;
-    let z0 = zNear - c.dist * D;                     // card centre depth
+    const z0 = zNear - c.dist * D;                     // card centre depth
     if (z0 < zFar) return true;                      // gone down the tube
-    // the way in: pushed back down the tube and turned, nearer cards furthest
-    const away = 1 - clamp(o.enter, 0, 1);
-    const awayC = away * (0.75 + 0.5 * hash(c.n + 0.9)); // each at its own pace
-    const fresh = 1 - smooth(0, o.enterFade, c.age);
-    const fadeIn = 1 - Math.min(1, away * 2.5) * fresh;  // new ones fade in while it is away
-    // every bit it moves in or out turns it on, the same way as the drift
-    // (eased in over enterEase, so the tunnel never jumps between paces)
-    if (c.away !== null) c.pending += Math.abs(awayC - c.away) * o.enterTwist;
-    c.away = awayC;
-    const turn = c.pending * (1 - Math.exp(-dt / Math.max(0.01, o.enterEase)));
-    c.twist += turn;
-    c.pending -= turn;
-    z0 -= awayC * awayC * o.enterDepth * D * (0.6 + 0.4 * smooth(zFar, zNear, z0));
+    // the way in: each card sets off in its turn, the far ones first, shoots
+    // up from below the screen and eases into its place (away: 1 → 0)
+    let away = 0;
+    if (o.enter < 1) {
+      const turn = 0.8 * clamp((z0 - zFar) / (zNear - zFar), 0, 1) + 0.2 * hash(c.n + 0.9);
+      const e = clamp((o.enter - turn * o.enterStagger) / (1 - o.enterStagger), 0, 1);
+      away = Math.pow(1 - e, 3);
+    }
+    mesh.visible = away < 0.995;
+    if (!mesh.visible) return false;
+    // below the screen as seen at the card's own depth
+    const drop = away * (o.enterDrop * H * (D - z0) / D + R);
     const w = cw * c.size;
     const h = w / Math.min(Math.max(pic.aspect, 0.7), 1.8);
     mesh.material.uniforms.uAspect.value = pic.aspect;
     mesh.material.uniforms.uCard.value = w / h;
     mesh.renderOrder = Math.round(z0);               // far ones first
 
-    const rad = R * c.radius;
-    const theta = c.angle + o.spin * (zNear - z0) / D + o.drift * clock + spun + c.twist;
-    const lean = o.pitch * c.lean;
+    const rad = R * c.radius * (1 + o.enterWide * away);
+    const theta = c.angle + o.spin * (zNear - z0) / D + o.drift * clock + spun - o.enterTwist * away;
+    const lean = o.pitch * c.lean + o.enterTumble * away * (c.lean < 0 ? -1 : 1);
     const cb = Math.cos(lean), sb = Math.sin(lean);
     const pos = mesh.geometry.attributes.position;
     const look = mesh.geometry.attributes.aLook;
@@ -392,9 +386,9 @@ export function createSpiral(container, opts = {}) {
         const th = theta + s / rad;
         const z = z0 + dz;
         const k = row * (WSEG + 1) + col;
-        pos.setXYZ(k, rr * Math.cos(th), rr * Math.sin(th), z);
+        pos.setXYZ(k, rr * Math.cos(th), rr * Math.sin(th) - drop, z);
         // fade in right in front of the lens, darken and fade far down the tube
-        const fade = smooth(zNear, zNear - D * 0.22, z) * (1 - smooth(zFar * 0.3, zFar * 0.85, z)) * fadeIn;
+        const fade = smooth(zNear, zNear - D * 0.22, z) * (1 - smooth(zFar * 0.3, zFar * 0.85, z));
         const shade = (0.88 + 0.22 * (lift / Math.max(1, wave))) * (1 - 0.7 * smooth(D * 0.1, zFar * 0.6, z));
         look.setXY(k, clamp(shade, 0.3, 1.1), fade);
       }
@@ -422,7 +416,7 @@ export function createSpiral(container, opts = {}) {
       const c = cards[i];
       c.age += dt;
       c.dist += o.speed * dt;
-      if (poseCard(c, dt)) {
+      if (poseCard(c)) {
         scene.remove(c.mesh);
         c.mesh.geometry.dispose();
         c.mesh.material.dispose();
@@ -475,8 +469,9 @@ export function createSpiral(container, opts = {}) {
       syncUniforms();
       post.material.uniforms.uAmount.value = o.blur;
       if (key === "tunnel" || key === "cardSize") layout();
+      if (running && !reduceMotion) return; // the next frame shows it
       for (const c of cards) poseCard(c);
-      if (!running || reduceMotion) render();
+      render();
     },
     destroy() {
       cancelAnimationFrame(raf);

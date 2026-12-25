@@ -16,10 +16,10 @@
  */
 import * as THREE from 'three';
 import { gsap, getLenis } from './motion';
-import { OPEN_END, CLOSE_START, MISSION, clamp01, type PortalState } from './portal';
+import { OPEN_END, CLOSE_START, MISSION, clamp01, exitShift, type PortalState } from './portal';
 import { createWaterScene } from './water/scene.js';
 import { render as RENDER, palette, path, finale as FINALE } from './water/config.js';
-import { createStatement } from './portal-statement';
+import { createStatement, STATEMENT_LOOK } from './portal-statement';
 
 /** How sharp it renders: the pixel ratio is capped at maxDpr, and if frames
  *  take longer than slowMs on average it drops in steps of `step` down to
@@ -139,7 +139,9 @@ const frag = /* glsl */ `
   uniform float uRipple;
   uniform float uGlow;
   uniform float uExitOn;   // 0 before the glass appears
-  uniform float uExitK;    // the way out, 0 → 1
+  uniform float uShift;    // the whole scene shifting up and away, 0 → 1
+  uniform float uTravel;   // how far it moves by the end (of the screen height)
+  uniform vec4 uLeave;     // its lower edge: how far it bows, how far the picture is drawn out there, colour split, glow
   uniform float uFilm;     // the film look on the way out
   uniform vec2 uGlassC;    // the glass slab: its centre on screen (0..1)
   uniform vec3 uGlassH;    // half its width, height and thickness (of the screen height)
@@ -151,7 +153,6 @@ const frag = /* glsl */ `
   uniform vec2 uRippleLook; // their width, their speed
   uniform float uAirWaves; // the waves running through that air
   uniform vec3 uGlassTint; // what the glass takes out of the light
-  uniform vec3 uGlassNight; // the colour it darkens through
   uniform vec4 uGlassLook; // white in it, mirror, colour split, light on its edges
   uniform float uGlassRays; // 4 rays a pixel, or 1
   uniform float uGlassTan; // the screen's height at distance 1
@@ -298,8 +299,8 @@ const frag = /* glsl */ `
   }
 
   // the slab along the ray through c0 (from the screen's middle): its colour
-  // and opacity, and how much of the ray it covers; f fades its light at the end
-  vec4 glassAt(vec2 c0, float px, float f, out float cover) {
+  // and how much of the ray it covers
+  vec3 glassAt(vec2 c0, float px, out float cover) {
     cover = 0.0;
     vec3 h = uGlassH * uGlassTan;
     vec3 mid = vec3((uGlassC - 0.5) * uAsp * uGlassTan, -1.0);
@@ -376,37 +377,47 @@ const frag = /* glsl */ `
         float fresnel = uGlassLook.y + (1.0 - uGlassLook.y) * pow(1.0 - facing, 4.0);
         vec3 mirrorDir = uGlassTurn * reflect(v, n1);
         vec3 mirror = around(mirrorDir);
-        mirror = mix(mirror, vec3(dot(mirror, vec3(0.3, 0.5, 0.2)) * 1.08), 0.6 * (1.0 - smoothstep(0.02, 0.34, uExitK))); // paler than the sky it shows
+        mirror = mix(mirror, vec3(dot(mirror, vec3(0.3, 0.5, 0.2)) * 1.08), 0.6); // paler than the sky it shows
         float glint = pow(max(dot(uGlassView * mirrorDir, normalize(vec3(-0.45, 0.65, 0.6))), 0.0), 90.0);
 
-        // going through: it darkens through blue, then lets the page show
-        float night = smoothstep(0.02, 0.34, uExitK);
-        float gone = smoothstep(0.4, 0.68, uExitK);
-        vec3 dark = through * through * uGlassNight * mix(1.0, 0.45, smoothstep(0.2, 0.45, uExitK)) + vec3(0.006, 0.009, 0.02);
-        vec3 body = mix(clear * mix(vec3(1.0), vec3(0.22, 0.38, 0.75), night), dark, night) * (1.0 - gone);
-        float shine = fresnel * mix(1.0, 0.8, night) * (1.0 - gone * 0.8 * facing) * f;
-        vec3 light = mirror * shine + vec3(1.0) * glint * 0.8 * f;
+        vec3 body = clear;
+        vec3 light = mirror * fresnel + vec3(1.0) * glint * 0.8;
         // light gathering along the edges of its faces
         vec2 rim2 = h.xy - abs(p1.xy);
         float rim = min(rim2.x, rim2.y) / h.z;
         float edge = (0.55 * exp(-rim * 9.0) + 0.2 * exp(-rim * 1.6)) * smoothstep(0.5, 0.9, abs(n1.z));
-        light += mix(vec3(0.5), vec3(0.36, 0.5, 0.82), night) * edge * uGlassLook.w * f;
+        light += vec3(0.5) * edge * uGlassLook.w;
         // the mouse's waves catch a little light on one side, shade on the other
         float crest = abs(n1.z) > 0.5 ? dot(ripples(p1.xy / h.y), vec2(-0.6, 0.8)) : 0.0;
-        light += vec3(1.0) * max(crest, 0.0) * 1.3 * f;
+        light += vec3(1.0) * max(crest, 0.0) * 1.3;
         body *= 1.0 - max(-crest, 0.0) * vec3(2.2, 1.7, 1.2);
-        vec3 inCol = body * (1.0 - shine) + light;
-        float inA = clamp(max(1.0 - gone, max(light.r, max(light.g, light.b))), 0.0, 1.0);
-        return vec4(inCol, inA);
+        return body * (1.0 - fresnel) + light;
       }
     }
-    return vec4(0.0);
+    return vec3(0.0);
   }
 
   const int TAPS = 12;
 
   void main() {
-    vec2 p = (vUv - 0.5) * uAsp;
+    // the way out: the scene slides up, the dark page rising from below it a
+    // little faster. sUv: where in the scene this pixel looks; low: how far
+    // above the scene's lower edge it is; near: 1 at that edge → 0 inside
+    vec2 sUv = vUv;
+    float low = 1.0;
+    float near = 0.0;
+    if (uShift > 0.0) {
+      float mid = sin(3.14159 * uShift);
+      float x = vUv.x - 0.5;
+      float edge = mix(-0.02, 1.02, uShift)
+        + uLeave.x * min(1.0, uAsp.x) * mid * (1.0 - 4.0 * x * x)
+        + (sin(x * uAsp.x * 4.2 + uTime * 0.7) + 0.6 * sin(x * uAsp.x * 9.5 - uTime * 1.1)) * 0.009 * mid;
+      low = vUv.y - edge;
+      if (low < -0.4) { gl_FragColor = vec4(0.0); return; }
+      near = exp(-max(low, 0.0) / 0.16) * smoothstep(0.0, 0.08, uShift);
+      sUv.y += uLeave.y * near - uTravel * uShift;
+    }
+    vec2 p = (sUv - 0.5) * uAsp;
     float d = length(p);
     vec2 dir = p / max(d, 1e-4);
     float a = atan(p.y, p.x);
@@ -427,8 +438,23 @@ const frag = /* glsl */ `
     // blur and colour split near the rim: smeared along the radius, each
     // channel zoomed a little differently
     vec3 sc;
-    if (band < 0.002) {
-      sc = texture2D(tScene, vUv).rgb;
+    if (near > 0.01) {
+      // at the leaving edge the picture is drawn out, smeared along its way
+      // up, and its colours part
+      vec3 acc = vec3(0.0);
+      float smear = near * near * uLeave.y * 0.7;
+      float part = near * near * uLeave.z * 0.03;
+      float jit = hash(vUv * 917.0 + uTime) - 0.5;
+      for (int i = 0; i < TAPS; i++) {
+        float t = (float(i) + jit) / float(TAPS - 1) - 0.5;
+        vec2 q = sUv + vec2(0.0, t * smear);
+        acc.r += texture2D(tScene, q + vec2(0.0, part)).r;
+        acc.g += texture2D(tScene, q).g;
+        acc.b += texture2D(tScene, q - vec2(0.0, part)).b;
+      }
+      sc = acc / float(TAPS);
+    } else if (band < 0.002) {
+      sc = texture2D(tScene, sUv).rgb;
     } else {
       float spread = uSpread * band;
       float split = uSplit * band;
@@ -463,33 +489,32 @@ const frag = /* glsl */ `
     vec3 col = sc * m * alpha + vec3(0.8, 0.84, 1.0) * glow * (1.0 - alpha);
     float outA = alpha + glow * (1.0 - alpha);
 
-    // the way out: a door of glass, turning on the top step. Rays are
+    // the end: a door of glass, turning on the top step. Rays are
     // bent into it, carried through (bouncing once inside where they must) and
-    // bent out again, so it refracts and reflects the world for real. Going
-    // through, it tints dark, fills the screen, and lets the page through.
+    // bent out again, so it refracts and reflects the world for real.
     if (uExitOn > 0.0) {
-      vec2 c0 = vUv - 0.5;
-      float f = 1.0 - smoothstep(0.88, 1.0, uExitK);
+      vec2 c0 = sUv - 0.5;
 
       // the world round it: bent by the air near the door, and on the way out
       // the film look (colour fringing, a soft vignette)
-      float ff = uFilm * smoothstep(0.0, 0.2, uExitK);
+      float ff = uFilm * smoothstep(0.0, 0.35, uShift);
+      vec2 v0 = vUv - 0.5;
       vec3 bent = uAir.x > 0.0 ? airAt(c0) : vec3(0.0);
       vec2 air = bent.xy / uAsp;
       if (ff > 0.0 || dot(air, air) > 1e-9) {
-        float r2 = dot(c0 * uAsp, c0 * uAsp);
-        vec2 fringe = c0 * r2 * 0.02 * ff;
-        col = vec3(
-          texture2D(tScene, vUv + air * 1.12 + fringe).r,
-          texture2D(tScene, vUv + air).g,
-          texture2D(tScene, vUv + air * 0.88 - fringe).b
-        ) * outA;
+        float r2 = dot(v0 * uAsp, v0 * uAsp);
+        vec2 fringe = v0 * r2 * 0.02 * ff;
+        col = mix(vec3(
+          texture2D(tScene, sUv + air * 1.12 + fringe).r,
+          texture2D(tScene, sUv + air).g,
+          texture2D(tScene, sUv + air * 0.88 - fringe).b
+        ) * outA, col, smoothstep(0.01, 0.2, near));
         col *= 1.0 + bent.z * vec3(0.075, 0.065, 0.045);
-        col *= 1.0 - ff * 0.3 * smoothstep(0.15, 0.75, r2);
+        col *= 1.0 - ff * 0.12 * smoothstep(0.15, 0.75, r2);
       }
 
-      // several rays a pixel while it is small and clear, for smooth edges
-      vec4 g = vec4(0.0);
+      // several rays a pixel, for smooth edges
+      vec3 g = vec3(0.0);
       float covered = 0.0;
       vec2 dx = dFdx(c0);
       vec2 dy = dFdy(c0);
@@ -498,16 +523,33 @@ const frag = /* glsl */ `
         for (int i = 0; i < 4; i++) {
           vec2 o4 = i == 0 ? vec2(-0.125, -0.375) : i == 1 ? vec2(0.375, -0.125) : i == 2 ? vec2(0.125, 0.375) : vec2(-0.375, 0.125);
           float one = 0.0;
-          vec4 hit = glassAt(c0 + dx * o4.x + dy * o4.y, px, f, one);
+          vec3 hit = glassAt(c0 + dx * o4.x + dy * o4.y, px, one);
           g += hit * one * 0.25;
           covered += one * 0.25;
         }
       } else {
-        g = glassAt(c0, px, f, covered);
+        g = glassAt(c0, px, covered);
         g *= covered;
       }
-      col = col * (1.0 - covered) + g.rgb;
-      outA = outA * (1.0 - covered) + g.a;
+      col = col * (1.0 - covered) + g;
+      outA = outA * (1.0 - covered) + covered;
+    }
+
+    // the leaving edge dissolves through the portal's own rim colours, and its
+    // light falls a little way into the dark below
+    if (uShift > 0.0) {
+      float reach = 0.14 * smoothstep(0.0, 0.15, uShift) + 0.001;
+      float t2 = 1.0 - clamp(low / reach, 0.0, 1.0); // 0 inside → 1 at the edge
+      vec3 m2 = mix(vec3(1.0), uRimA, smoothstep(0.0, 0.35, t2));
+      m2 = mix(m2, uRimB, smoothstep(0.3, 0.7, t2));
+      m2 = mix(m2, uRimC, smoothstep(0.75, 1.0, t2));
+      m2 = mix(vec3(1.0), m2, 0.8);
+      float keep = 1.0 - smoothstep(0.4, 1.0, t2);
+      float fall = low > 0.0 ? t2 * t2 : exp(low * 14.0) * smoothstep(-0.4, -0.25, low);
+      float lit = fall * 0.34 * uLeave.w * smoothstep(0.0, 0.12, uShift) * (1.0 - smoothstep(0.8, 1.0, uShift));
+      vec3 tone = mix(uRimC, uRimB, clamp(1.0 + low * 7.0, 0.0, 1.0));
+      col = col * m2 * keep + tone * lit * (1.0 - keep);
+      outA = outA * keep + lit * (1.0 - keep);
     }
     gl_FragColor = vec4(col, outA);
   }
@@ -552,7 +594,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     }
     // the ring's centre and a point one font size above it, on screen
     statement.group.getWorldPosition(centre);
-    above.copy(centre).y += statement.fontSize;
+    above.copy(centre).y += statement.fontSize * statement.group.scale.y;
     centre.project(water.camera);
     above.project(water.camera);
     const x = (centre.x * 0.5) * w;
@@ -576,7 +618,9 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     uAsp: { value: new THREE.Vector2(w / h, 1) },
     uR: { value: 0 },
     uExitOn: { value: 0 },
-    uExitK: { value: 0 },
+    uShift: { value: 0 },
+    uTravel: { value: 0.86 },
+    uLeave: { value: new THREE.Vector4() },
     uFilm: { value: 0 },
     uGlassC: { value: new THREE.Vector2(0.5, 0.5) },
     uGlassH: { value: new THREE.Vector3(0.1, 0.1, 0.02) },
@@ -588,7 +632,6 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     uRippleLook: { value: new THREE.Vector2(1, 0.42) },
     uAirWaves: { value: 1 },
     uGlassTint: { value: new THREE.Vector3() },
-    uGlassNight: { value: new THREE.Vector3() },
     uGlassLook: { value: new THREE.Vector4() },
     uGlassRays: { value: 4 },
     uGlassTan: { value: 1 },
@@ -643,12 +686,16 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     water.setSize(w, h, dpr);
     uniforms.uAsp.value.set(w / h, 1);
     uniforms.uMax.value = Math.hypot(w / h, 1) / 2 + 0.06;
+    // on narrow screens the statement is smaller, so its lines still fit when it is nearest
+    const halfWide = Math.tan(THREE.MathUtils.degToRad(water.camera.fov / 2)) * STATEMENT.near * (w / h);
+    statement.group.scale.setScalar(Math.min(1, (0.92 * halfWide) / (STATEMENT_LOOK.radius * STATEMENT_LOOK.textWidth)));
   };
   new ResizeObserver(resize).observe(stage);
   resize();
 
   // the mouse, -1..1 (y up), for the wake on the water and the push in the grass
-  let pointer: { x: number; y: number } | null = null;
+  type Mouse = { x: number; y: number } | null;
+  let pointer: Mouse = null;
   if (!reduced) {
     window.addEventListener(
       'pointermove',
@@ -690,7 +737,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   const E = FINALE.exit;
   const upright = new THREE.Vector3(0, 1, 0);
   const pose = new THREE.Quaternion();
-  const facingUs = new THREE.Quaternion();
+  const unturn = new THREE.Quaternion();
   const turned = new THREE.Matrix4();
   // '#rrggbb' → 0..1, as it is written (the glass is mixed in display colours)
   const plain = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
@@ -698,7 +745,6 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   const styleGlass = () => {
     const soak = (i: number) => (1 - plain(E.color, i)) * 0.04 * E.tint;
     uniforms.uGlassTint.value.set(soak(0), soak(1), soak(2));
-    uniforms.uGlassNight.value.set(plain(E.night, 0), plain(E.night, 1), plain(E.night, 2));
     uniforms.uGlassLook.value.set(E.white, E.reflect, E.rainbow, E.edges);
     uniforms.uRippleLook.value.set(E.rippleSize, E.rippleSpeed);
     uniforms.uAirWaves.value = E.airWaves;
@@ -713,16 +759,16 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   const back = new THREE.Matrix3();
   const lastTouch = new THREE.Vector2(9, 9);
   let nextRipple = 0;
-  const touchGlass = (k: number, dt: number) => {
+  const touchGlass = (mouse: Mouse, dt: number) => {
     const list = uniforms.uRipples.value;
     for (const q of list) q.z += dt;
-    if (!pointer || k > 0.3) return;
+    if (!mouse) return;
     const tan = uniforms.uGlassTan.value;
     const c = uniforms.uGlassC.value;
     const half = uniforms.uGlassH.value;
     back.copy(uniforms.uGlassTurn.value).transpose();
     rayAt.set((0.5 - c.x) * (w / h) * tan, (0.5 - c.y) * tan, 1).applyMatrix3(back);
-    rayTo.set((pointer.x / 2) * (w / h) * tan, (pointer.y / 2) * tan, -1).applyMatrix3(back);
+    rayTo.set((mouse.x / 2) * (w / h) * tan, (mouse.y / 2) * tan, -1).applyMatrix3(back);
     if (Math.abs(rayTo.z) < 1e-3) return; // seen edge on
     const s = (Math.sign(rayAt.z) * half.z * tan - rayAt.z) / rayTo.z;
     const x = (rayAt.x + rayTo.x * s) / (half.y * tan);
@@ -731,7 +777,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
       lastTouch.set(9, 9);
       return;
     }
-    const px = pointer.x + pointer.y * 1000; // only when the mouse itself moves, not as the door turns under it
+    const px = mouse.x + mouse.y * 1000; // only when the mouse itself moves, not as the door turns under it
     if (px === lastPointer) return;
     lastPointer = px;
     if (Math.hypot(x - lastTouch.x, y - lastTouch.y) < 0.24) return;
@@ -741,34 +787,26 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
   };
   let lastPointer = 0;
 
-  const placeGlass = (k: number, dt: number) => {
-    // it turns for ever on its spot; on the way out it comes to rest, then
-    // turns the short way round to face the viewer (both sides look the same)
-    spin += ((dt * Math.PI * 2) / E.turn) * (1 - smooth(0, 0.05, k));
-    const way = water.exit(spin, k, dt === 0 ? 0 : uniforms.uTime.value);
+  const placeGlass = (mouse: Mouse, dt: number) => {
+    // it turns for ever on its spot
+    spin += (dt * Math.PI * 2) / E.turn;
+    const way = water.exit(spin, dt === 0 ? 0 : uniforms.uTime.value);
     uniforms.uExitOn.value = way ? 1 : 0;
-    uniforms.uExitK.value = k;
     if (!way) return;
-    const face = smooth(0.05, 0.42, k);
-    const flat = Math.round(spin / Math.PI) * Math.PI;
-    // upright in the world, as the camera sees it → square to the camera
-    pose.setFromAxisAngle(upright, spin - flat).premultiply(water.camera.quaternion.clone().invert());
-    uniforms.uGlassTurn.value.setFromMatrix4(turned.makeRotationFromQuaternion(pose.slerp(facingUs, face)));
+    // upright in the world, as the camera sees it
+    pose.setFromAxisAngle(upright, spin).premultiply(unturn.copy(water.camera.quaternion).invert());
+    uniforms.uGlassTurn.value.setFromMatrix4(turned.makeRotationFromQuaternion(pose));
     uniforms.uGlassView.value.setFromMatrix4(water.camera.matrixWorld);
     uniforms.uGlassTan.value = 2 * Math.tan(THREE.MathUtils.degToRad(water.camera.fov / 2));
-    // from a door's proportions to the screen's, as it grows
-    const grow = Math.pow(clamp01(k / 0.9), 2);
-    const hh = way.r + (E.full - way.r) * grow;
-    const wide = E.width + (w / h - E.width) * smooth(0.1, 0.75, k);
-    uniforms.uGlassH.value.set(hh * wide, hh, hh * E.thick);
-    uniforms.uGlassC.value.set(way.x + (0.5 - way.x) * face, way.y + (0.5 - way.y) * face);
-    // once it sets off towards the camera, the step no longer hides its foot
-    uniforms.uGlassFloor.value.set(way.floor - smooth(0.02, 0.12, k) * 2, way.edge);
+    uniforms.uGlassH.value.set(way.r * E.width, way.r, way.r * E.thick);
+    uniforms.uGlassC.value.set(way.x, way.y);
+    uniforms.uGlassFloor.value.set(way.floor, way.edge);
     styleGlass();
-    uniforms.uAir.value.set(E.air * (1 - smooth(0.05, 0.4, k)), E.airReach);
-    touchGlass(k, dt);
-    uniforms.uGlassRays.value = k < 0.3 ? 4 : 1; // large and dark, one is plenty
+    uniforms.uAir.value.set(E.air, E.airReach);
+    touchGlass(mouse, dt);
     uniforms.uFilm.value = reduced ? 0 : E.film;
+    if (reduced) uniforms.uLeave.value.set(0, 0, 0, E.glow);
+    else uniforms.uLeave.value.set(E.bow, E.melt, E.split, E.glow);
   };
 
   const frame = () => {
@@ -779,10 +817,13 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     const t = reduced ? 0 : (now - start) / 1000;
 
     const opening = easeInOut(clamp01(p / OPEN_END));
-    // after the finale the portal no longer closes: a glass door turns on
-    // the top step, and grows at the camera (water/config.js: finale.exit)
-    const exitK = clamp01((p - CLOSE_START) / (1 - CLOSE_START));
-    const open = exitK >= 0.999 ? 0 : opening;
+    // after the finale the portal does not close: the whole scene shifts up
+    // and away, as it is, and the dark page rises from below it
+    const shift = exitShift(p);
+    const open = shift >= 0.999 ? 0 : opening;
+    uniforms.uShift.value = shift;
+    // the mouse, where it points in the shifted scene
+    const mouse = pointer && { x: pointer.x, y: pointer.y - 2 * uniforms.uTravel.value * shift };
 
     const speed = Math.abs(getLenis()?.velocity ?? 0);
     fast += (Math.min(1, speed / 40) - fast) * 0.08;
@@ -805,7 +846,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     const clear = clamp01((p - FOG.clear[0]) / (FOG.clear[1] - FOG.clear[0]));
     const steer = STATEMENT.steer + (1 - STATEMENT.steer) * clear;
     // the wake follows the real cursor; only the camera's sway is damped
-    water.update(travelAt(p) / path.length, pointer, t, reduced ? 1 : dt, steer);
+    water.update(travelAt(p) / path.length, mouse, t, reduced ? 1 : dt, steer);
     uniforms.uFog.value = clear;
     uniforms.uFogFly.value = reduced ? 0 : clear * FOG.fly + t * 0.01;
     // the statement: there as the portal opens, gone as the camera passes
@@ -822,7 +863,7 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     // after the render: the camera's matrices are this frame's
     placeText(shown * smooth(STATEMENT.textGone[1], STATEMENT.textGone[0], D));
     uniforms.tScene.value = water.output();
-    placeGlass(exitK, reduced ? 0 : dt);
+    placeGlass(mouse, reduced ? 0 : dt);
 
     renderer.setRenderTarget(null);
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;

@@ -3,6 +3,14 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import terrainGLSL from '../shaders/terrain.glsl?raw';
 import vertexShader from '../shaders/post.vert.glsl?raw';
 
+/** the land's shape (config.terrain), for any material that includes terrain.glsl */
+export const terrainUniforms = ({ channel, hillHeight, river, basin }) => ({
+  uChannel: { value: channel },
+  uHillHeight: { value: hillHeight },
+  uRiver: { value: new THREE.Vector4(river.sway, river.bend, river.from, river.to) },
+  uBasin: { value: new THREE.Vector3(basin.width, basin.from, basin.to) },
+});
+
 /**
  * Bakes terrainHeight() (shaders/terrain.glsl) into a texture once at startup.
  * Terrain and grass then read heights with a single texture fetch per vertex
@@ -31,11 +39,8 @@ export function bakeHeightmap(renderer, { terrain, openZ, resolution = [512, 102
         gl_FragColor = vec4(terrainHeight(uMin + vUv * uSize), 0.0, 0.0, 1.0);
       }`,
     uniforms: {
-      uChannel: { value: terrain.channel },
+      ...terrainUniforms(terrain),
       uOpenZ: { value: openZ },
-      uHillHeight: { value: terrain.hillHeight ?? 1 },
-      uBeach: { value: terrain.beach ?? 0 },
-      uBeachVary: { value: terrain.beachVary ?? 0 },
       uMin: { value: min },
       uSize: { value: size },
     },

@@ -18,12 +18,10 @@ export const palette = {
   caustic: new THREE.Color('#ffffff'),
   grassWind: new THREE.Color('#fffafc'), // the light sheen of wind waves rolling over the grass
   // land: pastel pink
-  grassBase: new THREE.Color('#e0b2ca'),
-  grassTip: new THREE.Color('#f9dfea'),
-  terrainLow: new THREE.Color('#e6c0d3'), // close to the grass, so gaps between blades don't sparkle
-  terrainHigh: new THREE.Color('#f6e6ee'),
-  shore: new THREE.Color('#efe6e4'), // dry sand along the water
-  shoreWet: new THREE.Color('#c8bcc5'), // the wet sand at the water's edge
+  grassBase: new THREE.Color('#c496bb'), // down between the blades
+  grassTip: new THREE.Color('#faeaf3'),
+  terrainLow: new THREE.Color('#b98fb0'), // the ground under the grass: close to it, so gaps between blades don't sparkle
+  terrainHigh: new THREE.Color('#d3afc7'),
   // architecture
   wall: new THREE.Color('#f6f6f8'),
   riser: new THREE.Color('#d3d9e5'), // shaded vertical faces of the steps
@@ -80,56 +78,73 @@ export const trail = {
   strength: 0.55, // how strongly the wake bends the water's surface
 };
 
-/** Same idea for the grass: the cursor pushes a wave that rolls out through the blades. */
+/** The cursor brushes through the grass: blades part and lean along its path, then spring back. */
 export const grassPush = {
   resolution: 256,
   size: 100, // covers both banks
   ahead: 40,
-  radius: 1.4,
-  force: 0.5,
-  damping: 0.975,
-  simRate: 30,
-  lag: 1.7,
-  strength: 4.4, // how far blades bend away from the wave
+  radius: 2.1, // how wide a path it brushes
+  force: 2.6, // how hard it pushes
+  stiffness: 26, // how quickly blades spring back
+  drag: 3.4, // how soon they stop swaying (higher = calmer)
+  simRate: 60,
+  lag: 9, // how closely it follows the cursor
+  jump: 30, // a cursor leaping further than this (world units) starts afresh
+  strength: 1, // how far blades bend
 };
 
 export const terrain = {
   hillHeight: 0.7, // 1 = original height; lower = gentler hills
-  channel: 5, // half-width of the water channel (smaller = hills closer together)
-  beach: 6, // how far from the shore the hills start, on average: a sandy shelf runs along the water before them
-  beachVary: 1, // how much that changes along the river (0 = a straight band; 1 = bays of sand and grass reaching nearly to the water)
+  channel: 7, // half-width of the water channel (smaller = hills closer together)
+  /** the river's course: it winds left and right between two points (z), straight before and after */
+  river: {
+    sway: 9, // how far it swings to each side (0 = straight)
+    bend: 100, // how long one left-and-right is
+    from: -42, // where it starts to wind, just past the mission statement
+    to: -178, // ...and runs straight again, towards the stairs
+  },
+  /** it opens out for the stairs: this much wider each side, between these two points (z) */
+  basin: { width: 3.5, from: -165, to: -205 },
   width: 280,
   zStart: 60,
-  zEnd: -620,
+  zEnd: -520,
   segmentsPerUnit: 1,
 };
 
 export const grass = {
-  count: 220000,
-  patchLength: 120, // grass is a patch that travels with the camera
-  behind: 10, // how much of the patch stays behind the camera
-  spread: 40, // how far from the shore blades are scattered
-  height: [0.6, 1.4],
-  width: [0.024, 0.046], // width scales with height, so short blades are never stubby
-  nearSoftness: 0.6, // evens out blade colours close to the camera so the grass doesn't look stripy
-  softness: 0.57, // 0 = crisp individual blades, 1 = blends into a soft velvet surface with distance
-  windStrength: 1.51,
-  windWaves: 1.02, // how much the rolling wind waves lighten the grass
+  /** blades come in two patches that travel with the camera: a dense one of
+   *  fine blades close by, and a long one of broader blades out to the fog */
+  near: { count: 230000, length: 46, behind: 5, spread: 24, segments: 3, broad: 1 },
+  far: { count: 330000, length: 150, behind: 4, spread: 62, segments: 2, broad: 2.6 },
+  touch: 0.55, // share of the blades drawn on phones and tablets
+  height: [0.42, 0.95],
+  width: [0.026, 0.05], // width scales with height, so short blades are never stubby
+  tufts: 0.8, // how much blades gather in tufts, taller and shorter, leaning together (0 = an even lawn)
+  nearSoftness: 0.35, // evens out blade colours close to the camera so the grass doesn't look stripy
+  softness: 0.35, // 0 = crisp individual blades, 1 = blends into a soft velvet surface with distance
+  windStrength: 1.1,
+  windWaves: 0.7, // how much the rolling wind waves lighten the grass
 };
 
 export const path = {
   startZ: 20,
-  length: 330, // how far scrolling can travel (camera stops in front of the stairs)
+  length: 230, // how far scrolling can travel (camera stops in front of the stairs)
   height: 1.45, // camera height above the water
   endLift: 2.8, // camera rises this much over the last stretch to look down onto the stairs
   endLook: 2.6, // ...and looks up this much more there, so the stairs sit low and the way out is in the middle
   lookAhead: 30,
+  /** how the camera takes the river's bends */
+  bends: {
+    cut: 20, // it evens out the course this far ahead and behind, so it cuts the corners a little (0 = exactly down the middle)
+    turn: 0.6, // how far it turns into a bend (0 = always looks straight ahead, 1 = all the way)
+    ease: 2.5, // how quickly it turns (lower = softer)
+  },
   scrollSpeed: 0.035, // world units per wheel delta pixel
 };
 
 /** The stairs waiting at the end of the path. */
 export const finale = {
-  z: -325, // front edge of the bottom step
+  z: -225, // front edge of the bottom step
   riseFromWater: true, // emerges from the water as you approach
   riseDistance: 75, // the stairs rise over the last N units of travel, where they are close enough to see
   stagger: 0.9, // 0 = all steps rise together, 1 = top steps lead the most (each step still rises gradually)
@@ -187,9 +202,9 @@ export const finale = {
     body: 1, // how much it shifts its weight and stretches (0 = still)
   },
   /** The way out: a glass door floating just over the middle of the top platform,
-   *  turning for ever; it rises out of the water with the stairs. At the end it
-   *  stops, faces the viewer, tints dark and grows to the full screen, and the
-   *  page behind shows through (portal-world.ts draws it). */
+   *  turning for ever; it rises out of the water with the stairs. Scrolling
+   *  on, the whole scene shifts up with it, and the dark page rises from below
+   *  (portal-world.ts draws both). */
   exit: {
     height: 9, // in world units (a platform is about 0.5 high)
     width: 0.47, // of its height
@@ -205,7 +220,6 @@ export const finale = {
     reflect: 0.13, // how much its faces mirror the world, seen straight on
     rainbow: 1, // how far the colours split in it (0 = not at all)
     edges: 1, // the light along its edges
-    night: '#1f305c', // the colour it darkens through on the way out
     ripple: 0.09, // the waves the mouse leaves on its surface (0 = none)
     rippleSize: 1, // how wide those waves are
     rippleSpeed: 0.42, // how fast they run (half door heights a second)
@@ -213,8 +227,12 @@ export const finale = {
     airReach: 0.95, // how far out that goes, of half its height
     airWaves: 1, // the slow waves running outwards through it (0 = still)
     shadow: 0.8, // the soft shadow at its foot (0 = none)
-    full: 0.6, // half its height once it fills the screen (0.5 = just touching top and bottom)
-    film: 1, // the film look as it grows: a soft vignette and colour fringing at the edges (0 = off)
+    // the scene shifting up and away:
+    bow: 0.16, // how far its lower edge bows up in the middle (of the screen height)
+    melt: 0.13, // how far the picture is drawn out along that edge
+    split: 1, // how far the colours part there
+    glow: 0.7, // the light along it, falling into the dark
+    film: 1, // the film look meanwhile: a soft vignette and colour fringing at the edges (0 = off)
   },
   openSeaAfter: 30, // the hills start to fall away this far behind the platforms' centre (negative = in front) → open horizon
   wave: {

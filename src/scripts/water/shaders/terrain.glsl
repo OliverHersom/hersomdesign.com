@@ -1,11 +1,12 @@
 // Shared terrain height function, used by both the hill mesh and the grass
 // so blades always sit exactly on the ground.
-// Coordinates are world xz. The water channel runs along z at x = 0.
+// Coordinates are world xz. The river runs along z, winding round x = 0.
+// Keep in step with utils/terrainHeight.js.
 
 uniform float uChannel; // half-width of the water channel
 uniform float uHillHeight; // overall height of the hills (1 = original)
-uniform float uBeach;      // the sandy shelf's width, on average: the hills start this far from the shore
-uniform float uBeachVary;  // how much that width changes along the river
+uniform vec4 uRiver;       // its course: swing, length of a bend, from z, to z
+uniform vec3 uBasin;       // it opens out for the stairs: extra half-width, from z, to z
 uniform float uOpenZ;   // beyond this z (further away) the hills sink → open water horizon
 
 float tHash(vec2 p) {
@@ -31,24 +32,27 @@ float tFbm(vec2 p) {
   return s;
 }
 
+// the river's middle at z
+float riverX(float z) {
+  float s = uRiver.z - z;
+  float len = uRiver.z - uRiver.w;
+  float on = smoothstep(0.0, len * 0.3, s) * (1.0 - smoothstep(len * 0.7, len, s));
+  return uRiver.x * on * sin(s * 6.28318 / uRiver.y);
+}
+
 float terrainHeight(vec2 p) {
-  float side = sign(p.x);
+  vec2 q = vec2(p.x - riverX(p.y), p.y); // from the river's middle
+  float side = sign(q.x);
   // gently wavy shoreline
-  float wobble = (tNoise(vec2(p.y * 0.035, side * 7.0)) - 0.5) * 5.0;
-  float d = abs(p.x) - (uChannel + wobble);  // distance from the shore (negative = in water)
+  float wobble = (tNoise(vec2(q.y * 0.035, side * 7.0)) - 0.5) * 5.0;
+  float wide = uChannel + uBasin.x * smoothstep(uBasin.y, uBasin.z, q.y);
+  float d = abs(q.x) - (wide + wobble);  // distance from the shore (negative = in water)
 
-  // a gently sloping beach out of the water, then the hills behind it
-  float sand = mix(-1.5, 0.32, smoothstep(0.5, 4.0, d));
-  // the beach widens into bays and narrows where the grass reaches the water
-  float bays = tNoise(vec2(p.y * 0.055, side * 3.1)) + (tNoise(vec2(p.y * 0.19, side * 5.3)) - 0.5) * 0.45;
-  bays = smoothstep(0.3, 0.75, bays); // the full range: grass at the water … wide bays
-  float dl = d - uBeach * mix(1.0, 0.1 + 1.8 * bays, uBeachVary);
-  float bank = smoothstep(-1.0, 5.0, dl);
-  float hills = tFbm(p * 0.022 + vec2(side * 13.0, 0.0));
-  float rise = smoothstep(0.0, 30.0, dl);
-
-  float land = 0.3 + (hills * 2.5 + rise * (4.0 + hills * 22.0)) * uHillHeight;
-  float h = mix(sand, max(land, sand), bank);
+  // the hills come straight up out of the water
+  float hills = tFbm(q * 0.022 + vec2(side * 13.0, 0.0));
+  float rise = smoothstep(-1.0, 32.0, d);
+  float land = 0.45 + (hills * 1.6 + rise * (5.0 + hills * 22.0)) * uHillHeight;
+  float h = mix(-1.5, land, smoothstep(-2.0, 2.6, d));
 
   // past the arch the land falls away into open water
   float open = smoothstep(uOpenZ, uOpenZ - 50.0, p.y);

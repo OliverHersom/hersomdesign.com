@@ -14,6 +14,7 @@ varying float vH;
 varying float vWave;
 varying float vPush;
 varying float vRand;
+varying float vTuft;
 varying vec3  vWorld;
 
 void main() {
@@ -25,7 +26,8 @@ void main() {
   float near = (1.0 - smoothstep(2.0, 25.0, dist)) * uNearSoftness;
   float grad = mix(smoothstep(0.0, 1.0, vH), 0.35 + 0.45 * vH, near);
   vec3 col = mix(uBase, uTip, grad);
-  col *= 1.0 + (vRand - 0.5) * 0.1 * (1.0 - near);
+  col *= 1.0 + (vRand - 0.5) * 0.14 * (1.0 - near);
+  col = mix(col, uBase, (1.0 - smoothstep(0.25, 0.65, vTuft)) * 0.4 * (1.0 - vH * 0.5)); // the hollows between tufts
 
   // with distance, blades melt into one soft field colour instead of fine noisy stripes
   float far = smoothstep(4.0, 40.0, dist) * uSoftness;

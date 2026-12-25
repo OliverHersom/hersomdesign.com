@@ -62,9 +62,9 @@ const mission = [
   .pt {
     /* how long the section holds: the stage sticks for this minus one screen,
        plus the screens the closing gets on top (CLOSE_EXTRA in portal.ts) */
-    --pt-close: 110vh;
-    --pt-hold: 100vh; /* the end scene rests this long before its way out opens (HOLD in portal.ts) */
-    --pt-length: calc(1080vh + var(--pt-hold) + var(--pt-close));
+    --pt-close: 60vh;
+    --pt-hold: 100vh; /* the end scene rests this long before it shifts up (HOLD in portal.ts) */
+    --pt-length: calc(898vh + var(--pt-hold) + var(--pt-close));
     --pt-ink: #16161a;
 
     position: relative;
@@ -176,7 +176,7 @@ const mission = [
 
   @media (max-width: 860px) {
     .pt {
-      --pt-length: calc(980vh + var(--pt-hold) + var(--pt-close));
+      --pt-length: calc(815vh + var(--pt-hold) + var(--pt-close));
     }
 
     .pt_ring {

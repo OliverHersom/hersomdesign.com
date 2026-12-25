@@ -32,7 +32,11 @@ export function createTrail(renderer, settings) {
   const material = new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
+    defines: settings.stiffness ? { LEAN: 1 } : {}, // springs (the grass) instead of waves (the water)
     uniforms: {
+      uStep: { value: 1 / (settings.simRate ?? 60) },
+      uStiffness: { value: settings.stiffness ?? 0 },
+      uDrag: { value: settings.drag ?? 0 },
       uPrev: { value: null },
       uTexel: { value: new THREE.Vector2(1 / res, 1 / res) },
       uShift: { value: new THREE.Vector2() },
@@ -40,7 +44,7 @@ export function createTrail(renderer, settings) {
       uB: { value: new THREE.Vector2() },
       uRadius: { value: settings.radius / settings.size },
       uForce: { value: 0 },
-      uDamping: { value: settings.damping },
+      uDamping: { value: settings.damping ?? 1 },
     },
   });
   const quad = new FullScreenQuad(material);
@@ -80,7 +84,7 @@ export function createTrail(renderer, settings) {
 
     /** The cursor is over this surface at world point p. */
     setTarget(p) {
-      if (!brush.active || brush.pos.distanceTo(p) > 8) brush.pos.copy(p); // jump, don't streak
+      if (!brush.active || brush.pos.distanceTo(p) > (settings.jump ?? 8)) brush.pos.copy(p); // jump, don't streak
       brush.target.copy(p);
       brush.active = true;
     },
@@ -89,7 +93,8 @@ export function createTrail(renderer, settings) {
       brush.active = false;
     },
 
-    update(camera, dt) {
+    /** middle: x of the river that far ahead, where the grid is centred */
+    update(camera, dt, middle = camera.position.x) {
       // move the lagging brush and draw its path into the simulation
       if (brush.active) {
         brush.prev.copy(brush.pos);
@@ -104,7 +109,7 @@ export function createTrail(renderer, settings) {
       // no step due yet (high-refresh screens): keep the grid shift and pointer input for the next one
       if (accumulator < STEP && initialised) return;
 
-      center.set(camera.position.x, camera.position.z - settings.ahead);
+      center.set(middle, camera.position.z - settings.ahead);
       if (!initialised) {
         lastCenter.copy(center);
         initialised = true;

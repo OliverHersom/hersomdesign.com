@@ -26,7 +26,6 @@ const SLIDERS = [
   [door, 'lens', 0, 0.5, 0.01, 'bending'],
   [door, 'rainbow', 0, 6, 0.1, 'rainbow'],
   [door, 'edges', 0, 2.5, 0.05, 'edge light'],
-  [door, 'night', 'dark colour'],
   ['Door effects'],
   [door, 'ripple', 0, 0.4, 0.01, 'mouse waves'],
   [door, 'rippleSize', 0.4, 3, 0.05, 'wave size'],
@@ -34,9 +33,14 @@ const SLIDERS = [
   [door, 'air', 0, 1.5, 0.01, 'distortion'],
   [door, 'airReach', 0.1, 2.5, 0.05, 'its reach'],
   [door, 'airWaves', 0, 2, 0.05, 'its waves'],
-  [door, 'film', 0, 2, 0.05, 'exit film look'],
+  ['Way out (scene shifts up)'],
+  [door, 'bow', -0.4, 0.5, 0.01, 'curved edge'],
+  [door, 'melt', 0, 0.3, 0.01, 'stretch'],
+  [door, 'split', 0, 3, 0.05, 'colour split'],
+  [door, 'glow', 0, 2, 0.05, 'glow'],
+  [door, 'film', 0, 2, 0.05, 'film look'],
   ['Platforms'],
-  [finale, 'z', -400, -300, 1, 'distance (z)'],
+  [finale, 'z', -300, -200, 1, 'distance (z)'],
   [finale.steps, 'scale', 0.4, 2, 0.01, 'scale'],
   [finale.steps, 'rise', 0.1, 1.5, 0.01, 'step height'],
   [finale.steps, 'tiers', 1, 12, 1, 'tiers'],
@@ -84,7 +88,7 @@ const round = (v) => Math.round(v * 1000) / 1000;
 function snippet() {
   const s = finale.steps;
   const value = (v) => (Array.isArray(v) ? `[${v.join(', ')}]` : typeof v === 'string' ? `'${v}'` : round(v));
-  const exit = Object.entries(door).map(([key, v]) => `    ${key}: ${value(v)},`).join('\n');
+  const lines = (o) => Object.entries(o).map(([key, v]) => `    ${key}: ${value(v)},`).join('\n');
   const a = finale.arches;
   return `finale.z: ${round(finale.z)}
 
@@ -134,7 +138,7 @@ function snippet() {
     wear: ${round(finale.stone.wear)},
   },
   exit: {
-${exit}
+${lines(door)}
   },`;
 }
 

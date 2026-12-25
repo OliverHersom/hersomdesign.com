@@ -85,9 +85,8 @@ const shots = [
   </div>
   </div>
 
-  <!-- The heading shown early, while the portal is still open: pinned to the
-       middle of the screen over the cards, dark on the white world, turning
-       white as the portal closes (cta.ts). Once the real heading below has
+  <!-- The heading shown early, as the portal's scene leaves the screen: pinned
+       to the middle of the screen over the cards (cta.ts). Once the real heading below has
        scrolled into this exact place, it takes over. Its buttons are real
        links, clickable once they have faded in (cta.ts); the heading copy
        stays hidden from screen readers. -->
@@ -103,8 +102,8 @@ const shots = [
     </div>
   </div>
 
-  <!-- the overlap with the end of the portal section: the cards above show
-       over its white world while it closes round them -->
+  <!-- the overlap with the end of the portal section: the cards above rise
+       from under its scene as that shifts up -->
   <div class="cta_lead" aria-hidden="true"></div>
 
   <div class="cta_hold">
@@ -133,16 +132,16 @@ const shots = [
 
 <style>
   /* The section reaches back over the end of the portal section (--cta-lead):
-     the cards' layer sticks to the screen from there, fading in over the
-     portal's white world (cta.ts) while the portal closes round it, and
+     the cards' layer sticks to the screen from there, below the portal's
+     scene, rising from under it as that shifts up and away (cta.ts), and
      stays put until the heading below has scrolled into the middle, then
      scrolls up with the section as the footer comes in.
      --cta-rest: how much scrolling the finished scene holds still for, once
      the portal has closed (the real heading rises behind the pinned one
      meanwhile); 0 moves on at once. */
   .cta {
-    /* two screens, and the portal's longer closing (CLOSE_EXTRA in portal.ts) */
-    --cta-lead: calc(200vh + 110vh);
+    /* two screens, and the scene's longer way out (CLOSE_EXTRA in portal.ts) */
+    --cta-lead: calc(200vh + 60vh);
     --cta-rest: 120vh; /* the cards and heading come in here, after the portal (cta.ts, ARRIVE), then it holds */
 
     position: relative;
@@ -216,6 +215,7 @@ const shots = [
     top: 0;
     height: 100vh;
     height: 100svh;
+    will-change: transform;
     pointer-events: none;
     /* Figma fade at the top; a soft one at the bottom so the cards don't cut off at the footer */
     -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 32.654%, #000 82%, transparent 100%);

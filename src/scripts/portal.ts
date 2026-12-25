@@ -12,16 +12,16 @@
  *                     (MISSION); the camera slows and nears it while its ring
  *                     fills over about two screens, flies through the ring,
  *                     and the camera glides down the channel to the stairs
- *   CLOSE – 1         the portal closes, the page is dark again; then the
- *                     CTA's cards come in (cta.ts)
+ *   CLOSE – 1         the whole scene shifts up and away (exitShift), the dark
+ *                     page rising from below it with the CTA's cards (cta.ts)
  */
 import { ScrollTrigger, getLenis, prefersReducedMotion } from './motion';
 
 /** where in the section's scroll the portal is fully open, and starts closing
  *  (the section is three screens longer for the mission statement: these
  *  keep the opening and the closing as long as they were) */
-export const OPEN_END = 0.213;
-export const CLOSE_START = 0.915;
+export const OPEN_END = 0.2576;
+export const CLOSE_START = 0.9;
 
 /** The mission statement, hanging in the air in the water world
  *  (portal-world.ts, portal-statement.ts), in section progress: once the
@@ -30,7 +30,7 @@ export const CLOSE_START = 0.915;
  *  it while its ring fills from the top, clockwise, over about two screens
  *  of scrolling (fill); then it flies through the ring (out) and on down
  *  the channel. */
-export const MISSION = { in: [0.265, 0.305], fill: [0.295, 0.5], out: [0.5, 0.55] };
+export const MISSION = { in: [0.309, 0.35], fill: [0.34, 0.548], out: [0.548, 0.6] };
 
 /** what the page shares with the WebGL world: the section's progress */
 export type PortalState = { p: number };
@@ -41,14 +41,14 @@ export type PortalState = { p: number };
  *  the section is still sliding up into place */
 export const PORTAL_START = 'top 60%';
 
-/** Screens of extra scrolling the portal takes to close round the cards.
+/** Screens of extra scrolling the scene takes to shift up and away.
  *  The section is this much longer (Portal.astro, --pt-close) and the CTA
  *  reaches back over it by as much more (Cta.astro, --cta-lead), so all of
- *  it goes to the closing: everything before keeps its place. */
-export const CLOSE_EXTRA = 1.1;
+ *  it goes to the way out: everything before keeps its place. */
+export const CLOSE_EXTRA = 0.6;
 
 /** Screens of scrolling the end scene rests for, the camera at the stairs,
- *  before the way out starts to grow: so nobody scrolls into it by accident
+ *  before it starts to shift up: so nobody scrolls into it by accident
  *  (Portal.astro, --pt-hold). */
 export const HOLD = 1;
 
@@ -64,6 +64,14 @@ export function portalProgress(st: ScrollTrigger) {
   d = Math.max(closeAt, d - hold);
   return clamp01(CLOSE_START + ((1 - CLOSE_START) * (d - closeAt)) / (base - closeAt + extra));
 }
+
+/** How far the end scene has shifted up and away at progress p: 0 in place,
+ *  1 gone, setting off and arriving softly. The WebGL picture
+ *  (portal-world.ts) and the cards below it (cta.ts) both follow this. */
+export const exitShift = (p: number) => {
+  const k = clamp01((p - CLOSE_START) / (1 - CLOSE_START) / 0.94);
+  return k * k * (3 - 2 * k);
+};
 
 /** where in the scroll the section reaches progress p (before the closing) */
 export const portalScrollAt = (st: ScrollTrigger, p: number) =>

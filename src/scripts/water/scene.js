@@ -24,7 +24,7 @@ import { createTrail } from './world/trail.js';
 import { bakeHeightmap } from './world/heightmap.js';
 import { createPetals } from './world/petals.js';
 import { clamp, damp, smoothstep } from './utils/math.js';
-import { pickSurface } from './utils/terrainHeight.js';
+import { easedRiverX, pickSurface, riverX } from './utils/terrainHeight.js';
 
 /** let the browser draw a frame between the heavier steps of building */
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -89,6 +89,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
     wind: config.wind,
     terrain: config.terrain,
     settings: config.grass,
+    share: matchMedia('(pointer: coarse)').matches ? config.grass.touch : 1,
     push: config.grassPush,
     heightmap,
     openZ,
@@ -96,8 +97,8 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
   scene.add(grass.mesh);
   // the reflection is blurred and rippled, so a fraction of the blades is plenty there
   water.wrapReflection(
-    () => (grass.mesh.geometry.instanceCount = Math.round(config.grass.count * config.render.reflectionGrass)),
-    () => (grass.mesh.geometry.instanceCount = config.grass.count),
+    () => grass.thin(config.render.reflectionGrass),
+    () => grass.thin(1),
   );
 
   let lastTime = 0;
@@ -186,6 +187,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
 
   const state = {
     travel: 0,
+    turn: 0, // how far to the side it looks, following the bends
     pointer: new THREE.Vector2(),
     pointerSmooth: new THREE.Vector2(),
   };
@@ -198,7 +200,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
   // over the hills it pushes a wave through the grass
   function poke() {
     raycaster.setFromCamera(state.pointer, camera);
-    const hit = pickSurface(raycaster.ray, config.terrain.channel, openZ, config.terrain.hillHeight, config.terrain.beach, config.terrain.beachVary);
+    const hit = pickSurface(raycaster.ray, openZ, config.terrain);
     if (!hit) {
       trail.release();
       grassPush.release();
@@ -241,23 +243,30 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
       sway.copy(state.pointer).multiplyScalar(steer);
       state.pointerSmooth.lerp(sway, 1 - Math.exp(-2.5 * dt));
 
-      // the camera glides down the middle of the channel, gently bobbing,
+      // the camera follows the river's course, taking its bends softly, gently bobbing,
       // and lifts a little at the end so you look down onto the stairs
       const z = path.startZ - state.travel;
       const lift = smoothstep(path.length - 70, path.length, state.travel) * path.endLift;
+      const middle = (at) => riverX(at, config.terrain.river);
+      const { cut, turn, ease } = path.bends;
+      const along = (at) => easedRiverX(at, config.terrain.river, cut);
+      const x = along(z);
+      // it only starts to turn once the mission statement is behind it
+      const bend = (along(z - path.lookAhead) - x) * turn * smoothstep(path.startZ - 32, path.startZ - 62, z);
+      state.turn = damp(state.turn, bend, ease, dt);
       camera.position.set(
-        state.pointerSmooth.x * 0.6,
+        x + state.pointerSmooth.x * 0.6,
         path.height + lift + Math.sin(time * 0.6) * 0.04 + state.pointerSmooth.y * 0.2,
         z,
       );
       // (portal-world.ts keeps the mission statement on this sightline: LOOK_RISE)
-      look.set(state.pointerSmooth.x * 5, path.height + 0.9 + lift * 0.6 + (lift / path.endLift) * path.endLook + state.pointerSmooth.y * 2, z - path.lookAhead);
+      look.set(x + state.turn + state.pointerSmooth.x * 5, path.height + 0.9 + lift * 0.6 + (lift / path.endLift) * path.endLook + state.pointerSmooth.y * 2, z - path.lookAhead);
       camera.lookAt(look);
 
       sky.update(time, camera);
       petals.update(time, camera);
-      trail.update(camera, dt);
-      grassPush.update(camera, dt);
+      trail.update(camera, dt, middle(z - config.trail.ahead));
+      grassPush.update(camera, dt, middle(z - config.grassPush.ahead));
       lastTime = time;
       finale.update(state.travel, time);
       cat?.update(time);
@@ -273,14 +282,14 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
     },
     /**
      * The way out (the glass door, config.finale.exit), turned by `spin`
-     * radians, at k (0..1) of the way through (time: for its hovering). Returns where it stands on
+     * radians (time: for its hovering). Returns where it stands on
      * screen: { x, y } its middle (0..1 across the screen, from the bottom
      * left), r half its height (of the screen height), and floor and edge:
      * the height of the step it stands on and the distance to that step's
      * front edge, from the camera, in units of its own distance. Call after
      * update(). Returns null while it is under water.
      */
-    exit(spin, k, time) {
+    exit(spin, time) {
       const E = config.finale.exit;
       const top = finale.tiers[finale.tiers.length - 1];
       const rise = smoothstep(path.length - E.rise[0], path.length - E.rise[1], state.travel);
@@ -302,7 +311,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
       doorShadow.scale.set(uHalf.value.x * 2 + 5, 1, uHalf.value.y * 2 + 5);
       doorShadow.rotation.y = spin;
       doorShadow.position.set(top.circle[0], step + 0.03, top.circle[1]);
-      doorShadow.material.uniforms.uK.value = E.shadow * rise * (1 - smoothstep(0, 0.12, k));
+      doorShadow.material.uniforms.uK.value = E.shadow * rise;
       return exitShape;
     },
     /** the world all round the end scene, as a cube texture (the silver ball's snapshot) */

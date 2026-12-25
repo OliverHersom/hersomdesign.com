@@ -4,7 +4,7 @@
 // wrapped into [camZ - (patchLength - behind), camZ + behind], so a fixed
 // number of blades covers an endless path.
 
-attribute vec4 aOffset;   // x, (unused), z, rotation
+attribute vec3 aOffset;   // x from the river's middle, z, rotation
 attribute vec2 aScale;    // height, width
 attribute float aRand;
 
@@ -15,51 +15,49 @@ uniform float uBehind;
 uniform vec2  uWindDir;
 uniform float uWindStrength;
 
-// cursor push waves (wave simulation, see trail.frag.glsl)
+uniform float uTufts;
+
+// which way the cursor's brush has blades leaning (see trail.frag.glsl)
 uniform sampler2D uPush;
 uniform vec2  uPushCenter;
 uniform float uPushSize;
-uniform float uPushTexel;
 uniform float uPushStrength;
 
 varying float vH;
 varying float vWave;
 varying float vPush;
 varying float vRand;
+varying float vTuft;
 varying vec3  vWorld;
 
-// slope of the push simulation at world xz (zero outside its grid)
-vec2 pushGradient(vec2 p) {
+vec2 brushed(vec2 p) {
   vec2 uv = (p - uPushCenter) / uPushSize + 0.5;
   vec2 fade = smoothstep(0.0, 0.05, uv) * smoothstep(1.0, 0.95, uv);
   float f = fade.x * fade.y;
-  if (f <= 0.0) return vec2(0.0);
-  float e = uPushTexel;
-  float hl = texture2D(uPush, uv - vec2(e, 0.0)).r;
-  float hr = texture2D(uPush, uv + vec2(e, 0.0)).r;
-  float hd = texture2D(uPush, uv - vec2(0.0, e)).r;
-  float hu = texture2D(uPush, uv + vec2(0.0, e)).r;
-  return vec2(hr - hl, hu - hd) * f;
+  return f > 0.0 ? texture2D(uPush, uv).rg * f : vec2(0.0);
 }
 
 void main() {
   float zMin = uCamZ + uBehind - uPatchLength;
-  float z = zMin + mod(aOffset.z - zMin, uPatchLength);
-  vec2 base = vec2(aOffset.x, z);
+  float z = zMin + mod(aOffset.y - zMin, uPatchLength);
+  vec2 base = vec2(aOffset.x + riverX(z), z);
   float ground = sampleHeight(base);
 
-  // no grass under water or on the beach (it tops out at 0.32). Up from
-  // the sand it starts sparse, in clumps, short, and thickens up the slope:
-  // each blade has its own height at which it appears
-  float clump = tNoise(base * 0.45) * 0.5 + tNoise(base * 1.7) * 0.25;
-  float from = 0.36 + aRand * aRand * 0.55 + clump * 0.35;
-  float grow = smoothstep(from, from + 0.25, ground) * smoothstep(zMin, zMin + 25.0, z);
+  // it grows right down to the water; short at the edge, and shorter towards
+  // the far end of its patch
+  float grow = mix(0.45, 1.0, smoothstep(0.0, 0.5, ground)) * smoothstep(-0.18, 0.0, ground) * smoothstep(zMin, zMin + uPatchLength * 0.3, z);
+
+  // tufts: blades near each other share a height and a direction to lean in
+  float tuft = tNoise(base * 0.9) * 0.6 + tNoise(base * 2.3) * 0.4;
+  grow *= mix(1.0, 0.35 + 1.25 * tuft, uTufts);
+  float ta = tNoise(base * 0.7 + 40.0) * 12.0;
+  vec2 lean = vec2(cos(ta), sin(ta)) * 0.45 * uTufts;
 
   float h = uv.y;
   vec3 p = position;
-  p.x *= aScale.y * grow; // shrink width with height so growing-in blades stay slender
+  p.x *= aScale.y * min(grow, 1.0); // shrink width with height so growing-in blades stay slender
   p.y *= aScale.x * grow;
-  float c = cos(aOffset.w), s = sin(aOffset.w);
+  float c = cos(aOffset.z), s = sin(aOffset.z);
   p.xz = mat2(c, -s, s, c) * p.xz;
 
   // wind: long bands rolling across the field in the wind direction (warped so
@@ -74,21 +72,21 @@ void main() {
   float bend = (0.2 + gust * 0.9 + wave * 1.1 + flutter) * uWindStrength * h * h * aScale.x * grow;
 
   vec3 world = vec3(base.x, ground, base.y) + p;
-  world.xz += uWindDir * bend;
+  world.xz += uWindDir * bend + lean * h * h * aScale.x * grow;
 
-  // cursor push: blades lean down the slope of the travelling push wave
-  vec2 push = (h > 0.0 && uPushStrength > 0.0) ? pushGradient(base) * uPushStrength : vec2(0.0);
+  // brushed by the cursor
+  vec2 push = h > 0.0 ? brushed(base) * uPushStrength : vec2(0.0);
   float pl = length(push);
-  if (pl > 1.4) push *= 1.4 / pl;
-  world.xz += push * h * h * aScale.x * grow;
+  world.xz += push * h * h * aScale.x * grow * 1.3;
 
-  float total = bend * bend + dot(push, push) * h * h * h * h * aScale.x * aScale.x;
+  float total = (bend * bend + dot(push, push) * h * h * aScale.x * aScale.x);
   world.y -= total * 0.45; // keep blade length roughly constant
 
   vH = h;
   vWave = wave * 0.7 + gust * 0.3;
   vPush = min(pl, 1.0);
   vRand = aRand;
+  vTuft = tuft;
   vWorld = world;
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }
