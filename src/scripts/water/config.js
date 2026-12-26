@@ -207,8 +207,8 @@ export const finale = {
     out: 0, // in front of the arcade's face (+ = towards the camera); only when floating
     lift: 0, // extra height (on top: above the arcade; floating: above the water)
     bob: 0.08, // how much it rises and falls
-    roughness: 0.06, // 0 = perfect mirror
-    oil: 1, // the oily rainbow sheen (0 = plain silver)
+    roughness: 0.32, // 0 = perfect mirror
+    oil: 0.66, // the oily rainbow sheen (0 = plain silver)
     reflect: 30, // refresh its reflections every N frames while the finale shows (higher = cheaper)
   },
   /** The way out: a glass door floating just over the middle of the top platform,
@@ -230,19 +230,19 @@ export const finale = {
     reflect: 0.13, // how much its faces mirror the world, seen straight on
     rainbow: 1, // how far the colours split in it (0 = not at all)
     edges: 1, // the light along its edges
-    ripple: 0.12, // the big wave where the mouse comes onto it (0 = none)
-    rippleSize: 2.1, // how wide that wave is
+    ripple: 0.08, // the big wave where the mouse comes onto it (0 = none)
+    rippleSize: 1.8, // how wide that wave is
     rippleSpeed: 0.85, // how fast they run (half door heights a second)
-    air: 0.42, // how strongly the scene is bent round it (0 = not at all)
+    air: 0.54, // how strongly the scene is bent round it (0 = not at all)
     airReach: 0.95, // how far out that goes, of half its height
     airWaves: 1, // the slow waves running outwards through it (0 = still)
     shadow: 0.8, // the soft shadow at its foot (0 = none)
     // the scene shifting up and away:
-    bow: 0.16, // how far its lower edge bows up in the middle (of the screen height)
-    melt: 0.13, // how far the picture is drawn out along that edge
-    split: 1, // how far the colours part there
-    glow: 0.7, // the light along it, falling into the dark
-    film: 1, // the film look meanwhile: a soft vignette and colour fringing at the edges (0 = off)
+    bow: 0.1, // how far its lower edge bows up in the middle (of the screen height)
+    melt: 0.14, // how far the picture is drawn out along that edge
+    split: 0.9, // how far the colours part there
+    glow: 0.85, // the light along it, falling into the dark
+    film: 1.2, // the film look meanwhile: a soft vignette and colour fringing at the edges (0 = off)
   },
   openSeaAfter: 30, // the hills start to fall away this far behind the platforms' centre (negative = in front) → open horizon
   wave: {
