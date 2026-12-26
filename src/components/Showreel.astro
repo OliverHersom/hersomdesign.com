@@ -5,7 +5,8 @@
  * One <video>: it lives in the big frame, and at scroll 0 a transform maps it
  * onto the hero's [data-reel-anchor] slot (small, bottom right). Scrolling
  * scrubs it up to full size (phones: full width at 16:9, then up to 3:4).
- * Muted autoplay loop; click plays it with sound.
+ * It is a muted loop; a click opens the player (a dialog) with the full video
+ * and its sound, which is only fetched then.
  *
  * Layers in the frame (scripts/showreel.ts):
  *  - pane: the visible player, clipped by the scroll's clip-path; holds the
@@ -19,10 +20,18 @@ import { getImage } from 'astro:assets';
 import poster from '@/assets/hero/showreel-poster.png';
 
 interface Props {
-  src?: string;
+  /** the full video, with sound: loaded when the player opens */
+  full?: string;
+  /** the short muted loop on the page: every visitor loads it, so keep it
+   *  small (its host must allow cross-origin use, or put it in public/) */
+  loop?: string;
 }
 
-const { src = 'https://hersom.b-cdn.net/Hersom_Showreel_2020.mp4' } = Astro.props;
+const FULL = 'https://hersom.b-cdn.net/Hersom_Showreel_2020.mp4';
+// TODO: the short loop's address; until it is there, the full video plays muted
+const LOOP = '';
+
+const { full = FULL, loop = LOOP || full } = Astro.props;
 const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
 ---
 
@@ -34,7 +43,7 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
         <video
           class="reel_video"
           data-reel-video
-          src={src}
+          src={loop}
           poster={posterImg.src}
           crossorigin="anonymous"
           muted
@@ -48,23 +57,28 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
         </video>
         <span class="reel_tint" aria-hidden="true"></span>
       </div>
-      <button class="reel_toggle" type="button" data-reel-toggle aria-pressed="false">
-        <span class="sr-only">Play showreel with sound</span>
+      <button class="reel_toggle" type="button" data-reel-toggle aria-haspopup="dialog">
+        <span class="sr-only">Play the full showreel with sound</span>
       </button>
     </div>
     <div class="reel_ui" data-reel-ui aria-hidden="true">
       <span class="reel_play">
         <span class="reel_glass" data-reel-glass></span>
-        <svg class="reel_icon reel_icon--play" viewBox="0 0 24 24" width="24" height="24">
+        <svg class="reel_icon" viewBox="0 0 24 24" width="24" height="24">
           <path d="M5.2 12V4.73141C5.2 3.96175 6.03306 3.48061 6.69972 3.86522L13 7.5L20.0589 11.1097C20.7852 11.481 20.7852 12.5189 20.0589 12.8903L13 16.5L6.69972 20.1348C6.03305 20.5194 5.2 20.0382 5.2 19.2686V12Z" fill="currentColor"></path>
-        </svg>
-        <svg class="reel_icon reel_icon--mute" viewBox="0 0 24 24" width="24" height="24">
-          <rect x="6.2" y="4" width="4.2" height="16" rx="1.2" fill="currentColor"></rect>
-          <rect x="13.6" y="4" width="4.2" height="16" rx="1.2" fill="currentColor"></rect>
         </svg>
       </span>
     </div>
   </div>
+
+  <dialog class="reel_player" data-reel-player aria-label="hersom design showreel">
+    <video class="reel_full" data-reel-full data-src={full} poster={posterImg.src} controls playsinline preload="none"></video>
+    <button class="reel_close" type="button" data-reel-close aria-label="Close the showreel">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path d="M5 5 19 19M19 5 5 19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
+      </svg>
+    </button>
+  </dialog>
 </section>
 
 <script>
@@ -186,12 +200,6 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
     initial-value: 1;
   }
 
-  @property --reel-icon-on {
-    syntax: '<number>';
-    inherits: false;
-    initial-value: 1;
-  }
-
   .reel_ui {
     position: absolute;
     inset: 0;
@@ -257,26 +265,105 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
     width: var(--reel-play-icon, 24px);
     height: var(--reel-play-icon, 24px);
     translate: var(--reel-play-nudge, 0px) 0;
-    opacity: calc(var(--reel-ui-a) * var(--reel-ui-dim) * var(--reel-icon-on));
-    transition: --reel-icon-on 0.3s var(--ease-out);
+    opacity: calc(var(--reel-ui-a) * var(--reel-ui-dim));
   }
 
-  .reel_icon--mute {
+  /* ---- the player: the full video over the dark page ---- */
+  .reel_player {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-white);
+    opacity: 0;
+    transition:
+      opacity 0.4s var(--ease-out),
+      display 0.4s allow-discrete,
+      overlay 0.4s allow-discrete;
+  }
+
+  .reel_player[open] {
+    display: grid;
+    place-items: center;
+    opacity: 1;
+  }
+
+  .reel_player::backdrop {
+    background: rgb(9 9 12 / 0.92);
+    opacity: 0;
+    transition:
+      opacity 0.4s var(--ease-out),
+      display 0.4s allow-discrete,
+      overlay 0.4s allow-discrete;
+  }
+
+  .reel_player[open]::backdrop {
+    opacity: 1;
+  }
+
+  .reel_full {
+    width: min(100% - 2 * var(--page-gutter), (100svh - 176px) * 16 / 9);
+    aspect-ratio: 16 / 9;
+    border-radius: var(--reel-player-radius, 20px);
+    background: #111;
+    scale: 0.96;
+    transition: scale 0.6s var(--ease-out);
+  }
+
+  .reel_player[open] .reel_full {
+    scale: 1;
+  }
+
+  .reel_full:fullscreen {
+    border-radius: 0;
+  }
+
+  @starting-style {
+    .reel_player[open],
+    .reel_player[open]::backdrop {
+      opacity: 0;
+    }
+
+    .reel_player[open] .reel_full {
+      scale: 0.96;
+    }
+  }
+
+  .reel_close {
     position: absolute;
-    --reel-icon-on: 0;
+    top: 24px;
+    right: var(--page-gutter);
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--color-white-15);
+    cursor: pointer;
+    transition: background 0.3s var(--ease-out);
   }
 
-  .reel_frame:global(.is-active) .reel_icon--play {
-    --reel-icon-on: 0;
+  .reel_close:hover {
+    background: var(--color-white-25);
   }
 
-  .reel_frame:global(.is-active) .reel_icon--mute {
-    --reel-icon-on: 1;
+  .reel_close:focus-visible {
+    outline: 2px solid var(--color-white);
+    outline-offset: 3px;
   }
 
-  /* playing with sound: the controls step back until hovered */
-  .reel_frame:global(.is-active) .reel_ui {
-    --reel-ui-dim: 0.35;
+  @media (prefers-reduced-motion: reduce) {
+    .reel_player,
+    .reel_player::backdrop,
+    .reel_full {
+      transition: none;
+    }
   }
 
   .reel_frame:global(.is-hover) {
@@ -300,5 +387,8 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp' });
       aspect-ratio: 3 / 4;
     }
 
+    .reel_player {
+      --reel-player-radius: 12px;
+    }
   }
 </style>

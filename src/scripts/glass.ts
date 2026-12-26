@@ -963,11 +963,28 @@ export function createGlass(opts: GlassOptions) {
     heat = Math.max(heat, 1e-3);
     toUv(e);
   });
-  target.addEventListener('pointermove', toUv, { passive: true });
+  target.addEventListener(
+    'pointermove',
+    (e) => {
+      hovering = true; // also after the scroll below ended it
+      toUv(e);
+    },
+    { passive: true },
+  );
   target.addEventListener('pointerleave', () => {
     hovering = false;
   });
-  // content scrolls under a still pointer: re-map it, so scrolling drags the smear too
-  window.addEventListener('scroll', () => hovering && toUv(), { passive: true });
+  // content scrolls under a still pointer: re-map it, so scrolling drags the
+  // smear too, until it has scrolled away (not every browser says so itself)
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (!hovering) return;
+      toUv();
+      const r = target.getBoundingClientRect();
+      if (client.x < r.left || client.x > r.right || client.y < r.top || client.y > r.bottom) hovering = false;
+    },
+    { passive: true },
+  );
   return handle;
 }

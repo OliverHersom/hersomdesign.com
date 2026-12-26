@@ -19,7 +19,7 @@ import { createTerrain } from './world/terrain.js';
 import { createGrass } from './world/grass.js';
 import { createPost } from './world/post.js';
 import { createFinale } from './world/finale.js';
-import { loadCat } from './world/cat.js';
+import { createRocks } from './world/rocks.js';
 import { createTrail } from './world/trail.js';
 import { bakeHeightmap } from './world/heightmap.js';
 import { createPetals } from './world/petals.js';
@@ -83,6 +83,9 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
   scene.add(terrain.mesh);
   await nextFrame();
 
+  const rocks = createRocks({ settings: config.rocks, terrain: config.terrain, openZ, light: config.keyLightDirection });
+  scene.add(rocks.mesh);
+
   const grass = createGrass({
     palette: config.palette,
     sunDirection: config.sunDirection,
@@ -110,7 +113,6 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
   let lastTime = 0;
   let finale = createFinale({ palette: config.palette, settings: config.finale, pathLength: path.length });
   scene.add(finale.group, finale.arcades);
-
 
   // the silver ball's reflections: a small snapshot of the scene around it,
   // refreshed every few frames while the finale shows (config.finale.orb.reflect):
@@ -142,34 +144,6 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
     orb.visible = true;
   };
 
-  // the cat on the steps (config.finale.cat): loads in the background,
-  // stands on its platform so it rises out of the water with it
-  let cat = null;
-  const seatCat = () => {
-    if (!cat) return;
-    const C = config.finale.cat;
-    const tiers = finale.tiers;
-    const k = Math.min(tiers.length - 1, Math.max(0, Math.round(C.tier)));
-    const tier = tiers[k];
-    const inner = tiers[k + 1] ? tiers[k + 1].radius : 0;
-    // the middle of the step's tread; on the top platform, part way out from the centre
-    const R = tiers[k + 1] ? (tier.radius + inner) / 2 : tier.radius * 0.6;
-    const a = THREE.MathUtils.degToRad(C.angle);
-    cat.fit(C);
-    tier.mesh.add(cat.object);
-    cat.object.position.set(R * Math.sin(a), (tier.top - tier.bottom) / 2, R * Math.cos(a));
-    // the model looks along +z, towards the camera; facing turns it from there
-    cat.object.rotation.y = THREE.MathUtils.degToRad(C.facing ?? 0);
-  };
-  loadCat(`${import.meta.env.BASE_URL.replace(/\/+$/, '')}/models/cat.bin`, {
-    color: new THREE.Color(config.finale.cat.color),
-    settings: config.finale.cat,
-  })
-    .then((c) => {
-      cat = c;
-      seatCat();
-    })
-    .catch((e) => console.warn("cat:", e)); // no cat, the scene carries on
   // the way out (config.finale.exit): the portal pass draws it, from exit()
   const exitPos = new THREE.Vector3();
   const exitEye = new THREE.Vector3();
@@ -292,7 +266,6 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
       grassPush.update(camera, dt, middle(z - config.grassPush.ahead));
       lastTime = time;
       finale.update(state.travel, time);
-      cat?.update(time);
       reflectOrb();
       water.update(time, trail, finale.water);
       grass.update(time, camera.position.z, grassPush);
@@ -344,7 +317,6 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
     },
     /** Rebuild the platforms and arches from config.finale (used by the dev slider panel). */
     rebuildFinale() {
-      cat?.object.removeFromParent(); // keep the cat: it is seated again below
       scene.remove(finale.group, finale.arcades);
       const materials = new Set();
       [finale.group, finale.arcades].forEach((g) =>
@@ -358,7 +330,6 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
       useProbe(finale);
       orbFrame = 0;
       scene.add(finale.group, finale.arcades);
-      seatCat();
       finale.update(state.travel, lastTime);
     },
   };

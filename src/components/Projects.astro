@@ -2,7 +2,9 @@
 import { url } from '@/lib/url';
 /**
  * Recent Work (Figma 213:28).
- * Scroll: the title de-blurs letter by letter, each card bends and splits into
+ * Scroll: the title de-blurs letter by letter, holding the middle of the
+ * screen for a moment, then scrolls away above the cards; "Explore All" and
+ * the button fade in once the last card is past. Each card bends and splits into
  * colour as it comes up over the screen's bottom (glass.ts), with a parallax
  * image inside, captions rise line by line.
  * Hover: the image smears chromatically along the pointer (WebGL, see
@@ -59,26 +61,28 @@ const heroes = new Map(
 
 <section class="work" id="projects" aria-labelledby="work-title" data-work>
   <div class="work_stage" data-work-stage>
-    <!-- Pinned in the middle of the screen behind the projects for the whole
-         list; scales down, turns into "Explore All" and reveals the button,
-         then is released below the last project. -->
+    <!-- "Recent Work": holds the middle of the screen while its letters come
+         in, then moves up with the cards, always above them. -->
+    <div class="work_intro">
+      <div class="work_hold">
+        <h2 class="work_title" id="work-title" data-work-head>
+          <span data-work-title>Recent Work</span><sup class="work_count" data-work-count
+            ><span class="sr-only">, </span>{count}<span class="sr-only"> projects</span></sup
+          >
+        </h2>
+      </div>
+    </div>
+
+    <!-- "Explore All" and the button: pinned in the middle of the screen
+         behind the projects, shown once the last one has scrolled past
+         (projects.ts), then released with the end of the list. -->
     <div class="work_sticky">
-      <header class="work_head" data-work-head>
-        <div class="work_scaler" data-work-scaler>
-          <h2 class="work_title" id="work-title">
-            <span class="work_title-a" data-work-title-a>
-              <span data-work-title>Recent Work</span><sup class="work_count" data-work-count
-                ><span class="sr-only">, </span>{count}<span class="sr-only"> projects</span></sup
-              >
-            </span>
-            <span class="work_title-b" data-work-title-b aria-hidden="true">Explore All</span>
-          </h2>
-        </div>
-        <!-- outside the scaler so it keeps its real size -->
+      <div class="work_head" data-work-head>
+        <p class="work_title work_title--end" data-work-title-b aria-hidden="true">Explore All</p>
         <div class="work_cta" data-work-cta>
           <Button href={url('/playground')} variant="secondary">To the Playground</Button>
         </div>
-      </header>
+      </div>
     </div>
 
     <div class="work_list">
@@ -146,13 +150,33 @@ const heroes = new Map(
     --work-title-size: var(--text-display);
     /* heading → first project */
     --work-head-gap: clamp(140px, 16vw, 260px);
+    /* how much scrolling the heading holds the middle of the screen for,
+       while its letters come in (projects.ts reads it) */
+    --work-hold: 55vh;
     position: relative;
     padding: clamp(40px, 6vw, 96px) var(--page-margin) 0;
   }
 
-  /* ---- stage: the sticky heading layer and the project list overlap ---- */
+  /* ---- stage: the two heading layers and the project list overlap ---- */
   .work_stage {
     position: relative;
+  }
+
+  .work_intro {
+    position: absolute;
+    inset: 0 0 auto;
+    height: calc(100vh + var(--work-hold));
+    height: calc(100svh + var(--work-hold));
+    pointer-events: none;
+  }
+
+  .work_hold {
+    position: sticky;
+    top: 0;
+    display: grid;
+    place-items: center;
+    height: 100vh;
+    height: 100svh;
   }
 
   .work_sticky {
@@ -170,12 +194,12 @@ const heroes = new Map(
     position: relative;
     z-index: 1;
     /* start under the sticky layer: the first row sits below the heading,
-       and an empty screen after the last row lets the heading come to rest
-       below the projects before the layer is released */
+       and the empty stretch after the last row gives "Explore All" the screen
+       to itself before its layer is released */
     margin-top: -100vh;
     margin-top: -100svh;
-    padding-top: calc(50vh + var(--work-title-size) / 2 + var(--work-head-gap));
-    padding-bottom: 100vh;
+    padding-top: calc(50vh + var(--work-hold) + var(--work-title-size) / 2 + var(--work-head-gap));
+    padding-bottom: 125vh;
     pointer-events: none;
   }
 
@@ -185,19 +209,12 @@ const heroes = new Map(
 
   /* ---- heading ---- */
   .work_head {
+    --work-end-scale: 0.45; /* "Explore All", next to the big heading */
     position: relative;
-  }
-
-  .work_scaler {
-    position: relative;
-    display: grid;
-    justify-items: center;
-    transform-origin: 50% 50%;
   }
 
   .work_title {
     position: relative;
-    display: grid;
     font-size: var(--work-title-size);
     font-weight: 400;
     line-height: 1;
@@ -205,18 +222,8 @@ const heroes = new Map(
     white-space: nowrap;
   }
 
-  /* both texts share one cell, so the heading keeps its centre while swapping */
-  .work_title-a,
-  .work_title-b {
-    grid-area: 1 / 1;
-    justify-self: center;
-  }
-
-  .work_title-a {
-    position: relative;
-  }
-
-  .work_title-b {
+  .work_title--end {
+    font-size: calc(var(--work-title-size) * var(--work-end-scale));
     visibility: hidden;
   }
 
@@ -229,10 +236,8 @@ const heroes = new Map(
     vertical-align: baseline;
   }
 
-  /* hangs below the title (at its final, scaled-down size) so the title stays
-     the centre of the screen; keep in step with END_SCALE in projects.ts */
+  /* hangs below the title, so the title stays the centre of the screen */
   .work_cta {
-    --work-end-scale: 0.45;
     position: absolute;
     top: calc(50% + var(--work-title-size) * var(--work-end-scale) / 2 + clamp(24px, 2.6vw, 36px));
     left: 50%;
@@ -469,14 +474,22 @@ const heroes = new Map(
       padding-bottom: 112px;
     }
 
+    .work_intro,
+    .work_hold,
     .work_sticky,
     .work_head {
       position: static;
+      display: block;
       height: auto;
     }
 
-    .work_sticky {
-      display: block;
+    .work_hold .work_title {
+      width: fit-content;
+      margin-inline: auto;
+    }
+
+    .work_title--end {
+      display: none;
     }
 
     .work_list {

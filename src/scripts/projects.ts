@@ -1,6 +1,8 @@
 /**
  * Recent Work scroll choreography (produx-style):
- * - title letters sharpen out of a blur as the heading scrolls in (scrubbed)
+ * - title letters sharpen out of a blur as the heading scrolls in (scrubbed),
+ *   while it holds the middle of the screen; it then leaves above the cards
+ * - "Explore All" and its button fade in once the last card is past them
  * - the image inside drifts at 1.15 scale (parallax); as a card comes up over
  *   the screen's bottom it bends and splits into colour (glass.ts, lens)
  * - caption lines rise out of a mask as the card comes in
@@ -64,11 +66,15 @@ function initWorkGlass(card: HTMLElement) {
 const DRIFT: Record<string, number> = { a: 0.03, b: 0.15, c: 0.05, d: 0.17, e: 0.06 };
 const DRIFT_PHONE = 0.4;
 
-/** the heading pins behind the projects above Projects.astro's 860px (checked on load) */
+/** the headings pin above Projects.astro's 860px (checked on load) */
 const pinnedLayout = () => window.matchMedia('(min-width: 861px)').matches;
 
-/** heading size once pinned at the end (the button's CSS position uses it too) */
-const END_SCALE = 0.45;
+/** "Recent Work" starts this much larger (phones: less, it fills the width) */
+const TITLE_FROM = 1.4;
+const TITLE_FROM_PHONE = 1.1;
+
+/** "Explore All" shows once the last card's bottom is this far above it, px */
+const END_GAP = 80;
 
 /**
  * Hover focus (produx-style): hovering a project pushes everything else in the
@@ -77,8 +83,8 @@ const END_SCALE = 0.45;
  */
 function initFocus(root: HTMLElement, links: HTMLElement[], reduce: boolean) {
   const cards = links.map((l) => l.closest<HTMLElement>('.work_card') ?? l);
-  const head = root.querySelector<HTMLElement>('[data-work-head]');
-  const others = (active: HTMLElement) => [...cards.filter((c) => c !== active), ...(head ? [head] : [])];
+  const heads = [...root.querySelectorAll<HTMLElement>('[data-work-head]')];
+  const others = (active: HTMLElement) => [...cards.filter((c) => c !== active), ...heads];
   const BACK = reduce
     ? { opacity: 0.35 }
     : { scale: 0.98, opacity: 0.5, filter: 'blur(4px) brightness(0.4)' };
@@ -102,6 +108,7 @@ function initFocus(root: HTMLElement, links: HTMLElement[], reduce: boolean) {
 
   const focus = (card: HTMLElement) => {
     window.clearTimeout(leaveTimer);
+    leaveTimer = 0;
     if (active === card) return;
     active = card;
     primeFilter([card, ...others(card)]);
@@ -117,8 +124,8 @@ function initFocus(root: HTMLElement, links: HTMLElement[], reduce: boolean) {
       const vars: gsap.TweenVars = { ...BACK, duration: 0.6, ease: 'power3.out', overwrite: 'auto' };
       // Cards shrink towards the hovered card. Only aim them while they are
       // still full size: moving the origin of a scaled element makes it jump.
-      // The heading always shrinks around its own centre.
-      if (el !== head && Number(gsap.getProperty(el, 'scale')) > 0.999) {
+      // The headings always shrink around their own centre.
+      if (!heads.includes(el) && Number(gsap.getProperty(el, 'scale')) > 0.999) {
         const r = el.getBoundingClientRect();
         vars.transformOrigin = `${cx - r.left}px ${cy - r.top}px`;
       }
@@ -127,8 +134,9 @@ function initFocus(root: HTMLElement, links: HTMLElement[], reduce: boolean) {
   };
 
   const release = () => {
+    leaveTimer = 0;
     active = null;
-    gsap.to([...cards, ...(head ? [head] : [])], {
+    gsap.to([...cards, ...heads], {
       ...FRONT,
       duration: 0.7,
       ease: 'power3.out',
@@ -153,6 +161,35 @@ function initFocus(root: HTMLElement, links: HTMLElement[], reduce: boolean) {
     link.addEventListener('focus', () => link.matches(':focus-visible') && focus(card));
     link.addEventListener('blur', soonRelease);
   });
+  if (!fine) return;
+
+  // Cards scroll away under a still mouse, and not every browser says so
+  // until the mouse moves again (Safari): look what is under it ourselves.
+  let mouse: { x: number; y: number } | null = null;
+  let queued = false;
+  const look = () => {
+    queued = false;
+    if (!mouse) return;
+    const at = document.elementFromPoint(mouse.x, mouse.y);
+    const i = links.findIndex((l) => l.contains(at));
+    if (i >= 0) focus(cards[i]);
+    // a card reached with the keyboard keeps its focus while the page scrolls
+    else if (active && !leaveTimer && !active.querySelector(':focus-visible')) soonRelease();
+  };
+  window.addEventListener('pointermove', (e) => (mouse = { x: e.clientX, y: e.clientY }), { passive: true });
+  document.documentElement.addEventListener('pointerleave', () => (mouse = null));
+  window.addEventListener(
+    'scroll',
+    () => {
+      // only while the section is around: a card is active, or one is in view
+      if (queued || !mouse) return;
+      const r = root.getBoundingClientRect();
+      if (!active && (r.bottom < 0 || r.top > window.innerHeight)) return;
+      queued = true;
+      requestAnimationFrame(look);
+    },
+    { passive: true },
+  );
 }
 
 export function initProjects(root: HTMLElement) {
@@ -162,26 +199,25 @@ export function initProjects(root: HTMLElement) {
   cards.forEach((card) => initWorkGlass(card));
   initFocus(root, cards, reduce);
   const stage = root.querySelector<HTMLElement>('[data-work-stage]');
-  const scaler = root.querySelector<HTMLElement>('[data-work-scaler]');
-  const titleA = root.querySelector<HTMLElement>('[data-work-title-a]');
   const titleB = root.querySelector<HTMLElement>('[data-work-title-b]');
   const cta = root.querySelector<HTMLElement>('[data-work-cta]');
+  const lastCard = cards[cards.length - 1];
+  /** the last project has scrolled clear of "Explore All" */
+  const pastCards = () =>
+    !!titleB &&
+    (!lastCard || titleB.getBoundingClientRect().top - lastCard.getBoundingClientRect().bottom >= END_GAP);
 
   if (reduce) {
-    // no motion: swap to "Explore All" + button near the end of the list
-    // (on phones both just stay as they are: heading above, button below)
-    if (stage && titleA && titleB && cta && pinnedLayout())
-      ScrollTrigger.create({
-        trigger: stage,
-        start: 'top top',
-        end: 'bottom bottom',
-        onUpdate: (self) => {
-          const end = self.progress > 0.7;
-          gsap.to(titleA, { autoAlpha: end ? 0 : 1, duration: 0.3, overwrite: 'auto' });
-          gsap.to([titleB, cta], { autoAlpha: end ? 1 : 0, duration: 0.3, overwrite: 'auto' });
-          titleB.setAttribute('aria-hidden', String(!end));
-        },
-      });
+    // no motion: "Explore All" and the button just show at the end of the list
+    // (on phones the button is always there, below the cards)
+    if (stage && titleB && cta && pinnedLayout()) {
+      const sync = () => {
+        const end = pastCards();
+        gsap.to([titleB, cta], { autoAlpha: end ? 1 : 0, duration: 0.3, overwrite: 'auto' });
+        titleB.setAttribute('aria-hidden', String(!end));
+      };
+      ScrollTrigger.create({ trigger: stage, start: 'top top', end: 'bottom bottom', onUpdate: sync, onRefresh: sync });
+    }
     return;
   }
 
@@ -191,10 +227,18 @@ export function initProjects(root: HTMLElement) {
 
   document.fonts.ready.then(() => {
     if (title && stage) {
-      // entry: letters sharpen while the heading rises to the middle of the screen
+      // entry: letters sharpen while the heading rises to the middle of the
+      // screen and holds there (.work_intro); the last ones land just before
+      // it moves on. Phones: while it rises through the screen.
+      const hold = () => Math.max(0, (root.querySelector<HTMLElement>('.work_intro')?.offsetHeight ?? 0) - window.innerHeight);
       const split = SplitText.create(title, { type: 'chars', charsClass: 'work_char' });
       const tl = gsap.timeline({
-        scrollTrigger: { trigger: stage, start: 'top 55%', end: 'top 5%', scrub: 0.6 },
+        scrollTrigger: {
+          trigger: stage,
+          start: pinnedLayout() ? 'top 55%' : 'top 85%',
+          end: () => (pinnedLayout() ? `top+=${hold() * 0.85} top` : 'top 15%'),
+          scrub: 0.6,
+        },
       });
       tl.fromTo(
         split.chars,
@@ -208,102 +252,77 @@ export function initProjects(root: HTMLElement) {
           { filter: 'blur(0px)', opacity: 1, yPercent: 0, ease: 'power2.out' },
           '>-0.35',
         );
+      // meanwhile the whole heading settles from a little larger to its size
+      // (on its frame: the hover focus scales the heading itself)
+      const frame = root.querySelector<HTMLElement>('.work_hold');
+      if (frame)
+        tl.fromTo(
+          frame,
+          { scale: pinnedLayout() ? TITLE_FROM : TITLE_FROM_PHONE },
+          { scale: 1, ease: 'none', duration: tl.duration() },
+          0,
+        );
     }
 
-    // pinned: shrinks behind the projects, turns into "Explore All", button appears.
-    // Wide screens only: on phones the heading sits above the cards and the
-    // button below them (Projects.astro), so nothing scrolls over the heading.
-    if (stage && scaler && titleA && titleB && cta && pinnedLayout()) {
-      const bChars = SplitText.create(titleB, { type: 'chars', charsClass: 'work_char' }).chars;
-
-      // The title swap and the button play on their own time once the scroll
-      // passes their point, and back when it returns: scrubbed, they stuck
-      // in their end state on the way back up and the titles overlapped.
-      const SWAP_AT = 0.64; // "Recent Work" -> "Explore All", of the timeline below
-      const CTA_AT = 0.84; // the button
-
-      // one after the other: "Recent Work" leaves, then "Explore All" comes in;
-      // reversed on the way up, so the two are never on screen together
-      const swap = gsap
-        .timeline({ paused: true })
-        .to(titleA, { filter: 'blur(16px)', opacity: 0, yPercent: -18, duration: 0.35, ease: 'power2.in' })
-        .set(titleB, { autoAlpha: 1 })
-        .fromTo(
-          bChars,
-          { filter: 'blur(16px)', opacity: 0, yPercent: 18 },
-          {
-            filter: 'blur(0px)',
-            opacity: 1,
-            yPercent: 0,
-            duration: 0.5,
-            ease: 'power2.out',
-            stagger: { each: 0.025, from: 'center' },
-            immediateRender: true,
-          },
-        );
+    // the end: "Explore All" and the button come in on their own time once the
+    // last project has scrolled past, and leave again on the way back up.
+    // Wide screens only: phones have just the button, below the cards.
+    if (stage && titleB && cta && pinnedLayout()) {
+      const chars = SplitText.create(titleB, { type: 'chars', charsClass: 'work_char' }).chars;
+      gsap.set(titleB, { autoAlpha: 1 });
+      const title = gsap.timeline({ paused: true }).fromTo(
+        chars,
+        { filter: 'blur(16px)', opacity: 0, yPercent: 18 },
+        {
+          filter: 'blur(0px)',
+          opacity: 1,
+          yPercent: 0,
+          duration: 0.7,
+          ease: 'power2.out',
+          stagger: { each: 0.035, from: 'center' },
+          immediateRender: true,
+        },
+      );
 
       // xPercent keeps the CSS centring under GSAP
       const ctaHidden = { autoAlpha: 0, y: 24, filter: 'blur(8px)' };
       gsap.set(cta, { ...ctaHidden, xPercent: -50, x: 0 });
 
-      let swapped = false;
-      let ctaShown = false;
-      let pinnedDuration = 1;
-      // while "Explore All" holds the middle of the screen (swapped in, still
-      // pinned), the backdrop swirls behind it (scene-backdrop.ts). It starts
-      // once the last project has scrolled clear of the title by SWIRL_GAP.
-      const SWIRL_GAP = 150; // px between the last card's bottom and the title's top
-      const lastCard = cards[cards.length - 1];
-      const clearOfCards = () => {
-        if (!lastCard) return true;
-        return titleB.getBoundingClientRect().top - lastCard.getBoundingClientRect().bottom >= SWIRL_GAP;
-      };
+      let shown = false;
       let swirling = false;
+      const swirlTo = (on: boolean) => {
+        if (on === swirling) return;
+        swirling = on;
+        window.dispatchEvent(new CustomEvent('hd:explore-swirl', { detail: { active: on, el: titleB } }));
+      };
       const sync = (progress: number) => {
-        const t = progress * pinnedDuration;
-        const explore = t >= SWAP_AT;
-        if (explore !== swapped) {
-          swapped = explore;
-          titleB.setAttribute('aria-hidden', String(!explore));
-          if (explore) swap.timeScale(1).play();
-          else swap.timeScale(1.4).reverse();
-        }
-        const swirl = explore && progress < 0.999 && clearOfCards();
-        if (swirl !== swirling) {
-          swirling = swirl;
-          window.dispatchEvent(new CustomEvent('hd:explore-swirl', { detail: { active: swirl, el: titleB } }));
-        }
-        const show = t >= CTA_AT;
-        if (show !== ctaShown) {
-          ctaShown = show;
+        const show = pastCards();
+        if (show !== shown) {
+          shown = show;
+          titleB.setAttribute('aria-hidden', String(!show));
+          if (show) swirlTo(true); // also after a jump past the pinned stretch
+          if (show) title.timeScale(1).play();
+          else title.timeScale(2).reverse();
           gsap.to(
             cta,
             show
               ? // the filter is dropped once it lands: even blur(0px) on a parent cuts the
                 // button's glass off from the page behind it (button-glass.ts)
-                { autoAlpha: 1, y: 0, filter: 'blur(0px)', duration: 0.6, ease: 'power2.out', overwrite: true, clearProps: 'filter' }
+                { autoAlpha: 1, y: 0, filter: 'blur(0px)', duration: 0.6, delay: 0.35, ease: 'power2.out', overwrite: true, clearProps: 'filter' }
               : { ...ctaHidden, duration: 0.35, ease: 'power2.in', overwrite: true },
           );
         }
+        // while it holds the middle of the screen, the backdrop swirls behind
+        // it (scene-backdrop.ts, explore-scene.ts)
+        swirlTo(show && progress < 0.999);
       };
-
-      const pinned = gsap.timeline({
-        defaults: { immediateRender: false },
-        scrollTrigger: {
-          trigger: stage,
-          start: 'top top',
-          end: 'bottom bottom',
-          scrub: 0.6,
-          onUpdate: (self) => sync(self.progress),
-          onRefresh: (self) => sync(self.progress),
-        },
+      ScrollTrigger.create({
+        trigger: stage,
+        start: 'top top',
+        end: 'bottom bottom',
+        onUpdate: (self) => sync(self.progress),
+        onRefresh: (self) => sync(self.progress),
       });
-      pinned
-        .fromTo(scaler, { scale: 1 }, { scale: END_SCALE, ease: 'power1.inOut', duration: 0.78 }, 0)
-        .to({}, { duration: 0.1 }, CTA_AT) // the button's slot (sync)
-        .to({}, { duration: 0.06 }); // short hold before the layer is released
-      pinnedDuration = pinned.duration();
-      sync(pinned.scrollTrigger?.progress ?? 0);
     }
 
     // ---- captions ----

@@ -125,6 +125,25 @@ export const grass = {
   windWaves: 0.7, // how much the rolling wind waves lighten the grass
 };
 
+/** Pale boulders along the river, in small groups (world/rocks.js). */
+export const rocks = {
+  color: '#ece6ea', // their lit faces...
+  shade: '#c6c5e0', // ...and the ones turned away
+  warm: '#f3cfe0', // the meadow's pink on their lower parts
+  grain: 1, // how strong the fine grain is (0 = smooth)
+  /** where: z along the river (it starts at 20 and ends at the stairs, -231);
+   *  side: -1 left, 1 right; out: from the water's edge (− = into the river);
+   *  size: radius of the largest; count: how many; seed: another arrangement */
+  places: [
+    { z: -66, side: 1, out: 0.4, size: 2.1, count: 8, seed: 1 },
+    { z: -101, side: -1, out: 0.6, size: 2.6, count: 9, seed: 2 },
+    { z: -140, side: 1, out: 0.2, size: 1.9, count: 7, seed: 3 },
+    { z: -176, side: -1, out: 0.5, size: 2.3, count: 8, seed: 4 },
+    { z: -230.5, side: 1, out: 0.9, size: 1.5, count: 8, seed: 5 },
+    { z: -229.5, side: -1, out: 0.7, size: 1.1, count: 6, seed: 6 },
+  ],
+};
+
 export const path = {
   startZ: 20,
   length: 230, // how far scrolling can travel (camera stops in front of the stairs)
@@ -189,17 +208,6 @@ export const finale = {
     roughness: 0.06, // 0 = perfect mirror
     oil: 1, // the oily rainbow sheen (0 = plain silver)
     reflect: 30, // refresh its reflections every N frames while the finale shows (higher = cheaper)
-  },
-  /** The cat standing on the steps (world/cat.js). */
-  cat: {
-    tier: 5, // which platform it stands on (0 = the bottom one, 5 = the top)
-    angle: 35, // degrees round the stack from the front; + = to the right
-    size: 2.2, // its height
-    color: '#75777f', // its coat (the eyes are coloured in scripts/build-cat.mjs)
-    facing: -20, // degrees: 0 = looking straight at the camera, − = turned towards the middle, + = towards the right
-    tail: 1.5, // how much the tail sways (0 = still)
-    head: 1.5, // how much the head looks around (0 = still)
-    body: 1, // how much it shifts its weight and stretches (0 = still)
   },
   /** The way out: a glass door floating just over the middle of the top platform,
    *  turning for ever; it rises out of the water with the stairs. Scrolling

@@ -20,7 +20,8 @@
  * flat in the hero and once at full width.
  *
  * Once at full width, a glass play button (the nav's lens) shows; the
- * whole player is the click target.
+ * whole player is the click target. It opens the full video with its sound
+ * in a dialog; that video is fetched only then.
  */
 import { gsap, ScrollTrigger, getLenis, prefersReducedMotion } from './motion';
 import { createGlass } from './glass';
@@ -86,8 +87,11 @@ export function initShowreel(root: HTMLElement) {
   const ui = root.querySelector<HTMLElement>('[data-reel-ui]');
   const video = root.querySelector<HTMLVideoElement>('[data-reel-video]');
   const toggle = root.querySelector<HTMLButtonElement>('[data-reel-toggle]');
+  const player = root.querySelector<HTMLDialogElement>('[data-reel-player]');
+  const full = root.querySelector<HTMLVideoElement>('[data-reel-full]');
+  const close = root.querySelector<HTMLButtonElement>('[data-reel-close]');
   const anchor = document.querySelector<HTMLElement>('[data-reel-anchor]');
-  if (!frame || !pane || !bleed || !ui || !video || !toggle) return;
+  if (!frame || !pane || !bleed || !ui || !video || !toggle || !player || !full || !close) return;
 
   const reduce = prefersReducedMotion();
   let geo: Geo | null = null;
@@ -348,37 +352,50 @@ export function initShowreel(root: HTMLElement) {
     video.pause();
   }
 
-  // Only decode while on screen.
+  // Only decode while on screen, and not behind the open player.
+  let onScreen = false;
+  const syncLoop = () => {
+    if (onScreen && !player.open) {
+      if (!reduce) tryPlay();
+    } else {
+      video.pause();
+    }
+  };
   new IntersectionObserver(
     ([entry]) => {
-      if (entry.isIntersecting) {
-        if (!reduce || !video.muted) tryPlay();
-      } else {
-        video.pause();
-      }
+      onScreen = entry.isIntersecting;
+      syncLoop();
     },
     { threshold: 0.05 },
   ).observe(frame);
 
-  function setSound(on: boolean) {
-    video!.muted = !on;
-    frame!.classList.toggle('is-active', on);
-    toggle!.setAttribute('aria-pressed', String(on));
-  }
+  /* ---------- the player: the full video, with sound ---------- */
+
+  const lockScroll = (on: boolean) => {
+    const lenis = getLenis();
+    if (lenis) {
+      if (on) lenis.stop();
+      else lenis.start();
+    } else document.documentElement.style.overflow = on ? 'hidden' : '';
+  };
 
   toggle.addEventListener('click', () => {
-    if (video.muted) {
-      setSound(true);
-      video.currentTime = 0;
-      tryPlay();
-      // From the small player, bring the big frame into view first.
-      if (geo && window.scrollY < geo.end - 4) {
-        const lenis = getLenis();
-        if (lenis) lenis.scrollTo(geo.end, { duration: 1.4 });
-        else window.scrollTo({ top: geo.end, behavior: reduce ? 'auto' : 'smooth' });
-      }
-    } else {
-      setSound(false);
-    }
+    if (player.open) return;
+    if (!full.getAttribute('src')) full.src = full.dataset.src!;
+    player.showModal();
+    lockScroll(true);
+    syncLoop();
+    // within the click, so browsers let it start with its sound
+    full.play().catch(() => {});
+  });
+
+  close.addEventListener('click', () => player.close());
+  // a click beside the video closes it too
+  player.addEventListener('click', (e) => e.target === player && player.close());
+  // also reached by Escape; the video keeps its place for the next time
+  player.addEventListener('close', () => {
+    full.pause();
+    lockScroll(false);
+    syncLoop();
   });
 }
