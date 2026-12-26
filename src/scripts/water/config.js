@@ -133,12 +133,14 @@ export const rocks = {
   grain: 1, // how strong the fine grain is (0 = smooth)
   /** where: z along the river (it starts at 20 and ends at the stairs, -231);
    *  side: -1 left, 1 right; out: from the water's edge (− = into the river);
-   *  size: radius of the largest; count: how many; seed: another arrangement */
+   *  size: radius of the largest; count: how many; seed: another arrangement;
+   *  top: for big ones under water, how far the top looks out */
   places: [
     { z: -66, side: 1, out: 0.4, size: 2.1, count: 8, seed: 1 },
     { z: -101, side: -1, out: 0.6, size: 2.6, count: 9, seed: 2 },
     { z: -140, side: 1, out: 0.2, size: 1.9, count: 7, seed: 3 },
     { z: -176, side: -1, out: 0.5, size: 2.3, count: 8, seed: 4 },
+    { z: -200, side: 1, out: -2.4, size: 2.6, count: 2, seed: 9, top: 1 },
     { z: -230.5, side: 1, out: 0.9, size: 1.5, count: 8, seed: 5 },
     { z: -229.5, side: -1, out: 0.7, size: 1.1, count: 6, seed: 6 },
   ],
