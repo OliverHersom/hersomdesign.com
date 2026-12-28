@@ -7,7 +7,7 @@
  * - [data-text-wave] the first headline: the home page's colour wave (text-wave.ts)
  * - [data-reveal-words] big lines come in word by word
  * (the hero opens in CSS: CaseHero.astro)
- * - [data-reveal-media] visuals open from a slightly smaller, rounded frame,
+ * - [data-reveal-media] big pictures (not videos) open from a slightly smaller, rounded frame,
  *   and every visual drifts a little inside its frame while scrolling
  *   (not on touch screens, where it would judder against the page)
  * - videos play only while on screen

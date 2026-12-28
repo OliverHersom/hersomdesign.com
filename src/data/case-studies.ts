@@ -14,6 +14,7 @@
 
 import type { ImageMetadata } from 'astro';
 import voltaraHero from '@/assets/case/voltara/voltara-hero.jpg';
+import voltaraShowcasePoster from '@/assets/case/voltara/voltara-showcase-poster.jpg';
 import voltaraLaptop from '@/assets/case/voltara/voltara-laptop.jpg';
 import voltaraPhone from '@/assets/case/voltara/voltara-phone.jpg';
 import voltaraHouse from '@/assets/case/voltara/voltara-house.jpg';
@@ -34,9 +35,20 @@ export interface Media {
   width?: number;
   height?: number;
   /** video only: a still shown until it plays */
-  poster?: string;
+  poster?: string | ImageMetadata;
   /** stands in for a visual still to be made: dimmed, with this note over it */
   placeholder?: string;
+}
+
+/** One thing the project achieved, as a row of the results list. */
+export interface Result {
+  /** the figure, set large ('2.4'); without one the row is numbered 01, 02, …
+   *  It is a claim about the client: only confirmed figures go live */
+  value?: string;
+  /** small behind the figure ('X', '%') */
+  unit?: string;
+  title: string;
+  text: string;
 }
 
 /** The blocks a case is told with, after the Project Scope. */
@@ -48,7 +60,7 @@ export type Block =
   /** one large line on its own */
   | { type: 'statement'; text: string }
   /** a chapter: label and rule, headline, text in the right half */
-  | { type: 'section'; label: string; heading: string; body: string[] }
+  | { type: 'section'; label: string; heading: string; body: string[]; results?: Result[] }
   /** the client's words, in the right half */
   | { type: 'quote'; text: string; name: string; company: string; portrait?: ImageMetadata };
 
@@ -115,7 +127,7 @@ export const caseStudies: CaseStudy[] = [
       year: '2025',
       live: { label: 'voltara.energy', href: 'https://www.voltara.energy/' },
       services: ['Web Design', 'Branding', 'UI/UX', '3D & Animation'],
-      stack: ['GSAP', 'Webflow', 'Astro', 'Unicorn Studio'],
+      stack: ['GSAP', 'Webflow', 'Astro', 'Unicorn'],
     },
     // full screen: at least 2000px wide, better 2800
     hero: { kind: 'image', src: voltaraHero, alt: 'The Voltara website on a laptop in a server rack' },
@@ -129,7 +141,12 @@ export const caseStudies: CaseStudy[] = [
     blocks: [
       {
         type: 'full',
-        media: { kind: 'image', src: voltaraLaptop, alt: 'The Voltara home page on a laptop: welcome to the future of smart home energy' },
+        media: {
+          kind: 'video',
+          src: 'https://hersom.b-cdn.net/Voltara_Showcase_Dark.mp4',
+          poster: voltaraShowcasePoster, // its first frame
+          alt: 'The Voltara website in motion: the home page, product pages and the tablet view',
+        },
       },
       {
         type: 'statement',
@@ -140,14 +157,14 @@ export const caseStudies: CaseStudy[] = [
         media: [
           { kind: 'image', src: voltaraPhone, alt: 'The Voltara wallbox page on a phone, among blue charging cables' },
           // to come: a product render or an animation
-          { kind: 'image', src: voltaraPhone, alt: '', placeholder: 'Product render or animation' },
+          { kind: 'image', src: voltaraPhone, alt: '', placeholder: 'Product Render or animation' },
         ],
       },
       { type: 'full', media: { kind: 'image', src: voltaraHouse, alt: 'The Voltara product world on a laptop' } },
       {
         type: 'section',
         label: 'Visual Identity',
-        heading: 'In the fiercely competitive energy sector, we created a standout lighthouse visual & brand identity.',
+        heading: 'In the fiercely competitive energy sector, we created a standout lighthouse visual & Brand identity.',
         body: [
           'Voltara’s brand story and history embody a transparent and honest approach to the market, prioritizing quality over loud promotion to showcase their services.',
           'The visual language we developed ensures this ethos is clearly reflected in their digital presence, delivering an industry-leading identity that captivates audiences while highlighting premium products and the opportunities they offer to both individuals and clients.',
@@ -162,11 +179,34 @@ export const caseStudies: CaseStudy[] = [
         ],
       },
       {
-        // the design repeats the headline and text above: final copy to come
         type: 'section',
         label: 'Deliveries & Results',
-        heading: 'In the fiercely competitive energy sector, we created a standout lighthouse visual & brand identity.',
-        body: ['Voltara’s brand story and history embody a transparent and honest approach to the market, prioritizing quality over loud promotion to showcase their services.'],
+        heading: 'In the fiercely competitive energy sector, we created a standout lighthouse visual & Brand identity.',
+        body: [
+          'Voltara’s brand story and history embody a transparent and honest approach to the market, prioritizing quality over loud promotion to showcase their services.',
+        ],
+        // the figures are real (confirmed by Oliver, 2026-12-28); BEFORE LAUNCH:
+        // give each row its own text (all three share one for now)
+        results: [
+          {
+            value: '3.2',
+            unit: 'X',
+            title: 'More Site Visitors',
+            text: 'Voltara’s brand story and history embody a transparent and honest approach to the market.',
+          },
+          {
+            value: '160',
+            unit: '%',
+            title: 'Brand Recognition',
+            text: 'Voltara’s brand story and history embody a transparent and honest approach to the market.',
+          },
+          {
+            value: '2.4',
+            unit: 'X',
+            title: 'More Leads',
+            text: 'Voltara’s brand story and history embody a transparent and honest approach to the market.',
+          },
+        ],
       },
       {
         type: 'full',

@@ -1,7 +1,9 @@
 ---
 /**
  * One visual of a case study: an image, or a muted looping video that only
- * plays while it is on screen (scripts/case-study.ts).
+ * plays while it is on screen (scripts/case-study.ts). A video from another
+ * host needs CORS there (Access-Control-Allow-Origin), or it will not load:
+ * the scroll bend reads its frames (scripts/case-bend.ts).
  */
 import type { Media } from '@/data/case-studies';
 import { caseImage } from '@/lib/case-hero';
@@ -17,6 +19,7 @@ interface Props {
 const { media, ratio, vw } = Astro.props;
 const local = typeof media.src === 'string' ? null : await caseImage(media.src, ratio, vw);
 const src = typeof media.src === 'string' ? media.src : local!.src;
+const poster = media.poster && typeof media.poster !== 'string' ? (await caseImage(media.poster, ratio, vw)).src : media.poster;
 const width = local?.width ?? media.width;
 const height = local?.height ?? media.height;
 ---
@@ -30,8 +33,9 @@ const height = local?.height ?? media.height;
     media.kind === 'video' ? (
       <video
         src={src}
-        poster={media.poster}
+        poster={poster as string | undefined}
         aria-label={media.alt}
+        crossorigin="anonymous"
         muted
         loop
         playsinline

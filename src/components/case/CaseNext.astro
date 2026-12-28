@@ -4,7 +4,7 @@
  *
  * The stage pins for a few screens. "Next project" and the next client's
  * name stand in the middle over a small card of the next project, and a line
- * under "(Keep scrolling)" fills as the visitor scrolls on. Meanwhile the
+ * under "Keep scrolling" fills as the visitor scrolls on. Meanwhile the
  * card grows until it fills the screen, exactly as the next page's hero does;
  * at the end that page opens behind it and only its text comes in (case-next.ts).
  */
@@ -43,7 +43,7 @@ const height = pic?.height ?? next.hero.height ?? 9;
     </a>
 
     <div class="case_next-hint" data-next-hint aria-hidden="true">
-      <span>(Keep scrolling)</span>
+      <span>Keep scrolling</span>
       <span class="case_next-track"><span class="case_next-fill" data-next-fill></span></span>
     </div>
   </div>
@@ -54,7 +54,6 @@ const height = pic?.height ?? next.hero.height ?? 9;
   .case_next {
     position: relative;
     height: 300vh;
-    margin-top: clamp(80px, 12vw, 180px);
   }
 
   .case_next-stage {
@@ -110,6 +109,7 @@ const height = pic?.height ?? next.hero.height ?? 9;
 
   .case_next-label {
     font-size: var(--text-label);
+    color: rgb(255 255 255 / 0.5);
   }
 
   .case_next-title {
@@ -130,7 +130,7 @@ const height = pic?.height ?? next.hero.height ?? 9;
     justify-items: center;
     gap: 10px;
     font-size: var(--text-label);
-    color: rgb(255 255 255 / 0.6);
+    color: var(--color-gray); /* as the section labels */
   }
 
   .case_next-track {

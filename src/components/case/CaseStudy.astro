@@ -19,13 +19,13 @@ interface Props {
 
 const { study: s } = Astro.props;
 const { facts: x } = s;
-const facts: { label: string; value: string; href?: string; big?: boolean }[] = [
+const facts: { label: string; value: string; href?: string }[] = [
   { label: 'Client', value: s.client },
   { label: 'Industry', value: x.industry },
   ...(x.live ? [{ label: 'Website', value: x.live.label, href: x.live.href }] : []),
   { label: 'Services', value: x.services.join(', ') },
+  ...(x.stack ? [{ label: 'Tech Stack', value: x.stack.join(', ') }] : []),
   ...(x.year ? [{ label: 'Year', value: x.year }] : []),
-  ...(x.stack ? [{ label: 'Tech Stack', value: x.stack.join(', '), big: true }] : []),
 ];
 // the frames' shapes in the design
 const FULL = 1360 / 789;
@@ -67,7 +67,7 @@ const blocks = await Promise.all(
       <dl class="case_facts" data-reveal-rows>
         {
           facts.map((f) => (
-            <div class:list={[f.big && 'is-big']}>
+            <div>
               <dt>{f.label}</dt>
               <dd>
                 {f.href ? (
@@ -87,7 +87,7 @@ const blocks = await Promise.all(
     blocks.map((b) => {
       if (b.type === 'full') {
         return (
-          <figure class="case_block case_block--media" data-reveal-media>
+          <figure class="case_block case_block--media" data-reveal-media={b.media.kind === 'image' ? '' : undefined}>
             <CaseMedia media={b.media} ratio={FULL} vw={95} />
           </figure>
         );
@@ -114,9 +114,27 @@ const blocks = await Promise.all(
             <p class="case_label" data-reveal>{b.label}</p>
             <div class="case_rule" data-reveal-line />
             <h2 class="case_heading" id={b.id} data-reveal-lines>{b.heading}</h2>
-            <div class="case_section-text">
-              {b.body.map((p) => <p class="case_text" data-reveal-lines>{p}</p>)}
-            </div>
+            {b.body.length > 0 && (
+              <div class="case_section-text">
+                {b.body.map((p) => <p class="case_text" data-reveal-lines>{p}</p>)}
+              </div>
+            )}
+            {b.results && (
+              <ol class="case_results" role="list" data-reveal-rows>
+                {b.results.map((r, i) => (
+                  <li>
+                    <p class="case_results-figure" aria-hidden={r.value ? undefined : 'true'}>
+                      <span class="case_results-value">{r.value ?? String(i + 1).padStart(2, '0')}</span>
+                      {r.unit && <span class="case_results-unit">{r.unit}</span>}
+                    </p>
+                    <div class="case_results-text">
+                      <h3>{r.title}</h3>
+                      <p>{r.text}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
           </section>
         );
       }
@@ -135,11 +153,13 @@ const blocks = await Promise.all(
       );
     })
   }
+
+  <div class="case_rule case_end" data-reveal-line></div>
 </article>
 
 <style>
   /* while the page bends, the canvas draws these pictures (case-bend.ts) */
-  .case[data-bending] :global(img[data-bend]) {
+  .case[data-bending] :global([data-bend]) {
     visibility: hidden;
   }
 
@@ -207,9 +227,8 @@ const blocks = await Promise.all(
 
   /* Label and rule --------------------------------------------------- */
   .case_label {
-    font-size: var(--text-label);
-    font-weight: 500;
-    line-height: 1.2;
+    font-size: var(--text-p-md);
+    line-height: var(--leading-p-md);
     color: var(--color-gray);
   }
   .case_rule {
@@ -234,7 +253,7 @@ const blocks = await Promise.all(
   .case_text {
     max-width: 26.45em;
     font-size: var(--text-label);
-    line-height: 1.18;
+    line-height: var(--leading-body);
   }
   .case_text + .case_text {
     margin-top: 1.9em;
@@ -251,7 +270,7 @@ const blocks = await Promise.all(
      half to the page's edge */
   .case_scope-grid {
     display: grid;
-    grid-template-columns: 62.3529% minmax(0, 1fr); /* the list starts at 888 @ 1440 */
+    grid-template-columns: 52.9412% minmax(0, 1fr); /* the list starts at 760 @ 1440 */
     align-items: start;
   }
   .case_scope-heading {
@@ -271,13 +290,13 @@ const blocks = await Promise.all(
     margin-top: clamp(2.5rem, 5vw, 6rem);
   }
   .case_scope-text {
-    max-width: calc(21.85 * var(--text-label));
+    max-width: calc(21.3 * var(--text-label));
   }
   .case_facts {
     --row: clamp(1.125rem, 1.5278vw, 1.8333rem); /* 22 @ 1440: over and under each line */
     margin-bottom: 0;
-    font-size: var(--text-p-sm);
-    line-height: 1.16;
+    font-size: var(--text-p-md);
+    line-height: var(--leading-p-md);
   }
   .case_facts > div {
     display: flex;
@@ -287,8 +306,10 @@ const blocks = await Promise.all(
     position: relative;
     padding: calc(var(--row) + 1px) 0 var(--row);
   }
-  /* the line over each row: draws in from the left (case-study.ts) */
-  .case_facts > :not(:first-child)::before {
+  /* the line over each fact, under each result: draws in from the left
+     (case-study.ts) */
+  .case_facts > :not(:first-child)::before,
+  .case_results > ::before {
     content: '';
     position: absolute;
     inset: 0 0 auto;
@@ -296,6 +317,9 @@ const blocks = await Promise.all(
     background: var(--color-divider);
     transform: scaleX(var(--line, 1));
     transform-origin: left;
+  }
+  .case_results > ::before {
+    inset: auto 0 0;
   }
   .case_facts > :first-child {
     padding-top: 0;
@@ -312,10 +336,6 @@ const blocks = await Promise.all(
     text-align: right;
     text-wrap: balance;
   }
-  .case_facts .is-big dd {
-    font-size: var(--text-p-md);
-    line-height: 1.2;
-  }
   .case_live {
     text-decoration: underline transparent 1px;
     text-underline-offset: 0.25em;
@@ -331,7 +351,13 @@ const blocks = await Promise.all(
   }
   /* the first picture follows the scope closer, and pictures form one group */
   .case_scope + .case_block--media {
-    margin-top: clamp(4rem, 7.4306vw, 9rem);
+    margin-top: clamp(4rem, 6.7361vw, 8.0833rem);
+  }
+  .case_block:has(.case_results) + .case_block--media {
+    margin-top: clamp(4.5rem, 10.4861vw, 12.5833rem);
+  }
+  .case_block--media + .case_quote {
+    margin-top: clamp(5rem, 12.5vw, 15rem);
   }
   .case_block--media + .case_block--media {
     margin-top: var(--case-pair-gap);
@@ -346,11 +372,55 @@ const blocks = await Promise.all(
   }
   .case_section-text {
     margin-top: clamp(2.5rem, 6.0417vw, 7.25rem);
-    margin-left: 49.265%;
+    margin-left: 50.7353%; /* 730 @ 1440: the right picture's edge */
+  }
+  /* results, under the paragraphs: a large figure, and what it stands for */
+  .case_results {
+    --row: clamp(1.5rem, 2.4306vw, 2.9167rem); /* 35 @ 1440: over and under each line */
+    margin: clamp(2.5rem, 6.0417vw, 7.25rem) 0 0 50.7353%;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-p-md);
+    line-height: var(--leading-p-md);
+  }
+  .case_results > li {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    padding: var(--row) 0 calc(var(--row) + 1px);
+  }
+  .case_results > :first-child {
+    padding-top: clamp(0px, 0.8333vw, 1rem);
+  }
+  .case_results-figure {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    margin: 0;
+  }
+  .case_results :is(h3, p, span) {
+    text-box: trim-both cap alphabetic;
+  }
+  .case_results-value {
+    font-size: var(--text-h1);
+    font-weight: 300;
+    line-height: 1.1;
+  }
+  .case_results-unit {
+    font-size: calc(var(--text-h1) * 0.4167); /* 30 @ 1440 */
+    line-height: 1.16;
+  }
+  .case_results h3 {
+    font-size: inherit;
+    font-weight: 400;
+  }
+  .case_results-text p {
+    margin: 0.7778em 0 0;
+    color: var(--color-gray);
   }
   .case_quote {
     display: grid;
-    grid-template-columns: 49.265% minmax(0, 1fr);
+    grid-template-columns: 50.7353% minmax(0, 1fr);
   }
   .case_quote > :not(.case_label) {
     grid-column: 2;
@@ -359,6 +429,7 @@ const blocks = await Promise.all(
     margin: 0;
     font-size: var(--text-h3);
     line-height: 1.02;
+    letter-spacing: -0.018em; /* breaks into lines as in the design */
   }
   .case_quote figcaption {
     display: flex;
@@ -369,8 +440,8 @@ const blocks = await Promise.all(
     line-height: 1.18;
   }
   .case_quote img {
-    width: 3.5em;
-    height: 3.5em;
+    width: 3.1em; /* 62 @ 1440 */
+    height: 3.1em;
     border-radius: 50%;
     object-fit: cover;
   }
@@ -378,8 +449,13 @@ const blocks = await Promise.all(
     display: block;
   }
   .case_quote figcaption span span {
-    margin-top: 0.5em;
+    margin-top: 0.25em;
     opacity: 0.5;
+  }
+
+  /* closes the story, before the next project */
+  .case_end {
+    margin: clamp(5rem, 13.0556vw, 15.6667rem) 0 0;
   }
 
   /* Small screens ------------------------------------------------------ */
@@ -394,12 +470,20 @@ const blocks = await Promise.all(
     .case_facts {
       margin-top: 4rem;
     }
+    /* the texts run over more lines than the figure is tall */
+    .case_results-figure {
+      align-items: last baseline;
+      align-self: start;
+    }
   }
   @media (max-width: 767px) {
     .case_pair {
       grid-template-columns: 1fr;
     }
     .case_section-text {
+      margin-left: 0;
+    }
+    .case_results {
       margin-left: 0;
     }
     .case_quote {

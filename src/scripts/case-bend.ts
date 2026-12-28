@@ -3,11 +3,14 @@
  * scrolling, as if the page ran over a drum, and split a little into colour
  * where they bend. The faster the scroll, the stronger; flat again at rest.
  *
- * One WebGL canvas over the page draws the case images while they bend; at
- * rest it is hidden and the real <img>s show, so the page stays crisp,
+ * One WebGL canvas over the page draws the case images and videos while they
+ * bend; at rest it is hidden and the real <img>s and <video>s show, so the page stays crisp,
  * selectable and transition-friendly (the hero's flight uses the real one).
  *
- * Only images the canvas may read (same origin, or served with CORS) bend;
+ * A video's current frame is copied over as it plays, only while it is on
+ * screen and the page moves.
+ *
+ * Only pictures the canvas may read (same origin, or served with CORS) bend;
  * others stay flat. Off with reduced motion, without WebGL2, and on touch
  * screens: there the canvas would trail behind the scrolling page.
  */
@@ -146,11 +149,15 @@ void main() {
 
 interface Item {
   frame: HTMLElement;
-  img: HTMLImageElement;
+  img: HTMLImageElement | HTMLVideoElement;
   tex: WebGLTexture | null;
+  /** video: the moment (s) the texture shows */
+  at?: number;
 }
 
-function readable(img: HTMLImageElement) {
+const isVideo = (el: Element): el is HTMLVideoElement => el instanceof HTMLVideoElement;
+
+function readable(img: HTMLImageElement | HTMLVideoElement) {
   try {
     return new URL(img.currentSrc || img.src, location.href).origin === location.origin || img.crossOrigin !== null;
   } catch {
@@ -218,14 +225,14 @@ export function initCaseBend(root: HTMLElement) {
   gl.clearColor(0, 0, 0, 0);
 
   const items: Item[] = [...root.querySelectorAll<HTMLElement>('.case_media:not(.case_media--placeholder)')].flatMap((frame) => {
-    const img = frame.querySelector('img');
+    const img = frame.querySelector<HTMLImageElement | HTMLVideoElement>('img, video');
     return img && readable(img) ? [{ frame, img, tex: null }] : [];
   });
   if (!items.length) return;
   document.body.append(canvas);
 
   const upload = (it: Item) => {
-    if (it.tex || !it.img.complete || !it.img.naturalWidth) return;
+    if (isVideo(it.img) || it.tex || !it.img.complete || !it.img.naturalWidth) return;
     const tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -244,7 +251,30 @@ export function initCaseBend(root: HTMLElement) {
     // drawn by the canvas while bending (hidden then: see CaseStudy.astro)
     it.img.setAttribute('data-bend', '');
   };
+  /** copies a video's current frame; without one yet it stays flat */
+  const uploadFrame = (it: Item, video: HTMLVideoElement) => {
+    if (video.readyState < 2 || (it.tex && it.at === video.currentTime)) return;
+    const tex = it.tex ?? gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); // opaque anyway
+    try {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+    } catch {
+      if (!it.tex) gl.deleteTexture(tex);
+      return;
+    }
+    it.at = video.currentTime;
+    if (it.tex) return;
+    // no mipmaps: they would have to be made again for every frame
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    it.tex = tex;
+    video.setAttribute('data-bend', '');
+  };
   items.forEach((it) => {
+    if (isVideo(it.img)) return;
     upload(it);
     // the srcset may swap in a sharper file: take that one
     it.img.addEventListener('load', () => {
@@ -302,12 +332,15 @@ export function initCaseBend(root: HTMLElement) {
     gl.uniform3f(loc.cool, ...SHEEN.cool);
 
     for (const it of items) {
-      if (!it.tex) continue;
+      const video = isVideo(it.img) ? it.img : null;
+      if (!it.tex && !video) continue;
       const f = it.frame.getBoundingClientRect();
       if (f.bottom < -h * 0.5 || f.top > h * 1.5 || !f.width || !f.height) continue;
+      if (video) uploadFrame(it, video);
+      if (!it.tex) continue;
       const i = it.img.getBoundingClientRect();
       const box = i.width / i.height;
-      const src = it.img.naturalWidth / it.img.naturalHeight;
+      const src = isVideo(it.img) ? it.img.videoWidth / it.img.videoHeight : it.img.naturalWidth / it.img.naturalHeight;
       gl.uniform4f(loc.rect, f.left, f.top, f.width, f.height);
       gl.uniform2f(loc.frame, f.width, f.height);
       gl.uniform4f(loc.img, i.left - f.left, i.top - f.top, i.width, i.height);
