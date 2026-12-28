@@ -29,7 +29,7 @@ import Button from './Button.astro';
   <div class="intro_head">
     <span class="intro_label" data-intro-label>Mission</span>
     <h2 class="intro_title" data-anm-tfw-headline>
-      <span class="intro_indent" data-intro-indent aria-hidden="true"></span>We Shape industry leading Websites and Brands. Dedicated to you and your brand, no matter challenge or industry
+      <span class="intro_indent" data-wave-indent aria-hidden="true"></span>We Shape industry leading Websites and Brands. Dedicated to you and your brand, no matter challenge or industry
       you're conquering.
     </h2>
   </div>
@@ -94,22 +94,6 @@ import Button from './Button.astro';
     color: var(--color-white);
     opacity: 0.4; /* intro.ts fades it in to the same value */
     transform-origin: 0 50%;
-  }
-
-  /* Split lines (created by intro.ts). Fit the glyphs so the fill sweep is
-     measured across the letters, not the empty width next to them. */
-  .intro_title :global(.tfw_line) {
-    --tfw-fill: -16;
-    display: block;
-    width: fit-content;
-    white-space: nowrap;
-    /* paint room for descenders / overhang, cancelled in layout */
-    padding: 0 0.08em 0.18em;
-    margin: 0 0 -0.18em -0.08em;
-    background-clip: text;
-    -webkit-background-clip: text;
-    color: transparent;
-    will-change: transform;
   }
 
   /* ---- Divider ---- */

@@ -251,3 +251,19 @@ html[data-arrive='next']::view-transition-new(root) {
     --radius-card: 16px;
   }
 }
+
+/* Split lines (created by text-wave.ts). Fit the glyphs so the fill sweep is
+   measured across the letters, not the empty width next to them. */
+.tfw_line {
+  --tfw-fill: -16;
+  display: block;
+  width: fit-content;
+  white-space: nowrap;
+  /* paint room for descenders / overhang, cancelled in layout */
+  padding: 0 0.08em 0.18em;
+  margin: 0 0 -0.18em -0.08em;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  will-change: transform;
+}

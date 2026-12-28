@@ -19,13 +19,13 @@ interface Props {
 
 const { study: s } = Astro.props;
 const { facts: x } = s;
-const facts: { label: string; values: string[]; href?: string; big?: boolean }[] = [
-  { label: 'Client', values: [s.client] },
-  { label: 'Industry', values: [x.industry] },
-  ...(x.year ? [{ label: 'Year', values: [x.year] }] : []),
-  ...(x.live ? [{ label: 'Website', values: [x.live.label], href: x.live.href }] : []),
-  { label: 'Services', values: x.services },
-  ...(x.stack ? [{ label: 'Tech Stack', values: x.stack, big: true }] : []),
+const facts: { label: string; value: string; href?: string; big?: boolean }[] = [
+  { label: 'Client', value: s.client },
+  { label: 'Industry', value: x.industry },
+  ...(x.live ? [{ label: 'Website', value: x.live.label, href: x.live.href }] : []),
+  { label: 'Services', value: x.services.join(', ') },
+  ...(x.year ? [{ label: 'Year', value: x.year }] : []),
+  ...(x.stack ? [{ label: 'Tech Stack', value: x.stack.join(', '), big: true }] : []),
 ];
 // the frames' shapes in the design
 const FULL = 1360 / 789;
@@ -58,26 +58,24 @@ const blocks = await Promise.all(
     <p class="case_label" data-reveal>Project Scope</p>
     <div class="case_rule" data-reveal-line></div>
     <div class="case_scope-grid">
-      <div class="case_scope-main">
-        <h2 class="case_scope-heading" id="case-scope" data-reveal-lines>{s.scope.heading}</h2>
-        <div class="case_scope-text">
-          {s.scope.body.map((p) => <p class="case_text" data-reveal-lines>{p}</p>)}
-        </div>
+      <h2 class="case_scope-heading" id="case-scope" data-text-wave>
+        <span class="case_scope-indent" data-wave-indent aria-hidden="true"></span>{s.scope.heading}
+      </h2>
+      <div class="case_scope-text">
+        {s.scope.body.map((p) => <p class="case_text" data-reveal-lines>{p}</p>)}
       </div>
-      <dl class="case_facts">
+      <dl class="case_facts" data-reveal-rows>
         {
           facts.map((f) => (
-            <div class:list={[f.big && 'is-big']} data-reveal>
+            <div class:list={[f.big && 'is-big']}>
               <dt>{f.label}</dt>
-              {f.values.map((v) => (
-                <dd>
-                  {f.href ? (
-                    <a class="case_live" href={f.href} target="_blank" rel="noopener">{v}</a>
-                  ) : (
-                    v
-                  )}
-                </dd>
-              ))}
+              <dd>
+                {f.href ? (
+                  <a class="case_live" href={f.href} target="_blank" rel="noopener">{f.value}</a>
+                ) : (
+                  f.value
+                )}
+              </dd>
             </div>
           ))
         }
@@ -124,6 +122,7 @@ const blocks = await Promise.all(
       }
       return (
         <figure class="case_block case_quote">
+          <p class="case_label" data-reveal>In their words</p>
           <blockquote data-reveal-lines>“{b.text}”</blockquote>
           <figcaption data-reveal>
             {b.face && <img src={b.face} alt="" width="70" height="70" loading="lazy" />}
@@ -185,8 +184,6 @@ const blocks = await Promise.all(
   .case {
     --case-radius: clamp(18px, 1.8vw, 34px); /* 26 @ 1440 */
     --case-gap: clamp(5.5rem, 13.9vw, 17rem); /* 200 @ 1440: between blocks */
-    --case-gray: #64687d;
-    --case-rule: rgb(100 104 125 / 0.12);
     color: var(--color-fg);
     letter-spacing: var(--tracking);
   }
@@ -213,12 +210,12 @@ const blocks = await Promise.all(
     font-size: var(--text-label);
     font-weight: 500;
     line-height: 1.2;
-    color: var(--case-gray);
+    color: var(--color-gray);
   }
   .case_rule {
     height: 2px;
     margin: clamp(1.25rem, 2.2222vw, 2.6667rem) 0 clamp(2.5rem, 3.6806vw, 4.5rem);
-    background: var(--case-rule);
+    background: var(--color-divider);
     transform-origin: left;
   }
 
@@ -250,45 +247,74 @@ const blocks = await Promise.all(
   .case_scope .case_rule {
     margin-bottom: clamp(2.5rem, 4.1667vw, 5rem);
   }
+  /* the headline over both; under it the intro, and the facts from the right
+     half to the page's edge */
   .case_scope-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1064fr) minmax(0, 220fr);
-    column-gap: 5.6%;
+    grid-template-columns: 62.3529% minmax(0, 1fr); /* the list starts at 888 @ 1440 */
     align-items: start;
   }
   .case_scope-heading {
+    grid-column: 1 / -1;
+    max-width: 14.78em; /* 1064 @ 1440 */
     font-size: var(--text-h1);
     font-weight: 400;
     line-height: 1;
-    text-indent: 2.64em;
+  }
+  /* an inline spacer, not text-indent: the split lines would inherit it */
+  .case_scope-indent {
+    display: inline-block;
+    width: 2.64em;
+  }
+  .case_scope-text,
+  .case_facts {
+    margin-top: clamp(2.5rem, 5vw, 6rem);
   }
   .case_scope-text {
     max-width: calc(21.85 * var(--text-label));
-    margin-top: clamp(2.5rem, 5vw, 6rem);
   }
   .case_facts {
-    display: grid;
-    gap: clamp(1.875rem, 2.3611vw, 2.8333rem);
-    margin: 0;
+    --row: clamp(1.125rem, 1.5278vw, 1.8333rem); /* 22 @ 1440: over and under each line */
+    margin-bottom: 0;
     font-size: var(--text-p-sm);
     line-height: 1.16;
   }
+  .case_facts > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2rem;
+    position: relative;
+    padding: calc(var(--row) + 1px) 0 var(--row);
+  }
+  /* the line over each row: draws in from the left (case-study.ts) */
+  .case_facts > :not(:first-child)::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 1px;
+    background: var(--color-divider);
+    transform: scaleX(var(--line, 1));
+    transform-origin: left;
+  }
+  .case_facts > :first-child {
+    padding-top: 0;
+  }
+  .case_facts > :last-child {
+    padding-bottom: 0;
+  }
   .case_facts dt {
-    margin-bottom: 0.875em;
-    color: var(--case-gray);
+    flex: none;
+    color: var(--color-gray);
   }
   .case_facts dd {
     margin: 0;
-  }
-  .case_facts dd + dd {
-    margin-top: 0.75em;
+    text-align: right;
+    text-wrap: balance;
   }
   .case_facts .is-big dd {
     font-size: var(--text-p-md);
     line-height: 1.2;
-  }
-  .case_facts .is-big dd + dd {
-    margin-top: 0.6667em;
   }
   .case_live {
     text-decoration: underline transparent 1px;
@@ -303,11 +329,9 @@ const blocks = await Promise.all(
   .case_block {
     margin-top: var(--case-gap);
   }
-  /* the first picture follows the scope closer, pictures form one group,
-     and the client's words belong to the picture above */
-  .case_scope + .case_block--media,
-  .case_block--media + .case_quote {
-    margin-top: clamp(4rem, 6.9444vw, 8.5rem);
+  /* the first picture follows the scope closer, and pictures form one group */
+  .case_scope + .case_block--media {
+    margin-top: clamp(4rem, 7.4306vw, 9rem);
   }
   .case_block--media + .case_block--media {
     margin-top: var(--case-pair-gap);
@@ -322,12 +346,14 @@ const blocks = await Promise.all(
   }
   .case_section-text {
     margin-top: clamp(2.5rem, 6.0417vw, 7.25rem);
-  }
-  .case_section-text {
     margin-left: 49.265%;
   }
-  .case > .case_quote {
-    margin-left: calc(var(--page-margin) + (100% - 2 * var(--page-margin)) * 0.49265);
+  .case_quote {
+    display: grid;
+    grid-template-columns: 49.265% minmax(0, 1fr);
+  }
+  .case_quote > :not(.case_label) {
+    grid-column: 2;
   }
   .case_quote blockquote {
     margin: 0;
@@ -359,12 +385,14 @@ const blocks = await Promise.all(
   /* Small screens ------------------------------------------------------ */
   @media (max-width: 991px) {
     .case_scope-grid {
-      grid-template-columns: 1fr;
-      row-gap: 4rem;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .case_scope-text,
+    .case_facts {
+      grid-column: 1;
     }
     .case_facts {
-      grid-template-columns: 1fr 1fr;
-      column-gap: var(--page-gutter);
+      margin-top: 4rem;
     }
   }
   @media (max-width: 767px) {
@@ -374,8 +402,15 @@ const blocks = await Promise.all(
     .case_section-text {
       margin-left: 0;
     }
-    .case > .case_quote {
-      margin-left: var(--page-margin);
+    .case_quote {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 0;
+    }
+    .case_quote > :not(.case_label) {
+      grid-column: 1;
+    }
+    .case_quote .case_label {
+      margin-bottom: 2rem;
     }
   }
 </style>

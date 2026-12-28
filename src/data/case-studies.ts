@@ -114,14 +114,7 @@ export const caseStudies: CaseStudy[] = [
       industry: 'Home Energy Systems',
       year: '2025',
       live: { label: 'voltara.energy', href: 'https://www.voltara.energy/' },
-      services: [
-        'Website Relaunch',
-        'Digital Brand Presence',
-        'Brand Design System',
-        'UI/UX Design',
-        'Animation & Interaction',
-        '3D Product Rendering',
-      ],
+      services: ['Web Design', 'Branding', 'UI/UX', '3D & Animation'],
       stack: ['GSAP', 'Webflow', 'Astro', 'Unicorn Studio'],
     },
     // full screen: at least 2000px wide, better 2800

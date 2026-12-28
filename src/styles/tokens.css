@@ -34,6 +34,8 @@
   --color-white: #ffffff;          /* Full White */
   --color-white-25: #ffffff40;     /* White 25 */
   --color-white-15: rgb(255 255 255 / 0.15);
+  --color-gray: #64687d;           /* Gray */
+  --color-divider: #64687d1f;      /* Divider: the gray at 12% */
   --color-ink: #070707;            /* hero gradient base / page bg */
   --color-bg: #09090c; /* the Unicorn scenes' base colour, so pages and transitions match */
   --color-fg: var(--color-white);

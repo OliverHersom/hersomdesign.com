@@ -2,6 +2,9 @@
  * Case study page motion (components/case/CaseStudy.astro):
  * - [data-reveal] rises and fades in out of a soft blur as it scrolls into view
  * - [data-reveal-lines] the same, line by line; [data-reveal-line] a rule draws in
+ * - [data-reveal-rows] a list comes in row by row: its line draws, then the
+ *   label and the value rise out of a blur
+ * - [data-text-wave] the first headline: the home page's colour wave (text-wave.ts)
  * - [data-reveal-words] big lines come in word by word
  * (the hero opens in CSS: CaseHero.astro)
  * - [data-reveal-media] visuals open from a slightly smaller, rounded frame,
@@ -11,11 +14,16 @@
  * With reduced motion everything is simply shown, and videos stay paused.
  */
 import { gsap, ScrollTrigger, SplitText, prefersReducedMotion, touchScroll } from './motion';
+import { initTextWave } from './text-wave';
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
 
 /** text comes in like the hero's: fast, out of a soft blur, with a long settle */
 const SOFT = { opacity: 0, filter: 'blur(10px)', duration: 1, ease: 'expo.out' };
+
+/** parallax: how far a visual drifts inside its frame to each side, % of its
+ *  height (it is drawn 10% larger for this: keep below 5, CaseMedia.astro) */
+const DRIFT = 4.9;
 
 export function initCaseStudy() {
   const root = document.querySelector<HTMLElement>('[data-case]');
@@ -45,6 +53,8 @@ export function initCaseStudy() {
   }
 
   if (reduced) return;
+
+  root.querySelectorAll<HTMLElement>('[data-text-wave]').forEach((title) => initTextWave({ title }));
 
   // words first, so their lines are measured before anything moves
   root.querySelectorAll<HTMLElement>('[data-reveal-words]').forEach((el) => {
@@ -87,6 +97,32 @@ export function initCaseStudy() {
     });
   });
 
+  root.querySelectorAll<HTMLElement>('[data-reveal-rows]').forEach((list) => {
+    const rows = [...list.children] as HTMLElement[];
+    const FROM = { opacity: 0, y: 22, filter: 'blur(8px)' };
+    rows.forEach((row) => {
+      gsap.set(row, { '--line': 0 });
+      gsap.set(row.children, FROM);
+    });
+    // rows that come into view together follow one another; on a phone the
+    // lower ones wait until they are reached
+    ScrollTrigger.batch(rows, {
+      start: 'top 92%',
+      once: true,
+      onEnter: (batch) => {
+        const tl = gsap.timeline();
+        (batch as HTMLElement[]).forEach((row, i) => {
+          const at = i * 0.11;
+          tl.to(row, { '--line': 1, duration: 1.3, ease: 'expo.inOut' }, at).to(
+            row.children,
+            { opacity: 1, y: 0, filter: 'blur(0px)', duration: 1.1, ease: 'expo.out', stagger: 0.09, clearProps: 'filter,transform' },
+            at + 0.4,
+          );
+        });
+      },
+    });
+  });
+
   root.querySelectorAll<HTMLElement>('[data-reveal-line]').forEach((el) => {
     gsap.from(el, { scaleX: 0, duration: 1.2, ease: 'expo.out', scrollTrigger: { trigger: el, start: 'top 92%', once: true } });
   });
@@ -113,16 +149,16 @@ export function initCaseStudy() {
     });
   });
 
-  // every visual drifts a little inside its frame as it passes
+  // parallax: every visual moves a little slower than the page as it passes
   root.querySelectorAll<HTMLElement>('[data-case-media]').forEach((frame) => {
     if (touchScroll()) return;
     const inner = frame.querySelector('img, video');
     if (!inner) return;
     gsap.fromTo(
       inner,
-      { yPercent: -3 },
+      { yPercent: -DRIFT },
       {
-        yPercent: 3,
+        yPercent: DRIFT,
         ease: 'none',
         scrollTrigger: { trigger: frame, start: 'top bottom', end: 'bottom top', scrub: true },
       },
