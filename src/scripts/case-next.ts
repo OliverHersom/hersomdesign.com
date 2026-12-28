@@ -26,6 +26,9 @@ const START_H = 0.45;
 /** the name fades out over this part of the scroll (it stays while the card
  *  grows, and goes as the card comes to fill the screen) */
 const TEXT_OUT = [0.55, 0.9] as const;
+/** the dimmer over the picture clears from here to the end: the next page's
+ *  hero shows the picture without it, so nothing jumps as that page opens */
+const DIM_OUT = 0.9;
 
 type Box = { left: number; top: number; width: number; height: number };
 
@@ -40,8 +43,9 @@ export function initCaseNext(section: HTMLElement) {
   const hint = section.querySelector<HTMLElement>('[data-next-hint]');
   const fill = section.querySelector<HTMLElement>('[data-next-fill]');
   const shade = section.querySelector<HTMLElement>('[data-next-shade]');
+  const dim = section.querySelector<HTMLElement>('[data-next-dim]');
   const stage = frame?.parentElement;
-  if (!frame || !img || !text || !hint || !fill || !shade || !stage) return;
+  if (!frame || !img || !text || !hint || !fill || !shade || !dim || !stage) return;
 
   const href = section.dataset.nextHref!;
   // the full-size file, ahead of time: it is what the next page shows first
@@ -73,6 +77,7 @@ export function initCaseNext(section: HTMLElement) {
     frame.style.height = `${from.height + (to.height - from.height) * g}px`;
     frame.style.borderRadius = `${radius * (1 - g)}px`;
     shade.style.opacity = String(g);
+    dim.style.opacity = String(1 - clamp01((p - DIM_OUT) / (1 - DIM_OUT)));
     fill.style.transform = `scaleX(${p})`;
     const t = clamp01((p - TEXT_OUT[0]) / (TEXT_OUT[1] - TEXT_OUT[0]));
     text.style.opacity = String(1 - t);

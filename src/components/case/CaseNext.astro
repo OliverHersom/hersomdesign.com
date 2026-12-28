@@ -34,6 +34,7 @@ const height = pic?.height ?? next.hero.height ?? 9;
   <div class="case_next-stage">
     <div class="case_next-frame" data-next-frame aria-hidden="true">
       <img src={src} srcset={pic?.srcset} sizes={pic?.sizes} alt="" width={width} height={height} loading="lazy" decoding="async" />
+      <div class="case_next-dim" data-next-dim></div>
       <div class="case_shade" data-next-shade></div>
     </div>
 
@@ -93,6 +94,14 @@ const height = pic?.height ?? next.hero.height ?? 9;
     height: 100%;
     object-fit: cover;
     display: block;
+  }
+
+  /* a light dimmer, so the text reads on any picture; it clears at the very end
+     (case-next.ts), as the next page's hero has none */
+  .case_next-dim {
+    position: absolute;
+    inset: 0;
+    background: rgb(0 0 0 / 0.15);
   }
 
   .case_next-text {
@@ -165,5 +174,9 @@ const height = pic?.height ?? next.hero.height ?? 9;
 
 <script>
   import { initCaseNext } from '@/scripts/case-next';
-  document.querySelectorAll<HTMLElement>('[data-case-next]').forEach(initCaseNext);
+  import { initCaseOrbit } from '@/scripts/case-orbit';
+  document.querySelectorAll<HTMLElement>('[data-case-next]').forEach((section) => {
+    initCaseNext(section);
+    initCaseOrbit(section);
+  });
 </script>
