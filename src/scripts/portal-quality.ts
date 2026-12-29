@@ -17,7 +17,8 @@ const WATCH = {
   least: 12, // ...and this many pictures at least
   smooth: 5, // this many good windows in a row: try a level higher next time
 };
-const KEY = 'hd:portal-level'; // for this tab, so a reload starts where it settled
+/** phones: 38 pictures a second still scroll well, and they take longer to get going */
+const PHONE = { slowMs: 26, settle: 1200 };
 
 export type Quality = ReturnType<typeof createQuality>;
 
@@ -41,7 +42,9 @@ function firstLevel(name: string, last: number) {
   return 0;
 }
 
-export function createQuality(count: number, gpu: string, apply: (level: number) => void) {
+export function createQuality(count: number, gpu: string, apply: (level: number) => void, phone = false) {
+  const KEY = phone ? 'hd:portal-level-phone' : 'hd:portal-level'; // for this tab, so a reload starts where it settled
+  const { slowMs, settle } = phone ? PHONE : WATCH;
   const last = count - 1;
   const tooSlow = new Set<number>();
   let level = firstLevel(gpu, last);
@@ -66,7 +69,7 @@ export function createQuality(count: number, gpu: string, apply: (level: number)
   let times: number[] = [];
 
   const restart = () => {
-    quiet = WATCH.settle;
+    quiet = settle;
     spent = 0;
     times = [];
   };
@@ -112,7 +115,7 @@ export function createQuality(count: number, gpu: string, apply: (level: number)
       const typical = times.reduce((a, b) => a + b, 0) / times.length;
       spent = 0;
       times = [];
-      if (typical <= WATCH.slowMs) {
+      if (typical <= slowMs) {
         good++;
         return;
       }

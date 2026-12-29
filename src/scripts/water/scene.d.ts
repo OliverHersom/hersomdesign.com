@@ -24,5 +24,5 @@ export interface WaterScene {
 
 export function createWaterScene(
   renderer: THREE.WebGLRenderer,
-  size: { width: number; height: number; pixelRatio: number },
+  size: { width: number; height: number; pixelRatio: number; /** phones: cheaper reflections in the silver ball */ light?: boolean },
 ): Promise<WaterScene>;

@@ -52,6 +52,7 @@ export function createTrail(renderer, settings) {
   const center = new THREE.Vector2(); // world xz of the grid centre
   const lastCenter = new THREE.Vector2();
   let initialised = false;
+  let used = false; // nothing to simulate until a mouse first touches it (never, on phones)
   let accumulator = 0;
   const STEP = 1 / (settings.simRate ?? 60); // fixed simulation rate, independent of screen refresh rate
 
@@ -87,6 +88,7 @@ export function createTrail(renderer, settings) {
       if (!brush.active || brush.pos.distanceTo(p) > (settings.jump ?? 8)) brush.pos.copy(p); // jump, don't streak
       brush.target.copy(p);
       brush.active = true;
+      used = true;
     },
     /** The cursor left this surface. */
     release() {
@@ -95,6 +97,10 @@ export function createTrail(renderer, settings) {
 
     /** middle: x of the river that far ahead, where the grid is centred */
     update(camera, dt, middle = camera.position.x) {
+      if (!used) {
+        center.set(middle, camera.position.z - settings.ahead);
+        return;
+      }
       // move the lagging brush and draw its path into the simulation
       if (brush.active) {
         brush.prev.copy(brush.pos);

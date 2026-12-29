@@ -38,12 +38,12 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
  *  - setQuality(level): how much is drawn (config.render.levels), before setSize
  *  - setSize(width, height, pixelRatio)
  */
-export async function createWaterScene(renderer, { width, height, pixelRatio }) {
+export async function createWaterScene(renderer, { width, height, pixelRatio, light = false }) {
   let dpr = pixelRatio;
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(config.palette.fog, config.fog.near, config.fog.far);
-  const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+  const camera = new THREE.PerspectiveCamera(config.path.fov, width / height, 0.1, 1000);
 
   // soft, clean daylight: bright sky fill + a gentle key from over the viewer's shoulder
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -117,7 +117,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
   // the silver ball's reflections: a small snapshot of the scene around it,
   // refreshed every few frames while the finale shows (config.finale.orb.reflect):
   // all six sides at first, then one at a time, so no single frame takes long
-  const orbProbe = new THREE.WebGLCubeRenderTarget(256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const orbProbe = new THREE.WebGLCubeRenderTarget(config.finale.orb.detail, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const orbCamera = new THREE.CubeCamera(0.1, 600, orbProbe);
   let orbFrame = 0;
   const useProbe = (f) => {
@@ -129,19 +129,24 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
     if (!orb || !finale.group.visible) return;
     const every = Math.max(1, Math.round((config.finale.orb.reflect ?? 30) / 6));
     const n = orbFrame++;
-    if (n % every !== 0) return;
+    // phones: a side a picture from the start, and little grass in it
+    if (light ? n >= 6 && n % every !== 0 : n % every !== 0) return;
+    if (light) grass.thin(level.reflectionGrass);
     orb.visible = false;
     orb.getWorldPosition(orbCamera.position);
-    if (n === 0) orbCamera.update(renderer, scene);
+    if (n === 0 && !light) orbCamera.update(renderer, scene);
     else {
       orbCamera.updateMatrixWorld();
-      const side = (n / every) % 6;
+      const side = light && n < 6 ? n : (n / every) % 6;
       const before = renderer.getRenderTarget();
       renderer.setRenderTarget(orbProbe, side);
       renderer.render(scene, orbCamera.children[side]);
       renderer.setRenderTarget(before);
     }
+    // the ball's own, blurred copy of it: once, when all six sides are there
+    if (light && n === 5) orbProbe.texture.needsPMREMUpdate = true;
     orb.visible = true;
+    if (light) grass.thin(...level.grass);
   };
 
   // the way out (config.finale.exit): the portal pass draws it, from exit()
@@ -202,6 +207,18 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
     }
   }
 
+  // phones: a first snapshot of all six sides now, out of sight, so none is
+  // needed at once (and nothing has to be prepared) on the way
+  if (light && finale.orb) {
+    grass.thin(level.reflectionGrass);
+    finale.orb.visible = false;
+    finale.orb.getWorldPosition(orbCamera.position);
+    orbCamera.update(renderer, scene);
+    finale.orb.visible = true;
+    grass.thin(...level.grass);
+    await nextFrame();
+  }
+
   return {
     scene,
     camera,
@@ -216,6 +233,7 @@ export async function createWaterScene(renderer, { width, height, pixelRatio }) 
     setSize(w, h, ratio) {
       dpr = ratio;
       camera.aspect = w / h;
+      camera.fov = w > h ? Math.min(45, config.path.fov) : config.path.fov; // (a phone turned on its side)
       camera.updateProjectionMatrix();
       post.setSize(w, h, dpr);
       height = h;

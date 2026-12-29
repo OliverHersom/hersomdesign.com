@@ -95,6 +95,7 @@ export const grassPush = {
 export const terrain = {
   hillHeight: 0.7, // 1 = original height; lower = gentler hills
   channel: 7, // half-width of the water channel (smaller = hills closer together)
+  wobble: 5, // how much its shores wander in and out
   /** the river's course: it winds left and right between two points (z), straight before and after */
   river: {
     sway: 9, // how far it swings to each side (0 = straight)
@@ -153,6 +154,7 @@ export const path = {
   endLift: 2.8, // camera rises this much over the last stretch to look down onto the stairs
   endLook: 2.6, // ...and looks up this much more there, so the stairs sit low and the way out is in the middle
   lookAhead: 30,
+  fov: 45, // the lens, degrees from top to bottom
   /** how the camera takes the river's bends */
   bends: {
     cut: 20, // it evens out the course this far ahead and behind, so it cuts the corners a little (0 = exactly down the middle)
@@ -210,6 +212,7 @@ export const finale = {
     roughness: 0.32, // 0 = perfect mirror
     oil: 0.66, // the oily rainbow sheen (0 = plain silver)
     reflect: 30, // refresh its reflections every N frames while the finale shows (higher = cheaper)
+    detail: 256, // their size, pixels a side
   },
   /** The way out: a glass door floating just over the middle of the top platform,
    *  turning for ever; it rises out of the water with the stairs. Scrolling
@@ -280,6 +283,72 @@ export const render = {
     { name: 'Light', sharp: 0.75, pixels: 0.9, grass: [0.6, 0.4], msaa: 2, reflection: 0.4, reflectionGrass: 0.05, reflectionEvery: 2, taps: 5, rays: 1, fog: 1 },
   ],
 };
+
+/**
+ * Phones: the same scene with levels of their own. Their screens are small but
+ * very fine, so the sharpness never goes below 1.5 (less looks pixelated, and
+ * it is the blades and the land that cost there, not the pixels): a slower
+ * phone gets less grass and simpler reflections instead.
+ */
+export const phoneLevels = [
+  { name: 'Phone', sharp: 1.75, pixels: 1.6, grass: [1, 1], msaa: 4, reflection: 0.6, reflectionGrass: 0.14, reflectionEvery: 2, taps: 6, rays: 4, fog: 3 },
+  { name: 'Phone light', sharp: 1.6, pixels: 1.4, grass: [0.75, 0.65], msaa: 2, reflection: 0.5, reflectionGrass: 0.09, reflectionEvery: 2, taps: 5, rays: 1, fog: 2 },
+  { name: 'Phone lightest', sharp: 1.5, pixels: 1.2, grass: [0.55, 0.42], msaa: 2, reflection: 0.4, reflectionGrass: 0.05, reflectionEvery: 3, taps: 5, rays: 1, fog: 1 },
+];
+
+/**
+ * Upright screens (phones, tablets held upright): the same world, tighter, so
+ * river, banks, stairs and arcades fit the narrow picture. Only what differs
+ * from the settings above; usePortrait() lays it over them before the scene is
+ * built.
+ */
+const portrait = {
+  terrain: {
+    channel: 2.8,
+    wobble: 1.8,
+    river: { sway: 5 },
+    basin: { width: 3.8, from: -170, to: -218 },
+    // nothing further out is ever in the picture, or out of the water
+    width: 170,
+    zStart: 40,
+    zEnd: -350,
+  },
+  grass: {
+    // as dense as on wide screens, over the narrower strip that shows
+    near: { count: 135000, spread: 14, behind: 1 },
+    far: { count: 190000, spread: 36, behind: 1 },
+  },
+  rocks: {
+    places: [
+      { z: -66, side: 1, out: 0.3, size: 1.2, count: 8, seed: 1 },
+      { z: -101, side: -1, out: 0.4, size: 1.5, count: 9, seed: 2 },
+      { z: -140, side: 1, out: 0.2, size: 1.1, count: 7, seed: 3 },
+      { z: -176, side: -1, out: 0.3, size: 1.3, count: 8, seed: 4 },
+      { z: -226, side: 1, out: 0.3, size: 0.9, count: 8, seed: 5 },
+      { z: -223, side: -1, out: 0.3, size: 0.7, count: 6, seed: 6 },
+    ],
+  },
+  petals: { count: 200, area: [24, 12, 50] },
+  path: { height: 2.5, fov: 52, endLift: 2.6, endLook: 1.8 },
+  finale: {
+    z: -234.5,
+    steps: { scale: 0.44, rise: 0.9, center: [0, -13.5] },
+    arches: { height: 17, inner: 5, depth: 1.8, z: -20, lowerRight: 2 },
+    orb: { radius: 1.15, along: 1.25, reflect: 90, detail: 128 },
+    exit: { air: 0.4, airReach: 0.55 }, // so it bends the air, not the arcades next to it
+  },
+};
+
+const lay = (over, onto) => {
+  for (const [k, v] of Object.entries(over)) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) lay(v, onto[k]);
+    else onto[k] = v;
+  }
+};
+/** call once, before anything is built from the settings */
+export function usePortrait() {
+  lay(portrait, { terrain, grass, rocks, petals, path, finale });
+}
 
 /** Blossom petals drifting through the air from top-left to bottom-right. */
 export const petals = {

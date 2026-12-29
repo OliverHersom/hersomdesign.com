@@ -64,7 +64,7 @@ export function easedRiverX(z, river, cut) {
 export function terrainHeight(x, z, openZ, T) {
   const qx = x - riverX(z, T.river);
   const side = Math.sign(qx);
-  const wobble = (tNoise(z * 0.035, side * 7.0) - 0.5) * 5.0;
+  const wobble = (tNoise(z * 0.035, side * 7.0) - 0.5) * T.wobble;
   const wide = T.channel + T.basin.width * smoothstep(T.basin.from, T.basin.to, z);
   const d = Math.abs(qx) - (wide + wobble);
   const hills = tFbm(qx * 0.022 + side * 13.0, z * 0.022);

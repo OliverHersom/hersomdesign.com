@@ -4,6 +4,7 @@
 // Keep in step with utils/terrainHeight.js.
 
 uniform float uChannel; // half-width of the water channel
+uniform float uWobble; // how much its shores wander in and out
 uniform float uHillHeight; // overall height of the hills (1 = original)
 uniform vec4 uRiver;       // its course: swing, length of a bend, from z, to z
 uniform vec3 uBasin;       // it opens out for the stairs: extra half-width, from z, to z
@@ -44,7 +45,7 @@ float terrainHeight(vec2 p) {
   vec2 q = vec2(p.x - riverX(p.y), p.y); // from the river's middle
   float side = sign(q.x);
   // gently wavy shoreline
-  float wobble = (tNoise(vec2(q.y * 0.035, side * 7.0)) - 0.5) * 5.0;
+  float wobble = (tNoise(vec2(q.y * 0.035, side * 7.0)) - 0.5) * uWobble;
   float wide = uChannel + uBasin.x * smoothstep(uBasin.y, uBasin.z, q.y);
   float d = abs(q.x) - (wide + wobble);  // distance from the shore (negative = in water)
 

@@ -11,6 +11,7 @@
  * from one to the other as the shape grows, laid over the size between.
  */
 import { gsap, getLenis, prefersReducedMotion } from './motion';
+import { onPortalCover } from './portal';
 import {
   fitGlassShapes,
   glassFilterMarkup,
@@ -61,6 +62,9 @@ export function initNav(header: HTMLElement) {
     filter = svg.querySelector('filter');
     header.style.setProperty('--nav-lens', 'url(#nav-lens)');
     header.classList.add('has-liquid');
+    // phones: over the portal's moving world the lens takes more than the world
+    // itself does; the plain frost (as on an iPhone) costs next to nothing
+    if (matchMedia('(pointer: coarse)').matches) onPortalCover((on) => header.classList.toggle('has-liquid', !on));
   }
 
   // the pill's lens and the card's (with the card's corners)

@@ -15,3 +15,6 @@ export interface Level {
   fog: number;
 }
 export const render: { levels: Level[] };
+export const phoneLevels: Level[];
+/** lay the upright-screen layout over the settings, before the scene is built */
+export function usePortrait(): void;

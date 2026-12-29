@@ -4,8 +4,9 @@ import terrainGLSL from '../shaders/terrain.glsl?raw';
 import vertexShader from '../shaders/post.vert.glsl?raw';
 
 /** the land's shape (config.terrain), for any material that includes terrain.glsl */
-export const terrainUniforms = ({ channel, hillHeight, river, basin }) => ({
+export const terrainUniforms = ({ channel, wobble, hillHeight, river, basin }) => ({
   uChannel: { value: channel },
+  uWobble: { value: wobble },
   uHillHeight: { value: hillHeight },
   uRiver: { value: new THREE.Vector4(river.sway, river.bend, river.from, river.to) },
   uBasin: { value: new THREE.Vector3(basin.width, basin.from, basin.to) },

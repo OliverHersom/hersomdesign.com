@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { gsap, getLenis } from './motion';
 import { OPEN_END, CLOSE_START, MISSION, clamp01, exitShift, setPortalCover, type PortalState } from './portal';
 import { createWaterScene } from './water/scene.js';
-import { render as RENDER, palette, path, finale as FINALE } from './water/config.js';
+import { render as RENDER, phoneLevels, usePortrait, palette, path, finale as FINALE } from './water/config.js';
 import { createStatement, STATEMENT_LOOK } from './portal-statement';
 import { createQuality, graphicsName } from './portal-quality';
 
@@ -586,13 +586,17 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
 
   let w = Math.max(1, stage.clientWidth);
   let h = Math.max(1, stage.clientHeight);
-  let level = RENDER.levels[0];
+  // upright screens get a tighter layout, phones quality levels of their own
+  if (w / h < 0.8) usePortrait();
+  const phone = matchMedia('(pointer: coarse)').matches && Math.min(w, h) < 600;
+  const levels = phone ? phoneLevels : RENDER.levels;
+  let level = levels[0];
   const sharpness = () => Math.min(window.devicePixelRatio || 1, level.sharp, Math.max(0.5, Math.sqrt((level.pixels * 1e6) / (w * h))));
   let dpr = sharpness();
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
 
-  const water = await createWaterScene(renderer, { width: w, height: h, pixelRatio: dpr });
+  const water = await createWaterScene(renderer, { width: w, height: h, pixelRatio: dpr, light: phone });
   // dev only: live sliders for the platforms and arches at the end (never in the build)
   if (import.meta.env.DEV) import('./water/dev-panel.js').then((m) => m.mountFinalePanel(water));
 
@@ -712,21 +716,21 @@ export async function buildWorld(stage: HTMLElement, canvas: HTMLCanvasElement, 
     statement.group.scale.setScalar(Math.min(1, (0.92 * halfWide) / (STATEMENT_LOOK.radius * STATEMENT_LOOK.textWidth)));
   };
   const setLevel = (i: number) => {
-    level = RENDER.levels[i];
+    level = levels[i];
     water.setQuality(level);
     uniforms.uGlassRays.value = level.rays;
     uniforms.uFogFine.value = level.fog;
     resize();
   };
   const gpu = graphicsName(renderer.getContext());
-  const quality = createQuality(RENDER.levels.length, gpu, setLevel);
+  const quality = createQuality(levels.length, gpu, setLevel, phone);
   setLevel(quality.level);
   new ResizeObserver(resize).observe(stage);
   const chip = { ms: 0, waits: 0, quickest: 100 }; // for ?perf: how long until it reports a picture, how often it was waited for
   let report: ((ms: number) => void) | null = null;
   if (new URLSearchParams(location.search).has('perf')) {
     const { connectPerf } = await import('./portal-perf');
-    report = connectPerf({ quality, names: RENDER.levels.map((l) => l.name), gpu, size: () => ({ w: canvas.width, h: canvas.height, dpr }), chip: () => chip });
+    report = connectPerf({ quality, names: levels.map((l) => l.name), gpu, size: () => ({ w: canvas.width, h: canvas.height, dpr }), chip: () => chip });
   }
 
   // the mouse, -1..1 (y up), for the wake on the water and the push in the grass
